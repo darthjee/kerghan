@@ -64,7 +64,7 @@ Edge cases, decided in the implementation (`isCrossSiteRequestAllowed` in the sa
 The frontend and the API share one origin through Tent (`*.json` goes to the backend), so the
 app's own requests are always `same-origin`. Tent's `default_proxy` handler forwards incoming
 request headers (`getallheaders()` straight into its curl executor, verified in the
-`darthjee/tent:1.3.0` image's `ProxyRequestHandler`; one of the
+`darthjee/tent:1.4.0` image's `ProxyRequestHandler`; one of the
 [five Tent behaviours](#tent-behaviours-the-security-model-relies-on) to recheck on a Tent
 upgrade), so `Origin` and `Sec-Fetch-Site` reach the backend intact. `Host` does **not**:
 `default_proxy`'s built-in middlewares move the client's `Host` to `X-Forwarded-Host` and set
@@ -146,7 +146,7 @@ attack.
 
 ## Tent behaviours the security model relies on
 
-Verified in `darthjee/tent:1.3.0`. **Recheck all five on a Tent upgrade** (code review plus a
+Verified in `darthjee/tent:1.4.0`. **Recheck all five on a Tent upgrade** (code review plus a
 live check against the dev stack), then move the version in this file by hand:
 `scripts/bump_tent.sh` leaves it alone on purpose.
 
@@ -156,7 +156,7 @@ live check against the dev stack), then move the version in this file by hand:
    `Host` to the upstream host. This keeps the upstream `Host` out of the client's hands, and keeps
    `OriginGuard`'s `Origin`-equals-`Host` fallback fail-closed. `X-Forwarded-Host` holds a
    client-chosen value: never trust it.
-   - **Tent defect**: the rename matches the header name case-sensitively (as in 1.0.3). On its
+   - **Tent defect**: the rename matches the header name case-sensitively (still in 1.4.0). On its
      own, a hand-crafted lower-case or mixed-case `host` header reaches the upstream as the
      client's own `Host`, in place of Tent's.
    - **Why it matters**: CSRF isn't exposed (browsers send `Host`, pages can't set it, and a
@@ -176,22 +176,28 @@ live check against the dev stack), then move the version in this file by hand:
    `REMOTE_ADDR` and nothing later in Tent's chain appends to it (the image doesn't enable
    `mod_remoteip`). Standalone automatic login through the IP allowlist, with
    `KERGHAN_TRUSTED_PROXY_HOPS=1`, depends on it: a client-controlled entry would be an
-   authentication bypass. `proxy/extension/tests/proxy/ClientIpForwardingTest.php` checks this on
-   a mirror of the backend rule: it doesn't load the dev, production or standalone rule files, so
-   a change to any of them must be copied into the test and reviewed by hand.
+   authentication bypass. It belongs in `prependMiddlewares` of all three backend rules: under
+   `middlewares` it runs after the built-in cache, so a cache refresh (item 4) would send the
+   client's own header. `proxy/extension/tests/proxy/ClientIpForwardingTest.php` checks both a
+   forwarded request and a refresh on a mirror of the backend rule: it doesn't load the dev,
+   production or standalone rule files, so a change to any of them must be copied into the test
+   and reviewed by hand.
 4. **Shared cache and `skip_cache_header`**: every 2xx `*.json` response is shared-cached by path
    and query string, never separated by caller or request body, unless it carries `X-Skip-Cache`.
    That header keeps `user-scoped` and `never` responses out of the shared cache. Don't rely on the
    request method to protect anything: a response to any method other than `GET`/`HEAD` is always
    `never` ([API Caching](./caching.md)).
-   Tent's `BackgroundRefresher` (run by `CacheStalenessMiddleware`) replays the triggering
-   request, headers included, and stores a 2xx refresh without checking `skip_cache_header`. It
-   is unreachable today: `FileCacheMiddleware` runs first, and a cache hit ends the request chain
-   before `CacheStalenessMiddleware`. If Tent makes it reachable, recheck items 3 and 4
-   (`SetClientIpMiddleware` also sits after the cache read).
+   - **Cache refresh**: since 1.4.0, a hit on an entry older than `maxAgeSeconds` makes
+     `CacheStalenessMiddleware` replay that request to the backend (`BackgroundRefresher`) and
+     store any 2xx answer **without checking `skip_cache_header`**. So a `public` route must
+     never give a 2xx answer that depends on the caller, not even one carrying `X-Skip-Cache`.
+   - The replay carries the client's headers (cookies included) as they stood at the cache hit,
+     which ends the request chain: only the prepended and built-in middlewares have run. Any
+     middleware that sanitizes what the backend receives must go in `prependMiddlewares`.
 5. **`Set-Cookie` passthrough**: every `Set-Cookie` line reaches the client unchanged and is
-   stripped from what the cache stores (one of Tent's default excluded headers, which no Kerghan
-   rule overrides), so session cookies are never replayed to another caller.
+   stripped from what the cache stores, refreshes included (one of Tent's default excluded
+   headers, which no Kerghan rule overrides), so session cookies are never replayed to another
+   caller.
 
 ## GitHub credentials stay in the backend
 
