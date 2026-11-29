@@ -18,6 +18,11 @@
  * run before default_proxy renames the client's Host header, which Tent
  * matches case-sensitively.
  *
+ * SetClientIpMiddleware must stay in prependMiddlewares too: a cache hit ends
+ * the request chain at default_proxy's built-in cache, and the cache refresh
+ * replays the request as it stood there. Under middlewares, the refresh would
+ * send the client's own X-Forwarded-For to the backend.
+ *
  * Full strategy: docs/agents/architecture/caching.md
  */
 
@@ -39,12 +44,12 @@ Configuration::buildRule([
     'prependMiddlewares' => [
         [
             'class' => 'Tent\\Middlewares\\CanonicalHostHeaderMiddleware'
+        ],
+        [
+            'class' => 'Tent\\Middlewares\\SetClientIpMiddleware'
         ]
     ],
     'middlewares' => [
-        [
-            'class' => 'Tent\\Middlewares\\SetClientIpMiddleware'
-        ],
         [
             'class'    => 'Tent\\Middlewares\\CacheCleanupMiddleware',
             'location' => $cacheFolder,

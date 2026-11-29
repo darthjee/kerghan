@@ -25,11 +25,17 @@ use Tent\Models\ProcessingRequest;
  *
  * ## Usage in configuration
  *
+ * On a cached rule it goes under `prependMiddlewares`, ahead of
+ * `default_proxy`'s built-in cache: a cache hit ends the request chain there,
+ * and `CacheStalenessMiddleware`'s refresh replays the request as it stood at
+ * that point. Under `middlewares`, the refresh would forward the client's own
+ * header.
+ *
  * ```php
  * Configuration::buildRule([
  *     'handler' => [...],
  *     'matchers' => [...],
- *     'middlewares' => [
+ *     'prependMiddlewares' => [
  *         [
  *             'class' => 'Tent\\Middlewares\\SetClientIpMiddleware'
  *         ]

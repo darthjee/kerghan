@@ -12,7 +12,7 @@ use Tent\Models\ProcessingRequest;
  *
  * `default_proxy` moves the client's `Host` to `X-Forwarded-Host` and sets
  * `Host` to the upstream host. Tent's `RenameHeaderMiddleware` looks the
- * header up case-sensitively (up to at least 1.3.0), but the web server hands
+ * header up case-sensitively (up to at least 1.4.0), but the web server hands
  * PHP the name exactly as the client wrote it. A hand-crafted `host` or
  * `HOST` header therefore escaped the rename and reached the upstream as the
  * client's own `Host`, next to Tent's. An upstream edge routing by `Host`

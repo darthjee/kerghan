@@ -20,16 +20,17 @@ use Tent\Tests\Support\StubUpstreamServer;
  * logged_in) and logoff clears all three, each as its own `Set-Cookie`
  * line. Tent before 1.0.0 emitted response headers with PHP's default
  * `header($line)` (replace = true), so only the last cookie survived; later
- * releases (still so in 1.3.0) send them through `ResponseSender` with
+ * releases (still so in 1.4.0) send them through `ResponseSender` with
  * replace = false.
  *
  * The request goes through the same path as Tent's `index.php`:
  * `RequestProcessor` picks the rule, the `default_proxy` handler forwards it
  * over real curl to a stub upstream (`php -S`, see
  * support/upstream/session_cookies_router.php), the rule's middlewares run,
- * and `ResponseSender` emits the result. Only `ResponseSender`'s header
- * emitter is swapped for a recorder, since PHP's `header()` has no visible
- * effect under the CLI.
+ * and `ResponseSender` emits the result. `ResponseSender`'s header emitter is
+ * swapped for a recorder, since PHP's `header()` has no visible effect under
+ * the CLI, its status emitter for a no-op, and its headers-sent checker for one
+ * reporting nothing sent, since PHPUnit's own output counts as sent headers.
  *
  * The rule below mirrors proxy/dev_configuration/rules/backend.php, its prod
  * twin and standalone/vault/tent/configuration/rules/backend.php, with the
@@ -152,12 +153,12 @@ class BackendSetCookieForwardingTest extends TestCase
             'prependMiddlewares' => [
                 [
                     'class' => 'Tent\\Middlewares\\CanonicalHostHeaderMiddleware'
+                ],
+                [
+                    'class' => 'Tent\\Middlewares\\SetClientIpMiddleware'
                 ]
             ],
             'middlewares' => [
-                [
-                    'class' => 'Tent\\Middlewares\\SetClientIpMiddleware'
-                ],
                 [
                     'class'    => 'Tent\\Middlewares\\CacheCleanupMiddleware',
                     'location' => $cacheFolder,
@@ -201,7 +202,10 @@ class BackendSetCookieForwardingTest extends TestCase
             function (int $code): void {
                 // Status is irrelevant here; http_response_code() would fail
                 // once PHPUnit has produced output.
-            }
+            },
+            // That output also makes headers_sent() true, which would make the
+            // sender drop every header.
+            static fn(): array => [false, '', 0]
         );
 
         ob_start();

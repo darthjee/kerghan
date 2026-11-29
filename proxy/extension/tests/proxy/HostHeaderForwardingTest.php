@@ -154,12 +154,12 @@ class HostHeaderForwardingTest extends TestCase
             'prependMiddlewares' => [
                 [
                     'class' => 'Tent\\Middlewares\\CanonicalHostHeaderMiddleware'
+                ],
+                [
+                    'class' => 'Tent\\Middlewares\\SetClientIpMiddleware'
                 ]
             ],
             'middlewares' => [
-                [
-                    'class' => 'Tent\\Middlewares\\SetClientIpMiddleware'
-                ],
                 [
                     'class'    => 'Tent\\Middlewares\\CacheCleanupMiddleware',
                     'location' => $cacheFolder,
