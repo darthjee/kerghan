@@ -98,6 +98,6 @@ relying on Tent's `5`/`30` defaults.
 - **Caveat:** `CacheStalenessMiddleware`'s refresh of a stale entry builds its own HTTP client
   with Tent's defaults (5s/30s), and the rule cannot override that.
 - The health probes (`/health.json`, `/ready.json`) get their own, shorter timeouts in #613.
-- `proxy/extension/tests/proxy/BackendFailureTest.php` covers the `502`/`504` behaviour.
+- `proxy/extension/tests/proxy/BackendDownTest.php` and `BackendHungTest.php` cover the `502`/`504` behaviour.
 
 See `.claude/agents/proxy.md` for the full rule-structure reference and local dev commands.

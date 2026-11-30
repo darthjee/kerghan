@@ -12,6 +12,8 @@ use Tent\Configuration;
  * host and cache folder supplied by the test. The configuration folders
  * aren't mounted into proxy_tests, so none of those files is loaded here:
  * keep them in sync.
+ *
+ * Usage: `(new BackendRuleFactory())->build($host, './cache');`
  */
 class BackendRuleFactory
 {
@@ -22,8 +24,11 @@ class BackendRuleFactory
      * @param string $cacheFolder Cache folder for the cache middlewares.
      * @param int    $timeout     Total request timeout in seconds; the real rule uses 10.
      *                            Tests lower it to exercise the 504 path quickly.
+     *
+     * @SuppressWarnings(PHPMD.StaticAccess) Configuration::buildRule() is
+     *     Tent's static rule-registration API; there is no instance to inject.
      */
-    public static function build(string $backendHost, string $cacheFolder, int $timeout = 10): void
+    public function build(string $backendHost, string $cacheFolder, int $timeout = 10): void
     {
         Configuration::buildRule([
             'handler' => [

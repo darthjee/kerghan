@@ -71,7 +71,7 @@ class HostHeaderForwardingTest extends TestCase
         chdir($this->workDir);
 
         Configuration::reset();
-        BackendRuleFactory::build(self::$upstream->url(), './cache');
+        (new BackendRuleFactory())->build(self::$upstream->url(), './cache');
     }
 
     protected function tearDown(): void
