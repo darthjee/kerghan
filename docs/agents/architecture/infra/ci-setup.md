@@ -77,9 +77,9 @@ keys never share a tag.
 
 - **Readers** take the reference straight from the file, e.g. `bin/image.sh` (`scripts`, `node`,
   `circleci-node`, `binfmt`), the release scripts (`binfmt` and `buildkit` among others, see
-  [releases.md](releases.md#qemu-and-the-buildx-builder)), the standalone Dockerfile and
-  `.claude/scripts/check_proxy.sh`. `bin/image.sh` and the release scripts refuse a pin that is not
-  `<repo>:<tag>@sha256:<digest>`.
+  [releases.md](releases.md#qemu-and-the-buildx-builder)), the standalone Dockerfile,
+  `.claude/scripts/check_proxy.sh` (`tent`) and `.claude/scripts/check_cache.sh` (`python`).
+  `bin/image.sh` and the release scripts refuse a pin that is not `<repo>:<tag>@sha256:<digest>`.
 - **Code copies** (compose files, `.circleci/config.yml`, `Dockerfile` `FROM` lines, scripts) hold
   the full `repo:tag@sha256:<digest>`.
 - **Prose copies** (`docs/agents/`, `.claude/agents/`, `README.md`, `AGENTS.md`, and full-line
