@@ -64,8 +64,9 @@ In `tent.log` each line starts with the collector's timestamp:
 ```
 
 - The request field holds the method, path and protocol. The query string and the `Referer` are
-  not logged, and the HTTP Basic password never is. `%D` is the request duration in microseconds.
-  `kerghan logs` and `kerghan compose logs tent` show the same shape.
+  not logged in the access line (for error-log lines, see the known gap below), and the HTTP Basic
+  password never is. `%D` is the request duration in microseconds. `kerghan logs` and
+  `kerghan compose logs tent` show the same shape.
 - `safe` is the only access-log format in standalone, by design: the `tent` service passes no
   `TENT_ACCESS_LOG_FORMAT` and mounts no `/etc/apache2/tent.d/` drop-in. Kerghan ships no Apache
   configuration of its own.
