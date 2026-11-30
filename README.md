@@ -78,8 +78,9 @@ kerghan/
 ├── navi/                 # Navi cache-warmer configuration
 ├── standalone/           # Standalone distribution: inner stack, kerghan client, installer
 ├── bin/                  # Image build/push and release helpers
-├── scripts/              # Deploy (Render), version bump and Navi cache-warming scripts
+├── scripts/              # Deploy (Render), version and image bump, Navi cache-warming scripts
 ├── docs/                 # Project documentation
+├── images                # Digest pins of every external container image
 └── docker-compose.yml    # Full stack service definitions
 ```
 

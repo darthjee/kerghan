@@ -100,9 +100,9 @@ published and `latest` / `latest-offline` are not moved.
 
 ### Tent version
 
-The `tent=<X.Y.Z>` line of the root `version` file is the single source of truth for both
-`darthjee/tent` and `darthjee/tent-test`. The release script and the standalone Dockerfile read it
-directly, so neither holds a literal Tent version.
+The `tent` and `tent-test` keys of the root [`images`](ci-setup.md#image-pins) file are the single
+source of truth for `darthjee/tent` and `darthjee/tent-test`. The release script and the
+standalone Dockerfile read the file directly, so neither holds a literal Tent version.
 
 Tent is published as one multi-arch tag for amd64 and arm64: the release saves that same tag once
 per architecture, each time from that platform's digest. An empty or missing `tent=` entry stops
@@ -112,7 +112,7 @@ is a single-platform tag. A tag that cannot be inspected at all fails with the i
 instead.
 
 CircleCI executor images, `docker-compose.yml` and some docs cannot read a file, so they hold
-copies of the version, owned by [`scripts/bump_tent.sh`](ci-setup.md#tent-pin). The
+copies of the pin, written by [`scripts/bump_tent.sh`](ci-setup.md#tent-pin). The
 `upload_proxy_files` job copies the Tent runtime out of its own job image to the production host,
 so a bump also reaches the live proxy on the next release tag.
 
@@ -170,10 +170,37 @@ of `bin/image.sh`; the only per-image content left in the Dockerfile is each tar
 - Since the arg sets live in `bin/image.sh`, `skip_if_unchanged` diffs both `dockerfiles/base/` and
   `bin/image.sh`: a change to either rebuilds all four images on the next tag (`FORCE_IMAGE_BUILD`
   still bypasses the guard).
-- The version pins live in one place, as `ARG` defaults at the top of `dockerfiles/base/Dockerfile`:
-  `SCRIPTS_IMAGE` (`darthjee/scripts`) and `NODE_IMAGE_VERSION` (used for both `darthjee/node` and
-  `darthjee/circleci_node`), so a bump is a one-line edit. The `darthjee/scripts` pin (0.15.0) in the leaf
-  Dockerfiles is separate and not covered by this.
+- The parent images are pinned by digest in the root [`images`](ci-setup.md#image-pins) file:
+  `bin/image.sh` passes `SCRIPTS_IMAGE` (the `scripts` key) and `NODE_IMAGE` (the `node` key, or
+  `circleci-node` for `circleci_kerghan-base`) as build args. The `ARG` defaults at the top of
+  `dockerfiles/base/Dockerfile` are copies synced by `scripts/bump_image.sh`. A change to the
+  `scripts`, `node` or `circleci-node` pin also rebuilds all four images on the next tag. The
+  `FROM darthjee/scripts` lines of the leaf Dockerfiles are copies of the same `scripts` pin.
+### Base image versions
+
+The `*-base` entries of the root `version` file name the tags `release-image` publishes. The
+consumers that pull a published base image name it literally: the `circleci_kerghan-base` and
+`vite_kerghan-base` executors in `.circleci/config.yml` and the `frontend` stage of
+`dockerfiles/kerghan_standalone/Dockerfile`. A base image only exists after a tag build published
+it, so a version bump lands in two changes:
+
+1. **Bump `version`.** The change that alters the base images (`dockerfiles/base/`,
+   `bin/image.sh` or the `scripts`, `node` or `circleci-node` pin) raises the four `*-base` entries
+   together. Consumers stay on the previous, published version: a branch push publishes nothing, so
+   pointing them at the new version would break CI. Never publish changed content under an existing
+   version, which would re-push our own tag.
+2. **Next tag.** Its `release-image` jobs publish the new version and leave the previous tags
+   untouched. `release-kerghan` already builds on the new `production_kerghan-base`, because it
+   reads `version` and requires the jobs of the same pipeline that publish it.
+3. **Adopt it.** A follow-up change moves the consumers (and the docs naming the pulled tag) to
+   the new version.
+
+If the `release-image` jobs of that first tag fail, rerun them: `skip_if_unchanged` compares with
+the previous tag, so a later tag with no new base change skips the publish
+(`FORCE_IMAGE_BUILD` bypasses the guard).
+
+### Image build users
+
 - `BUILDER_USER` is `root` for `kerghan-base`, `vite_kerghan-base` and `circleci_kerghan-base`: `yarn_builder.sh` has to be
   able to write to the root-owned global yarn cache in the node images, otherwise it finds no new
   packages and the pre-warmed cache ends up empty. `production_kerghan-base`

@@ -28,7 +28,7 @@ RUN yarn build
 
 #######################
 # Online image: inner images are pulled by Vault on first start.
-FROM darthjee/vault:0.4.0 AS standalone
+FROM darthjee/vault:0.4.0@sha256:72621abb568715064f26cc6a11f2cb7e55a4121cf14ff0d298b6772643aceb41 AS standalone
 
 ARG KERGHAN_VERSION=latest
 

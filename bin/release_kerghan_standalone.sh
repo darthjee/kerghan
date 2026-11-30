@@ -20,13 +20,13 @@ set -euo pipefail
 IMAGE=kerghan-standalone
 PLATFORMS=linux/amd64,linux/arm64
 ARCHES="amd64 arm64"
-MYSQL_IMAGE=mysql:8.4.11
-MYSQL_LEGACY_IMAGE=mysql:9.3.0
+MYSQL_IMAGE=mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
+MYSQL_LEGACY_IMAGE=mysql:9.3.0@sha256:b9d8b7ec6e6aced08b1cfe50776f8e323c0a625adf4e10e69f90fc686ea10807
 # Empty when `version` has no `tent=` entry: rejected by require_tent_version.
 TENT_VERSION=$(grep '^tent=' version | sed -e 's/^tent=//' || true)
 TENT_IMAGE="darthjee/tent:$TENT_VERSION"
 # Log collector image: must match LOGS_IMAGE in the standalone Dockerfile's .env step.
-LOGS_IMAGE=docker:27.5.1-cli
+LOGS_IMAGE=docker:27.5.1-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
 IMAGES_DIR=standalone/images
 DOCKERFILE=dockerfiles/kerghan_standalone/Dockerfile
 
@@ -46,7 +46,11 @@ function require_tent_version() {
 }
 
 function setup_builder() {
-  docker run --privileged --rm tonistiigi/binfmt --install all
+  local binfmt
+  # The privileged QEMU helper, pinned by digest in the root `images` file.
+  binfmt=$(grep '^binfmt=' images | sed -e 's/^binfmt=//')
+
+  docker run --privileged --rm "$binfmt" --install all
   # The default `docker` driver cannot push multi-platform images.
   docker buildx create --use
 }

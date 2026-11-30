@@ -44,10 +44,11 @@ docker-compose run --rm circleci config process .circleci/config.yml   # expande
 |--------|---------|
 | `scripts/deploy.sh` | Deploy a release tag to Render.com and wait for `live`: `deploy` (CI, uses `CIRCLE_TAG`), `force_deploy <tag>` (skips the latest-tag check); both check the thin Dockerfile's `FROM` tag, move the service branch to the tag and trigger a deploy. Also `watch`, `service_id` |
 | `scripts/render.sh` | Render.com API helpers (sourced by `deploy.sh`) |
-| `scripts/test/` | bats suite for `deploy.sh`/`render.sh` (stubbed `curl`), `bump_tent.sh` and `bin/release_kerghan_standalone.sh`, run by `scripts_tests` |
+| `scripts/test/` | bats suite for `deploy.sh`/`render.sh` (stubbed `curl`), the bump scripts (stubbed `docker`) and `bin/release_kerghan_standalone.sh`, run by `scripts_tests` |
 | `scripts/bump_version.sh` | Bump the version string across the repo |
-| `scripts/bump_vault.sh` | Bump the Vault version pinned across the standalone distribution |
-| `scripts/bump_tent.sh` | Bump the Tent pin (`<X.Y.Z>`) or verify its copies (`--check`) — see [Tent pin](#tent-pin) |
+| `scripts/bump_image.sh` | Pin, refresh, check or drift-check the external image pins of `images` — see [Image pins](#image-pins) |
+| `scripts/bump_vault.sh` | Bump the Vault version pinned across the standalone distribution (the image pin through `bump_image.sh`) |
+| `scripts/bump_tent.sh` | Bump the Tent pins (`<X.Y.Z>`) or verify every pin (`--check`) — see [Tent pin](#tent-pin) |
 | `scripts/wake_navi.sh` / `scripts/warm_navi_cache.sh` | Navi cache-warmer scripts — not yet wired into CircleCI, see `docs/agents/cache-warmer.md` |
 | `bin/release_kerghan.sh` | Multi-arch buildx release of `darthjee/kerghan` (`release` subcommand), used by `release-kerghan` |
 | `bin/release_kerghan_standalone.sh` | Multi-arch release of `darthjee/kerghan-standalone` online and offline (`release` subcommand): saves per-arch inner tarballs, pushes `<tag>`/`<tag>-offline`, smoke-tests, then promotes `latest`/`latest-offline`. Used by `release-kerghan-standalone` |
@@ -55,28 +56,25 @@ docker-compose run --rm circleci config process .circleci/config.yml   # expande
 | `bin/image.sh` | Builds/pushes a `release-image` instance; `skip_if_not_tag`/`skip_if_unchanged` guards, `qemu`/`push` subcommands |
 | `bin/deploy_frontend.sh` | SSH-based upload/release helpers used by `upload_proxy_files`, `upload_fe_files`, `upload_extension`, `copy_proxy_configuration`, `release` |
 
-## Tent pin
+## Image pins
 
-The `tent=<X.Y.Z>` line of the root `version` file is the single source of truth for both
-`darthjee/tent` and `darthjee/tent-test`, which always move together.
-`bin/release_kerghan_standalone.sh`, `dockerfiles/kerghan_standalone/Dockerfile` and
-`.claude/scripts/check_proxy.sh` read it directly. The other files hold copies:
+Every external container image Kerghan runs, builds on or ships is pinned as
+`<repo>:<tag>@sha256:<digest>`. The root `images` file, one `<key>=<reference>` line per image, is
+the single source of truth, and `scripts/bump_image.sh` is the only tool that writes it.
+
+### Tent pin
+
+The `tent` and `tent-test` keys of `images` pin `darthjee/tent` and `darthjee/tent-test`, which
+always move together. `bin/release_kerghan_standalone.sh`,
+`dockerfiles/kerghan_standalone/Dockerfile` and `.claude/scripts/check_proxy.sh` read the file
+directly. The other files hold copies:
 
 ```bash
-scripts/bump_tent.sh <X.Y.Z>   # writes tent=<X.Y.Z> to `version`, then rewrites every copy
-scripts/bump_tent.sh --check   # rewrites nothing; fails listing each copy that differs
+scripts/bump_tent.sh <X.Y.Z>   # pins both keys at <X.Y.Z>, all or nothing, and rewrites every copy
+scripts/bump_tent.sh --check   # same as scripts/bump_image.sh --check
 ```
 
-- The copies are `docker-compose.yml`, `.circleci/config.yml`,
-  `docs/agents/architecture/infra/ci-jobs.md`, `.claude/agents/proxy.md` and
-  `.claude/agents/infra.md`. The list is explicit in the script: add a file there when it starts to
-  carry a Tent version.
-- A copy is `darthjee/tent:X.Y.Z` or `darthjee/tent-test:X.Y.Z` followed by end of line,
-  whitespace or a backtick. `latest` and suffixed tags are left alone.
-- The `scripts_tests` CircleCI job runs `--check` on every push, so a hand-edited copy fails CI.
-  Locally, `scripts_tests` has no `git`, so pass the repository root:
-  `docker-compose run --rm -e ROOT=/repo --entrypoint scripts/bump_tent.sh scripts_tests --check`.
-- `docs/agents/architecture/security.md` is **not** rewritten by the script. It names the Tent
+- `docs/agents/architecture/security.md` is **not** rewritten by the scripts. It names the Tent
   version Kerghan's security assumptions were verified against: after every bump, recheck those
   assumptions and then update it by hand.
 - The CircleCI pins decide the production Tent runtime (see

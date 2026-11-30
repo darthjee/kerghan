@@ -17,6 +17,8 @@ dashboard app.
 - `bin/` — CI/build shell scripts (`image.sh`, `deploy_frontend.sh`)
 - `Makefile` — development command interface
 - `version` — base-image version registry
+- `images` — digest pins of every external container image; change them only through
+  `scripts/bump_image.sh` (see "Image pins" in `docs/agents/architecture/infra/ci-setup.md`)
 - Production configuration files (when added to the repository)
 
 Do NOT touch `backend/` (backend), `frontend/` (frontend code), or `proxy/` (PHP proxy
@@ -42,7 +44,7 @@ through `docker-compose run` or the relevant image.
 | `kerghan_proxy` | `darthjee/tent:1.4.0` | 3000 | Reverse proxy (single entry point) |
 | `proxy_lint` | `darthjee/tent-test:1.4.0` | — | PSR-12 PHPCS check for `proxy/` (ruleset: root `phpcs.xml`) |
 | `kerghan_mysql` | `mysql:8.4.11` | configurable | Database |
-| `kerghan_navi` | `darthjee/navi-hey:1.5.1` | 3100 | Cache warmer (local) |
+| `kerghan_navi` | `darthjee/navi-hey:1.6.1` | 3100 | Cache warmer (local) |
 | `kerghan_phpmyadmin` | `phpmyadmin/phpmyadmin` | 3050 | DB admin UI |
 
 ## Backend image publishing
@@ -53,14 +55,16 @@ All 4 base images — `kerghan-base`, `circleci_kerghan-base`, `production_kergh
 the `push`/`push-base`/`push-circleci-base`/`push-production-base`/
 `push-fe-base` Makefile targets for manual pushes. All 4 are built from the single shared
 `dockerfiles/base/Dockerfile` (one `--target` per image, per-image build args in `bin/image.sh`'s
-`build_args`; the `darthjee/scripts`/`darthjee/node` version pins are `ARG` defaults in that
-Dockerfile). `bin/image.sh`'s `skip_if_not_tag`/`skip_if_unchanged` guards keep unchanged images
-from rebuilding on every tag — `skip_if_unchanged` diffs `dockerfiles/base/` and `bin/image.sh`, so
-a change to either rebuilds all four; `FORCE_IMAGE_BUILD` bypasses both guards when a forced
-rebuild/republish is needed.
+`build_args`; the parent images come from the `scripts`, `node` and `circleci-node` pins of
+`images`). `bin/image.sh`'s `skip_if_not_tag`/`skip_if_unchanged` guards keep unchanged images
+from rebuilding on every tag — `skip_if_unchanged` diffs `dockerfiles/base/`, `bin/image.sh` and
+those three pins, so a change to any of them rebuilds all four; `FORCE_IMAGE_BUILD` bypasses both
+guards when a forced rebuild/republish is needed.
 
 `backend_tests`/`backend_checks` now run from the published `darthjee/circleci_kerghan-base:0.1.2`
-image (pinned to the version in the root `version` file, not `:latest`), `requires:`-gated on
+image (a pinned published version, not `:latest`; a bump of the root `version` file is adopted by
+consumers only after a tag publishes it, see "Base image versions" in
+`docs/agents/architecture/infra/releases.md`), `requires:`-gated on
 `release-circleci_kerghan-base`/`release-circleci_kerghan-base-arm64` so they wait for a fresh
 publish on tag builds; `yarn install` still runs but reads from the base image's pre-warmed cache
 instead of a cold network install. `jasmine`/`frontend-checks` intentionally stay on the generic

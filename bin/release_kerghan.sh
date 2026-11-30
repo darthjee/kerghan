@@ -28,8 +28,24 @@ function base_version() {
   echo "$version"
 }
 
+# The privileged QEMU helper, pinned by digest in the root `images` file.
+function binfmt_image() {
+  local value
+  value=$(grep '^binfmt=' images | sed -e 's/^binfmt=//')
+
+  if [ -z "$value" ]; then
+    echo "No binfmt entry found in the images file." >&2
+    exit 1
+  fi
+
+  echo "$value"
+}
+
 function setup_builder() {
-  docker run --privileged --rm tonistiigi/binfmt --install all
+  local binfmt
+  binfmt=$(binfmt_image)
+
+  docker run --privileged --rm "$binfmt" --install all
   # The default `docker` driver cannot push multi-platform images.
   docker buildx create --use
 }

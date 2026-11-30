@@ -30,7 +30,7 @@ workflows:
       - yarn_project:
           name: jasmine
           dir: frontend
-          image: darthjee/circleci_node:0.2.1
+          image: darthjee/circleci_node:0.2.1@sha256:50bd8cbd9339dd6b8ce9375af019fdbd063b246cf83ffe80cfd13c0a23513f65
           script: coverage
           step_name: Tests
           upload_coverage: true
@@ -39,7 +39,7 @@ workflows:
       - yarn_project:
           name: frontend-checks
           dir: frontend
-          image: darthjee/circleci_node:0.2.1
+          image: darthjee/circleci_node:0.2.1@sha256:50bd8cbd9339dd6b8ce9375af019fdbd063b246cf83ffe80cfd13c0a23513f65
           script: lint
           step_name: Check JS Lint
           filters: *all_tags
@@ -229,7 +229,7 @@ jobs:
       # With --skip-log-bin, CI does not exercise binlog-enabled behavior: a migration that adds
       # a trigger, function or procedure (needs SUPER or log_bin_trust_function_creators=1 when
       # the binlog is on) must be checked against a binlog-enabled server.
-      - image: mysql:8.4.11
+      - image: mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
         command:
           - mysqld
           - --innodb-flush-log-at-trx-commit=2
@@ -263,7 +263,7 @@ jobs:
 
   proxy_extension_tests:
     docker:
-      - image: darthjee/tent-test:1.4.0
+      - image: darthjee/tent-test:1.4.0@sha256:ff0d2bcd6787508a86bf9a0fca0a1fab74c3f293d8d8d1ba84d2e5dbf4bd76c4
     working_directory: /home/app/app
     steps:
       - checkout:
@@ -282,7 +282,7 @@ jobs:
   # bats install or a setup_remote_docker round trip.
   standalone_tests:
     docker:
-      - image: bats/bats:1.11.0
+      - image: bats/bats:1.11.0@sha256:e8f18e0acd4ea933bf019130b85033be75e8ce081db299e93578de83d7874e33
     steps:
       - run:
           name: Install checkout dependencies
@@ -300,7 +300,7 @@ jobs:
   # on Alpine's bash.
   standalone_tests_bash32:
     docker:
-      - image: bash:3.2
+      - image: bash:3.2@sha256:2556c2da19c32c1614d318645c73a7bf64d38be21cf69e98e3ca51f053983719
     steps:
       - run:
           name: Install checkout dependencies
@@ -328,7 +328,7 @@ jobs:
   # Also fails when a copy of the Tent pin differs from the `version` file.
   scripts_tests:
     docker:
-      - image: bats/bats:1.11.0
+      - image: bats/bats:1.11.0@sha256:e8f18e0acd4ea933bf019130b85033be75e8ce081db299e93578de83d7874e33
     steps:
       - run:
           name: Install checkout and test dependencies
@@ -442,7 +442,7 @@ jobs:
   # temp dir — staged, not yet swapped live (see the `release` job below).
   upload_proxy_files:
     docker:
-      - image: darthjee/tent:1.4.0
+      - image: darthjee/tent:1.4.0@sha256:5b8c1c9e479f8a21a3d39b9950cccecf266905a8dea3f403af4fddfafbe6f0bd
     working_directory: /home/app/app
     steps:
       - checkout
@@ -458,7 +458,7 @@ jobs:
   # end) so the atomic swap doesn't wipe them.
   copy_proxy_configuration:
     docker:
-      - image: darthjee/tent:1.4.0
+      - image: darthjee/tent:1.4.0@sha256:5b8c1c9e479f8a21a3d39b9950cccecf266905a8dea3f403af4fddfafbe6f0bd
     working_directory: /home/app/app
     steps:
       - checkout
@@ -478,7 +478,7 @@ jobs:
   # Uploads the Tent proxy extension, stripped of its test suite (not needed at runtime).
   upload_extension:
     docker:
-      - image: darthjee/tent:1.4.0
+      - image: darthjee/tent:1.4.0@sha256:5b8c1c9e479f8a21a3d39b9950cccecf266905a8dea3f403af4fddfafbe6f0bd
     working_directory: /home/app/app
     steps:
       - checkout

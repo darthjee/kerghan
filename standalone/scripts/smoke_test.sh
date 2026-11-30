@@ -79,7 +79,7 @@ cleanup() {
 trap cleanup EXIT
 
 generate_secret() {
-  docker run --rm alpine:3 sh -c 'head -c 32 /dev/urandom | base64'
+  docker run --rm alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf sh -c 'head -c 32 /dev/urandom | base64'
 }
 
 # Polls a URL until it answers 200 or the timeout elapses.

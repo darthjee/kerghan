@@ -6,7 +6,7 @@
 # PATH. bats-core is installed from the upstream v1.11.0 tag (the bats/bats:1.11.0 pin) and git,
 # needed only to fetch it, is removed in the same layer. The CircleCI job
 # standalone_tests_bash32 mirrors these steps.
-FROM bash:3.2
+FROM bash:3.2@sha256:2556c2da19c32c1614d318645c73a7bf64d38be21cf69e98e3ca51f053983719
 
 ARG BATS_VERSION=v1.11.0
 
