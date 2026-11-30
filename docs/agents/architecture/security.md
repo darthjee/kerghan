@@ -148,7 +148,8 @@ attack.
 
 Verified in `darthjee/tent:1.4.0`. **Recheck all five on a Tent upgrade** (code review plus a
 live check against the dev stack), then move the version in this file by hand:
-`scripts/bump_tent.sh` and `scripts/bump_image.sh` leave it alone on purpose.
+`scripts/bump_tent.sh` and `scripts/bump_image.sh` leave it alone on purpose. A change of the
+`tent` digest under the same tag (a refresh after drift) is an upgrade too: recheck all five.
 
 1. **Header forwarding**: `default_proxy` forwards the incoming request headers, `Origin` and
    `Sec-Fetch-Site` included. [`OriginGuard`](#csrf) (CSRF and login CSRF) depends on it.
