@@ -33,6 +33,12 @@
 # mode 600, owned by the current user, directory mode 700), a request path is
 # logged, a killed collector comes back and keeps appending, and the files are
 # appended to (not truncated) across a container restart.
+#
+# It also checks that the access log, in tent.log and in
+# `docker compose logs tent`, records a request's path but no query string,
+# Referer or HTTP Basic password (plain or base64-encoded), and that
+# kerghan.log records a backend request's path but not its query string.
+# Apache error-log lines are excluded from these checks until #622.
 set -euo pipefail
 
 IMAGE="${IMAGE:-darthjee/kerghan-standalone:dev}"
@@ -47,6 +53,8 @@ RUN_ID="$$-$(date +%s)"
 CONTAINER="kerghan-standalone-smoke-$RUN_ID"
 VOLUME="kerghan-standalone-smoke-data-$RUN_ID"
 BASE_URL="http://127.0.0.1:$SMOKE_PORT"
+# HTTP Basic credentials sent by the access-log probe; never a real secret.
+PROBE_CREDENTIALS="smoke:SMOKE_PASS_$RUN_ID"
 SUCCESS=false
 LOG_DIR=""
 
@@ -149,16 +157,114 @@ file_owner() {
   stat -c '%u' "$1" 2>/dev/null || stat -f '%u' "$1"
 }
 
-# wait_for_log_line <file> <fixed string> - polls up to ~10 s for the string.
-wait_for_log_line() {
-  local file="$1" text="$2" i
-  for i in 1 2 3 4 5 6 7 8 9 10; do
-    if [ -f "$file" ] && grep -qF -- "$text" "$file"; then
+# poll_until <command> [args...] - runs it every second, up to ~10 s, until it
+# succeeds. Returns 1 when it never does.
+poll_until() {
+  local _
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if "$@"; then
       return 0
     fi
     sleep 1
   done
-  fail "$file did not get a line containing '$text' within 10s"
+  return 1
+}
+
+# has_log_line <file> <fixed string> - whether the file holds the string.
+has_log_line() {
+  [ -f "$1" ] && grep -qF -- "$2" "$1"
+}
+
+# wait_for_log_line <file> <fixed string> - polls up to ~10 s for the string.
+wait_for_log_line() {
+  poll_until has_log_line "$1" "$2" \
+    || fail "$1 did not get a line containing '$2' within 10s"
+}
+
+# access_lines - filters stdin down to the access-log lines of the tent output,
+# which also carries Apache error-log lines (excluded until #622). The filter
+# relies on Apache's default ErrorLogFormat, which tags every error line with
+# [<module>:<level>] (e.g. [php:notice], [core:error]). #622 changes that format,
+# so it must re-check this filter.
+access_lines() {
+  grep -vE '\[[a-z_0-9]+:[a-z]+\]' || true
+}
+
+# has_backend_probe <lines> - whether one line is the access line of the
+# /health.json probe, identified by its User-Agent.
+has_backend_probe() {
+  local matches
+  matches=$(grep -F -- "smoke-be-$RUN_ID" <<<"$1" || true)
+  case "$matches" in
+    *'"GET /health.json HTTP/'*) return 0 ;;
+  esac
+  return 1
+}
+
+# log_has_backend_probe <file> - whether the file holds that access line.
+log_has_backend_probe() {
+  has_backend_probe "$(access_lines < "$1")"
+}
+
+# check_access_lines <source> <tent output> <query probe path> <backend probe path>
+# - the access lines hold the three probe requests (so the checks are not vacuous)
+# and none of the values sent only in a query string, a Referer or a Basic
+# password. Here-strings, not pipes: with pipefail, an early `grep -q` exit could
+# hide a match.
+check_access_lines() {
+  local source="$1" path="$3" be_path="$4" lines basic probe marker
+  lines=$(access_lines <<<"$2")
+  for probe in "$path" "$be_path"; do
+    grep -qF -- "\"GET $probe HTTP/" <<<"$lines" \
+      || fail "$source has no access line for $probe"
+  done
+  has_backend_probe "$lines" \
+    || fail "$source has no access line for the smoke-be-$RUN_ID /health.json request"
+  # On the wire the Basic password only exists base64-encoded in the
+  # Authorization header, so that is the form a format logging it would leak.
+  basic=$(printf '%s' "$PROBE_CREDENTIALS" | base64 | tr -d '\r\n')
+  [ -n "$basic" ] || fail "could not base64-encode the probe credentials"
+  for marker in "SMOKE_QUERY_$RUN_ID" "SMOKE_REF_$RUN_ID" "SMOKE_PASS_$RUN_ID" \
+    "$basic" "SMOKE_BE_$RUN_ID" "smoke.test"; do
+    if grep -qF -- "$marker" <<<"$lines"; then
+      fail "$source access log leaked '$marker'"
+    fi
+  done
+}
+
+# Asserts a request's query string, Referer and Basic password reach neither the
+# Tent access log nor the backend log, while its path is still logged.
+check_access_log_redaction() {
+  local path="/smoke-logs-query-$RUN_ID" be_path="/smoke-be-$RUN_ID.json"
+  local tent_log="$LOG_DIR/tent.log" kerghan_log="$LOG_DIR/kerghan.log" compose_logs
+  log "checking that the access logs hold no query string, Referer or Basic password"
+  curl -s -o /dev/null --max-time 10 \
+    -H "Referer: https://smoke.test/secret?token=SMOKE_REF_$RUN_ID" \
+    -u "$PROBE_CREDENTIALS" \
+    "$BASE_URL$path?token=SMOKE_QUERY_$RUN_ID" || true
+  # The User-Agent tells this access line apart from the earlier /health.json polls.
+  curl -s -o /dev/null --max-time 10 -A "smoke-be-$RUN_ID" \
+    "$BASE_URL/health.json?token=SMOKE_BE_$RUN_ID" || true
+  # A .json path nothing else requests: Tent forwards it to the backend (which
+  # answers 404 and logs it), so its backend log line can only be this request's.
+  curl -s -o /dev/null --max-time 10 "$BASE_URL$be_path?token=SMOKE_BE_$RUN_ID" || true
+
+  wait_for_log_line "$tent_log" "\"GET $path HTTP/"
+  poll_until log_has_backend_probe "$tent_log" \
+    || fail "$tent_log did not get the access line of the smoke-be-$RUN_ID /health.json request within 10s"
+  wait_for_log_line "$tent_log" "\"GET $be_path HTTP/"
+  check_access_lines "tent.log" "$(cat "$tent_log")" "$path" "$be_path"
+
+  # Wait for the probe's own line before looking for its query string.
+  wait_for_log_line "$kerghan_log" "$be_path"
+  if grep -qF -- "SMOKE_BE_$RUN_ID" "$kerghan_log"; then
+    fail "kerghan.log leaked 'SMOKE_BE_$RUN_ID'"
+  fi
+
+  # The path `kerghan compose logs tent` reads.
+  compose_logs=$(docker exec -w /vault "$CONTAINER" docker compose logs --no-color tent 2>&1) \
+    || fail "docker compose logs tent failed: $compose_logs"
+  check_access_lines "docker compose logs tent" "$compose_logs" "$path" "$be_path"
 }
 
 # Asserts the collector wrote both files with the expected shape and rights.
@@ -243,6 +349,7 @@ log_path="/smoke-logs-$RUN_ID"
 curl -s -o /dev/null "$BASE_URL$log_path" || true
 wait_for_log_line "$LOG_DIR/tent.log" "$log_path"
 check_log_files
+check_access_log_redaction
 
 log "killing the collector; it must come back and keep appending"
 docker exec -w /vault "$CONTAINER" docker compose exec -T logs pkill -f collect.sh >/dev/null 2>&1 || true
@@ -266,4 +373,4 @@ wait_for_log_line "$LOG_DIR/tent.log" "$log_path"
 wait_for_log_line "$LOG_DIR/tent.log" "$log_path2"
 
 SUCCESS=true
-log "OK: $IMAGE boots, identifies as Kerghan on /health.json, serves /, and keeps data across a restart"
+log "OK: $IMAGE boots, identifies as Kerghan on /health.json, serves /, keeps query strings, Referer and Basic passwords out of the access logs, and keeps data across a restart"

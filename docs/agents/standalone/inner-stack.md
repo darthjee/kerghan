@@ -49,6 +49,47 @@ the client mounts from the host `log-dir` (default `~/.kerghan/logs`). MySQL is 
 `LOGS_IMAGE` is written to `/vault/.env` by the Dockerfile next to `TENT_IMAGE`. The outer Vault
 container's own log is not bounded (darthjee/vault#81).
 
+#### Access log shape
+
+Tent writes one access line per request, in the `safe` format that is the default since Tent 1.4.0:
+
+```apache
+LogFormat "%h %l %u %t \"%m %U %H\" %>s %O %D \"%{User-Agent}i\"" combined
+```
+
+In `tent.log` each line starts with the collector's timestamp:
+
+```text
+2026-11-30T12:00:00.123456789Z 172.17.0.1 - - [30/Nov/2026:12:00:00 +0000] "GET /health.json HTTP/1.1" 200 1234 5678 "curl/8.5.0"
+```
+
+- The request field holds the method, path and protocol. The query string and the `Referer` are
+  not logged in the access line (for error-log lines, see the known gap below), and the HTTP Basic
+  password never is. `%D` is the request duration in microseconds. `kerghan logs` and
+  `kerghan compose logs tent` show the same shape.
+- `safe` is the only access-log format in standalone, by design: the `tent` service passes no
+  `TENT_ACCESS_LOG_FORMAT` and mounts no `/etc/apache2/tent.d/` drop-in. Kerghan ships no Apache
+  configuration of its own.
+- **Known gap:** Apache **error**-log lines (the `[<module>:<level>]` ones, for example
+  `[php:notice]`), which reach the same output and so `tent.log`, can still end with
+  `referer: <value>`, query string included, until
+  [#622](https://github.com/darthjee/kerghan/issues/622)
+  ([darthjee/tent#356](https://github.com/darthjee/tent/issues/356)). #622 removes this note.
+- **Accepted residuals:** the HTTP Basic user name is logged (`%u`; Kerghan never uses Basic
+  auth), so are tokens placed in the path (no Kerghan route carries one), and `%h` is the client
+  address, which is personal data.
+- **Lines logged before the upgrade** keep their old format. An instance upgraded from a Tent
+  older than 1.4.0 still has `combined` lines, query strings and `Referer` included, in
+  `tent.log` and `tent.log.1` to `tent.log.5` until rotation ages them out. Operators who had the
+  OAuth App or GitHub App integrations enabled can delete the old `tent.log*` files by hand.
+- `kerghan.log` does not depend on Tent: the backend's request line holds the path only, never the
+  query string.
+- An external `combined` parser pointed at `tent.log` or at `kerghan compose logs tent` must be
+  adapted: after the status and bytes, `%D "<user agent>"` replaces
+  `"<referer>" "<user agent>"`.
+
+The smoke test checks the access lines (see [Testing](release-and-caveats.md#testing)).
+
 ### MySQL 9.3 to 8.4.11 migration
 
 Releases before #469 ran MySQL 9.3.0 (inner volume `mysql-data`); the stack now runs 8.4.11, the
