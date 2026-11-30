@@ -538,7 +538,7 @@ assert_guard_refuses() {
   append bin/release.sh 'docker-compose run --rm docker'
   append bin/release.sh 'ssh docker:docker@host; echo node:20 circleci_node'
   append docker-compose.yml '    command: mysqladmin ping -h mysql:3306'
-  append docker-compose.yml '    image: darthjee/navi-hey-client:latest'
+  append bin/release.sh 'echo darthjee/navi-hey-client:latest'
   append .circleci/config.yml '      - image: cimg/base:stable'
   bump --check
   [ "$status" -eq 0 ]
@@ -561,6 +561,155 @@ assert_guard_refuses() {
     "standalone/vault/docker-compose.yml:1: unpinned reference mysql:9.3.0" \
     "standalone/scripts/probe/docker-compose.yml:1: unpinned reference alpine:3" \
     "standalone/scripts/verify.sh:1: unpinned reference darthjee/vault:0.4.0"
+}
+
+@test "--check reports a pinned repository spelled with a Docker Hub prefix, with a digest or not" {
+  append docker-compose.yml '    image: docker.io/darthjee/tent:9.1.0'
+  append docker-compose.yml "    image: docker.io/library/mysql:8.4.11@$(digest 3)"
+  append docker-compose.yml '    image: library/bash:3.2'
+  append docker-compose.yml '    image: index.docker.io/darthjee/tent:9.1.0'
+  append docker-compose.yml '    image: "registry-1.docker.io/library/mysql"'
+  append docker-compose.yml "    image: registry.hub.docker.com/darthjee/tent@$(digest 1)"
+  append bin/release.sh 'docker run --privileged docker.io/tonistiigi/binfmt'
+  append bin/release.sh 'LOGS_IMAGE=docker.io/library/docker:$version'
+  append bin/release.sh 'docker pull docker.io/bash'
+  assert_check_fails \
+    "docker-compose.yml:26: unpinned reference docker.io/darthjee/tent:9.1.0 (write it as darthjee/tent:9.1.0@sha256:<digest>" \
+    "docker-compose.yml:27: non-canonical reference docker.io/library/mysql:8.4.11@$(digest 3) (write it without the Docker Hub prefix" \
+    "docker-compose.yml:28: unpinned reference library/bash:3.2 (write it as bash:3.2@sha256:<digest>" \
+    "docker-compose.yml:29: unpinned reference index.docker.io/darthjee/tent:9.1.0" \
+    "docker-compose.yml:30: unpinned reference registry-1.docker.io/library/mysql (no tag nor digest" \
+    "docker-compose.yml:31: digest-only reference registry.hub.docker.com/darthjee/tent" \
+    "bin/release.sh:9: unpinned reference docker.io/tonistiigi/binfmt (no tag nor digest" \
+    "bin/release.sh:10: unpinned reference docker.io/library/docker with a variable tag" \
+    "bin/release.sh:11: unpinned reference docker.io/bash (no tag nor digest"
+  [[ "$output" == *"9 pin problem(s)"* ]]
+}
+
+@test "--check ignores URLs and paths that only look like a Docker Hub spelling" {
+  append bin/release.sh 'curl https://index.docker.io/v2/library/mysql/tags/list'
+  append bin/release.sh 'echo mydocker.io/darthjee/tent:9.1.0 /usr/lib/library/bash:3.2'
+  append bin/release.sh 'apt-get install -y docker.io'
+  append bin/release.sh '# comments may say docker.io/library/mysql:8.4.11'
+  bump --check
+  [ "$status" -eq 0 ]
+}
+
+@test "bump leaves a Docker Hub spelling for --check to report" {
+  append docker-compose.yml '    image: docker.io/darthjee/tent:9.1.0'
+  index darthjee/tent:9.4.0 "$(digest f)"
+  bump tent 9.4.0
+  [ "$status" -eq 0 ]
+  grep -qxF '    image: docker.io/darthjee/tent:9.1.0' "$ROOT/docker-compose.yml"
+  assert_check_fails "docker-compose.yml:26: unpinned reference docker.io/darthjee/tent:9.1.0"
+}
+
+@test "--check treats COPY --from= and RUN --mount from= as image positions" {
+  local file=dockerfiles/base/Dockerfile
+
+  append "$file" 'COPY --from=tonistiigi/binfmt /usr/bin/x /x'
+  append "$file" 'COPY --chown=node:node --from=docker /x /x'
+  append "$file" 'RUN --mount=type=bind,from=bash,target=/b true'
+  append "$file" 'RUN --network=none --mount=from=darthjee/tent,target=/t \'
+  append "$file" '  true'
+  append "$file" 'RUN --mount=type=cache,target=/c \'
+  append "$file" '  --mount=type=bind,from=mysql,target=/m true'
+  append "$file" 'COPY --from=docker.io/library/alpine /x /x'
+  append "$file" 'COPY --from=alpine:3.20.1 /x /x'
+  assert_check_fails "$file:6: unpinned reference tonistiigi/binfmt (no tag" \
+    "$file:7: unpinned reference docker (no tag" \
+    "$file:8: unpinned reference bash (no tag" \
+    "$file:9: unpinned reference darthjee/tent (no tag" \
+    "$file:12: unpinned reference mysql (no tag" \
+    "$file:13: unpinned reference docker.io/library/alpine (no tag" \
+    "$file:14: unpinned reference alpine:3.20.1 (expected"
+  [[ "$output" == *"7 pin problem(s)"* ]]
+}
+
+@test "--check accepts an earlier build stage named like a pinned repository" {
+  local file=dockerfiles/base/Dockerfile
+
+  append "$file" "FROM alpine:3.20.1@$(digest c) AS alpine"
+  append "$file" 'FROM alpine AS other'
+  append "$file" 'COPY --from=alpine /x /x'
+  append "$file" 'RUN --mount=type=bind,from=alpine,target=/a true'
+  bump --check
+  [ "$status" -eq 0 ]
+}
+
+@test "--check reports a stage that takes its name from the unpinned image it builds on" {
+  append dockerfiles/base/Dockerfile 'FROM alpine AS alpine'
+  assert_check_fails "dockerfiles/base/Dockerfile:6: unpinned reference alpine (no tag"
+  [[ "$output" == *"1 pin problem(s)"* ]]
+}
+
+@test "--check reports an unlisted image on image:, FROM and --from= lines" {
+  local file=dockerfiles/base/Dockerfile
+
+  append docker-compose.yml '    image: redis:7.0.0'
+  append docker-compose.yml '    image: "ghcr.io/acme/tool"'
+  append docker-compose.yml '    image: ${CACHE_IMAGE:-memcached:1.6}'
+  append docker-compose.yml '    image: docker.io/library/postgres:17   # a comment'
+  append docker-compose.yml '    image: darthjee/kerghan-new:${VERSION}'
+  append .circleci/config.yml '      - image: cimg/base:current'
+  append .circleci/config.yml '      image: ubuntu-2404:current'
+  append "$file" 'FROM --platform=$BUILDPLATFORM golang:1.22 AS go'
+  append "$file" 'from nginx'
+  append "$file" 'COPY --from=ghcr.io/acme/tool:1 /x /x'
+  append "$file" 'RUN --mount=type=bind,from=busybox,target=/b true'
+  append "$file" 'FROM \'
+  append "$file" '  # why this image'
+  append "$file" '  rust:1 AS rust'
+  assert_check_fails "docker-compose.yml:26: unlisted image redis:7.0.0 (pin it in images" \
+    "docker-compose.yml:27: unlisted image ghcr.io/acme/tool" \
+    "docker-compose.yml:28: unlisted image memcached:1.6" \
+    "docker-compose.yml:29: unlisted image docker.io/library/postgres:17" \
+    'docker-compose.yml:30: unlisted image darthjee/kerghan-new:${VERSION}' \
+    ".circleci/config.yml:16: unlisted image cimg/base:current" \
+    ".circleci/config.yml:17: unlisted image ubuntu-2404:current" \
+    "$file:6: unlisted image golang:1.22" \
+    "$file:7: unlisted image nginx" \
+    "$file:8: unlisted image ghcr.io/acme/tool:1" \
+    "$file:9: unlisted image busybox" \
+    "$file:12: unlisted image rust:1"
+  [[ "$output" == *"12 pin problem(s)"* ]]
+  [ ! -s "$STUB_LOG" ]
+}
+
+@test "--check accepts allowlisted images, stages, scratch, variables and parameters" {
+  local file=dockerfiles/base/Dockerfile
+
+  append docker-compose.yml '    image: phpmyadmin/phpmyadmin'
+  append docker-compose.yml '    image: darthjee/dev_kerghan   # local tag only'
+  append docker-compose.yml '    image: darthjee/kerghan:${KERGHAN_VERSION}'
+  append docker-compose.yml '    image: ${TENT_IMAGE}'
+  append docker-compose.yml '    image: "${TOOL_IMAGE:-${OTHER_IMAGE}}"'
+  append docker-compose.yml '    image: $REGISTRY/tool:1'
+  append docker-compose.yml '    image: &suite kerghan_scripts_tests'
+  append docker-compose.yml '    image: *suite'
+  append .circleci/config.yml '      image: ubuntu-2204:current'
+  append .circleci/config.yml '      image:'
+  append .circleci/config.yml '      - image: << parameters.image >>'
+  append .circleci/config.yml '      - image: acme/<< parameters.name >>:1'
+  append .circleci/config.yml '          image: [kerghan-base, vite_kerghan-base]'
+  append "$file" 'FROM scratch AS empty'
+  append "$file" 'FROM darthjee/production_kerghan-base:${BASE_VERSION}-arm64 AS base-arm64'
+  append "$file" 'FROM base-${TARGETARCH:-amd64} as Selected'
+  append "$file" 'FROM selected AS last'
+  append "$file" 'COPY --from=empty / /'
+  append "$file" 'COPY --from=0 /x /x'
+  append "$file" 'RUN --mount=type=bind,from=last,target=/l true'
+  append "$file" 'RUN tool --from=nowhere'
+  bump --check
+  [ "$status" -eq 0 ]
+}
+
+# The documented limit: only image:, FROM and --from= lines reveal a new image.
+@test "--check does not see an unlisted tag-only image outside those lines" {
+  append bin/release.sh 'docker run --rm redis:7.0.0 true'
+  append bin/release.sh 'CACHE_IMAGE=redis:7.0.0'
+  bump --check
+  [ "$status" -eq 0 ]
 }
 
 # resolve_all - fixtures answering every pin of the tree with its own digest.

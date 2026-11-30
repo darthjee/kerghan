@@ -332,11 +332,11 @@ jobs:
           name: Tests
           command: KERGHAN_TEST_BASH32=1 bats standalone/test
 
-  # bats suite for scripts/ (Render deploy: deploy.sh/render.sh, the image bump scripts, and the
-  # standalone release script bin/release_kerghan_standalone.sh), same bats/bats image as
-  # standalone_tests plus jq, which those scripts need (mirrors dockerfiles/scripts_tests).
-  # Also fails, without any registry call, on a malformed pin in the `images` file, a copy that
-  # differs from it, or an external image referenced without its digest.
+  # bats suite for scripts/ (Render deploy: deploy.sh/render.sh, the image bump scripts,
+  # bin/image.sh and both image release scripts), same bats/bats image as standalone_tests plus
+  # jq, which those scripts need (mirrors dockerfiles/scripts_tests).
+  # Also runs the offline image pin check, which makes no registry call: what it does and does not
+  # detect is in "Image pins" in docs/agents/architecture/infra/ci-setup.md.
   scripts_tests:
     docker:
       - image: bats/bats:1.11.0@sha256:e8f18e0acd4ea933bf019130b85033be75e8ce081db299e93578de83d7874e33
@@ -354,8 +354,10 @@ jobs:
 
   # Fails, listing each pin of `images` whose tag now resolves to another digest: a red run is the
   # report (pinned builds keep working; see "Image pins" in
-  # docs/agents/architecture/infra/ci-setup.md). Anonymous on purpose: no context, no Docker Hub
-  # login, no deploy keys or tokens. Machine image for docker buildx and jq.
+  # docs/agents/architecture/infra/ci-setup.md). Anonymous registry queries on purpose: the job
+  # uses no context, does no Docker Hub login and reads no credential. Project-level settings still
+  # apply: CircleCI injects the project environment variables and SSH keys into every job.
+  # Machine image for docker buildx and jq.
   image_drift:
     machine:
       image: ubuntu-2204:current

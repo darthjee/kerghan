@@ -44,7 +44,7 @@ docker-compose run --rm circleci config process .circleci/config.yml   # expande
 |--------|---------|
 | `scripts/deploy.sh` | Deploy a release tag to Render.com and wait for `live`: `deploy` (CI, uses `CIRCLE_TAG`), `force_deploy <tag>` (skips the latest-tag check); both check the thin Dockerfile's `FROM` tag, move the service branch to the tag and trigger a deploy. Also `watch`, `service_id` |
 | `scripts/render.sh` | Render.com API helpers (sourced by `deploy.sh`) |
-| `scripts/test/` | bats suite for `deploy.sh`/`render.sh` (stubbed `curl`), the bump scripts (stubbed `docker`) and `bin/release_kerghan_standalone.sh`, run by `scripts_tests` |
+| `scripts/test/` | bats suite for `deploy.sh`/`render.sh` (stubbed `curl`), and, with a stubbed `docker`, the bump scripts, `bin/image.sh` and both release scripts, run by `scripts_tests` |
 | `scripts/bump_version.sh` | Bump the version string across the repo |
 | `scripts/bump_image.sh` | Pin, refresh, check or drift-check the external image pins of `images` — see [Image pins](#image-pins) |
 | `scripts/bump_vault.sh` | Bump the Vault version pinned across the standalone distribution (the image pin through `bump_image.sh`) |
@@ -106,11 +106,33 @@ scripts/bump_image.sh --drift      # list the pins whose tag now resolves to ano
   matches; a reference with no tag has to be edited. The covered files are the `CODE_GLOBS` and
   `PROSE_GLOBS` of the script (plus every page under `docs/agents/` except `issues/`, `plans/`,
   `external/` and `architecture/security.md`): add a glob there when an image appears elsewhere.
-- `--check` runs in the `scripts_tests` CircleCI job on every push. It never calls a registry and
-  fails on a malformed pin, a stale copy, or an external image referenced without its digest.
+- `--check` runs in the `scripts_tests` CircleCI job on every push, see
+  [What `--check` detects](#what---check-detects).
   Locally: `docker-compose run --rm --entrypoint scripts/bump_image.sh scripts_tests --check`.
 - Wrappers: `scripts/bump_tent.sh` (below) and `scripts/bump_vault.sh <X.Y.Z>`, which bumps the
   `vault` pin and then the Vault CLI version the standalone installer downloads.
+
+### What `--check` detects
+
+It never calls a registry. It fails on a malformed, duplicated or ambiguous line of `images` and on
+a stale copy. In the code copies it also fails on:
+
+- a pinned repository referenced without the digest of its pin. A tagged reference is seen
+  anywhere. An untagged one (and a short name such as `bash` followed by a word that does not look
+  like a tag) only where an image is expected: `image:`, `FROM`, `COPY --from=`,
+  `RUN --mount=...,from=`, `*IMAGE*` variables and `docker run`/`pull`/`create`;
+- a pinned repository spelled with a Docker Hub prefix (`docker.io/`, `index.docker.io/`,
+  `registry-1.docker.io/`, `registry.hub.docker.com/`, `library/`), with or without a digest;
+- a digest pinned reference to a repository with no line in `images`;
+- an image with no line in `images` on an `image:` line (YAML files) or on a `FROM`,
+  `COPY --from=` or `RUN --mount=...,from=` line (Dockerfiles, earlier stage names and `scratch`
+  excepted), unless `ALLOWED_IMAGES` in the script lists it. That list holds the out-of-scope
+  images above; add to it only an image deliberately left without a pin.
+
+It does **not** see a new, unlisted image without a digest anywhere else (a `docker run` argument,
+a variable, an `ARG` default, an image a tool pulls on its own), nor a repository name that comes
+from a variable or a CircleCI parameter, nor a file outside the covered globs. Those rely on
+review.
 
 ### Drift and security patches
 
@@ -119,10 +141,13 @@ A pinned digest keeps working when its tag moves, and official images (`mysql`, 
 not an incident:
 
 - Pushes and PRs never fail on drift.
-- The `image-drift` workflow runs `scripts/bump_image.sh --drift`, anonymously, on the weekly
-  scheduled pipeline only. A red run is the report. The schedule itself is created in the CircleCI
-  project settings (Triggers, a weekly scheduled pipeline on `main`); no parameter is needed. Any
-  scheduled pipeline runs `image-drift` and nothing else.
+- The `image-drift` workflow runs `scripts/bump_image.sh --drift` on the weekly scheduled pipeline
+  only. A red run is the report. The schedule itself is created in the CircleCI project settings
+  (Triggers, a weekly scheduled pipeline on `main`); no parameter is needed. Any scheduled pipeline
+  runs `image-drift` and nothing else.
+- The job queries the registry anonymously: it uses no context, does no Docker Hub login and reads
+  no credential. That is not isolation: CircleCI injects the project-level environment variables
+  and SSH keys into every job, this one included.
 - Bumping stays a deliberate change, reviewed like any other. Security patches of the pinned
   images only arrive through these bumps, at the maintainer's pace, with no SLA.
 - Docker Hub rate limits anonymous pulls per IP: a run costs about one manifest request per pin.
