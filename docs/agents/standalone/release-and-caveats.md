@@ -109,6 +109,9 @@ The CI jobs that build and publish the images and the client assets (`release-ke
 - **Failed migration.** A migration that fails during an upgrade keeps the backend from starting;
   it shows up in `kerghan status` and `kerghan logs`. Recovery is to fix forward with the next
   release.
+- **Backend down.** While the backend is stopped, restarting or failing (for example after a
+  failed migration), the UI still loads but API calls answer an empty `502`. If the backend hangs,
+  they answer `504` after 10s. Check `kerghan status` and `kerghan logs`.
 - **macOS AirPlay Receiver.** While it is on, ControlCenter listens on `*:5000` and `*:7000`
   (IPv4 and IPv6). Docker's `127.0.0.1:<port>` bind still succeeds, but `localhost` resolves to
   `::1` first and reaches AirPlay, which answers `403` with `Server: AirTunes`. To tell which one

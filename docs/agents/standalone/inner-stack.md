@@ -114,6 +114,10 @@ docker exec <vault> docker volume rm <project>_mysql-data
   and CSP; `*.json` to the backend, static files otherwise, no Navi, no `/admin`). Only its
   committed `locals.php` (no secrets) differs. **Keep it in sync** with
   `proxy/prod_configuration/` when the production rules change.
+- The backend rule sets `connect_timeout: 2` / `timeout: 10`, as in production (see
+  [Backend timeouts](../architecture/proxy.md#backend-timeouts)). When the backend is down or
+  restarting, `*.json` routes answer an empty `502`. When it hangs past 10s, they answer `504`.
+  Static frontend routes keep working either way.
 - The extension is copied from `proxy/extension/` at build time, and no copy is committed under
   `standalone/`, so it never drifts. `standalone/vault/tent/static/` and
   `standalone/vault/tent/extension/` are git-ignored.
