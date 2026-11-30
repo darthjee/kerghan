@@ -36,7 +36,8 @@
 #
 # It also checks that the access log, in tent.log and in
 # `docker compose logs tent`, records a request's path but no query string,
-# Referer or HTTP Basic password, and that kerghan.log holds no query string.
+# Referer or HTTP Basic password (plain or base64-encoded), and that
+# kerghan.log records a backend request's path but not its query string.
 # Apache error-log lines are excluded from these checks until #622.
 set -euo pipefail
 
@@ -52,6 +53,8 @@ RUN_ID="$$-$(date +%s)"
 CONTAINER="kerghan-standalone-smoke-$RUN_ID"
 VOLUME="kerghan-standalone-smoke-data-$RUN_ID"
 BASE_URL="http://127.0.0.1:$SMOKE_PORT"
+# HTTP Basic credentials sent by the access-log probe; never a real secret.
+PROBE_CREDENTIALS="smoke:SMOKE_PASS_$RUN_ID"
 SUCCESS=false
 LOG_DIR=""
 
@@ -178,17 +181,6 @@ wait_for_log_line() {
     || fail "$1 did not get a line containing '$2' within 10s"
 }
 
-# count_log_lines <file> <fixed string> - number of lines holding the string.
-count_log_lines() {
-  grep -cF -- "$2" "$1" || true
-}
-
-# has_more_log_lines <file> <fixed string> <count> - whether more than <count>
-# lines hold the string.
-has_more_log_lines() {
-  [ "$(count_log_lines "$1" "$2")" -gt "$3" ]
-}
-
 # access_lines - filters stdin down to the access-log lines of the tent output,
 # which also carries Apache error-log lines (excluded until #622). The filter
 # relies on Apache's default ErrorLogFormat, which tags every error line with
@@ -214,19 +206,26 @@ log_has_backend_probe() {
   has_backend_probe "$(access_lines < "$1")"
 }
 
-# check_access_lines <source> <tent output> <query probe path> - the access lines
-# hold both probe requests (so the checks are not vacuous) and none of the values
-# sent only in a query string, a Referer or a Basic password. Here-strings, not
-# pipes: with pipefail, an early `grep -q` exit could hide a match.
+# check_access_lines <source> <tent output> <query probe path> <backend probe path>
+# - the access lines hold the three probe requests (so the checks are not vacuous)
+# and none of the values sent only in a query string, a Referer or a Basic
+# password. Here-strings, not pipes: with pipefail, an early `grep -q` exit could
+# hide a match.
 check_access_lines() {
-  local source="$1" path="$3" lines marker
+  local source="$1" path="$3" be_path="$4" lines basic probe marker
   lines=$(access_lines <<<"$2")
-  grep -qF -- "\"GET $path HTTP/" <<<"$lines" \
-    || fail "$source has no access line for $path"
+  for probe in "$path" "$be_path"; do
+    grep -qF -- "\"GET $probe HTTP/" <<<"$lines" \
+      || fail "$source has no access line for $probe"
+  done
   has_backend_probe "$lines" \
     || fail "$source has no access line for the smoke-be-$RUN_ID /health.json request"
+  # On the wire the Basic password only exists base64-encoded in the
+  # Authorization header, so that is the form a format logging it would leak.
+  basic=$(printf '%s' "$PROBE_CREDENTIALS" | base64 | tr -d '\r\n')
+  [ -n "$basic" ] || fail "could not base64-encode the probe credentials"
   for marker in "SMOKE_QUERY_$RUN_ID" "SMOKE_REF_$RUN_ID" "SMOKE_PASS_$RUN_ID" \
-    "SMOKE_BE_$RUN_ID" "smoke.test"; do
+    "$basic" "SMOKE_BE_$RUN_ID" "smoke.test"; do
     if grep -qF -- "$marker" <<<"$lines"; then
       fail "$source access log leaked '$marker'"
     fi
@@ -236,26 +235,28 @@ check_access_lines() {
 # Asserts a request's query string, Referer and Basic password reach neither the
 # Tent access log nor the backend log, while its path is still logged.
 check_access_log_redaction() {
-  local path="/smoke-logs-query-$RUN_ID" tent_log="$LOG_DIR/tent.log"
-  local kerghan_log="$LOG_DIR/kerghan.log" health_count compose_logs
+  local path="/smoke-logs-query-$RUN_ID" be_path="/smoke-be-$RUN_ID.json"
+  local tent_log="$LOG_DIR/tent.log" kerghan_log="$LOG_DIR/kerghan.log" compose_logs
   log "checking that the access logs hold no query string, Referer or Basic password"
   curl -s -o /dev/null --max-time 10 \
     -H "Referer: https://smoke.test/secret?token=SMOKE_REF_$RUN_ID" \
-    -u "smoke:SMOKE_PASS_$RUN_ID" \
+    -u "$PROBE_CREDENTIALS" \
     "$BASE_URL$path?token=SMOKE_QUERY_$RUN_ID" || true
-  # /health.json reaches the backend. It was already polled, so count its backend
-  # lines first: only a new one shows this request's line has been collected.
-  health_count=$(count_log_lines "$kerghan_log" "/health.json")
+  # The User-Agent tells this access line apart from the earlier /health.json polls.
   curl -s -o /dev/null --max-time 10 -A "smoke-be-$RUN_ID" \
     "$BASE_URL/health.json?token=SMOKE_BE_$RUN_ID" || true
+  # A .json path nothing else requests: Tent forwards it to the backend (which
+  # answers 404 and logs it), so its backend log line can only be this request's.
+  curl -s -o /dev/null --max-time 10 "$BASE_URL$be_path?token=SMOKE_BE_$RUN_ID" || true
 
   wait_for_log_line "$tent_log" "\"GET $path HTTP/"
   poll_until log_has_backend_probe "$tent_log" \
     || fail "$tent_log did not get the access line of the smoke-be-$RUN_ID /health.json request within 10s"
-  check_access_lines "tent.log" "$(cat "$tent_log")" "$path"
+  wait_for_log_line "$tent_log" "\"GET $be_path HTTP/"
+  check_access_lines "tent.log" "$(cat "$tent_log")" "$path" "$be_path"
 
-  poll_until has_more_log_lines "$kerghan_log" "/health.json" "$health_count" \
-    || fail "$kerghan_log did not get a new line containing '/health.json' within 10s"
+  # Wait for the probe's own line before looking for its query string.
+  wait_for_log_line "$kerghan_log" "$be_path"
   if grep -qF -- "SMOKE_BE_$RUN_ID" "$kerghan_log"; then
     fail "kerghan.log leaked 'SMOKE_BE_$RUN_ID'"
   fi
@@ -263,7 +264,7 @@ check_access_log_redaction() {
   # The path `kerghan compose logs tent` reads.
   compose_logs=$(docker exec -w /vault "$CONTAINER" docker compose logs --no-color tent 2>&1) \
     || fail "docker compose logs tent failed: $compose_logs"
-  check_access_lines "docker compose logs tent" "$compose_logs" "$path"
+  check_access_lines "docker compose logs tent" "$compose_logs" "$path" "$be_path"
 }
 
 # Asserts the collector wrote both files with the expected shape and rights.
