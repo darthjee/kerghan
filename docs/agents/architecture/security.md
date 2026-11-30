@@ -257,8 +257,11 @@ other bytes. That covers:
   covers exactly the bytes that reach production and the standalone images. Its version in that
   section still moves only by hand.
 
-The most exposed reference was the QEMU helper `tonistiigi/binfmt`, run `--privileged` in release
-jobs that hold Docker Hub credentials: it is pinned like every other image.
+The most exposed references are the images that run `--privileged` in release jobs that hold Docker
+Hub credentials: the QEMU helper `tonistiigi/binfmt` and the BuildKit daemon `moby/buildkit` of the
+`docker-container` builder, which also builds and pushes the shipped images. Both are pinned like
+every other image; the release scripts pass the BuildKit pin to the builder, which would otherwise
+pull a floating tag ([builder setup](infra/releases.md#qemu-and-the-buildx-builder)).
 
 **What it does not protect against.**
 

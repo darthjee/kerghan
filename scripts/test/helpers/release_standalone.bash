@@ -11,6 +11,7 @@ PIN_MYSQL=mysql:8.4.11@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 PIN_MYSQL_LEGACY=mysql:9.3.0@sha256:9999999999999999999999999999999999999999999999999999999999999999
 PIN_DOCKER_CLI=docker:27.5.1-cli@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 PIN_BINFMT=tonistiigi/binfmt:qemu-v9.9.9-1@sha256:7777777777777777777777777777777777777777777777777777777777777777
+PIN_BUILDKIT=moby/buildkit:v9.9.9@sha256:6666666666666666666666666666666666666666666666666666666666666666
 
 # images_lines - the pins file of the fixture repository.
 images_lines() {
@@ -20,7 +21,8 @@ images_lines() {
     "mysql=$PIN_MYSQL" \
     "mysql-legacy=$PIN_MYSQL_LEGACY" \
     "docker-cli=$PIN_DOCKER_CLI" \
-    "binfmt=$PIN_BINFMT"
+    "binfmt=$PIN_BINFMT" \
+    "buildkit=$PIN_BUILDKIT"
 }
 
 setup() {

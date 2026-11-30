@@ -8,14 +8,21 @@ function image_version() {
 }
 
 # The pinned reference (repo:tag@sha256:digest) of an external image, read from
-# the root `images` file.
+# the root `images` file. Any other shape is refused: these images are built on,
+# or run privileged.
 function pinned_image() {
   local key=$1
+  local shape='^[a-z0-9._/-]+:[A-Za-z0-9_][A-Za-z0-9_.-]*@sha256:[0-9a-f]{64}$'
   local value
   value=$(grep "^${key}=" images | sed -e "s/^${key}=//")
 
   if [ -z "$value" ]; then
     echo "No ${key}= entry in the images file." >&2
+    exit 1
+  fi
+  if ! [[ "$value" =~ $shape ]]; then
+    echo "The ${key}= entry of the images file is not a" \
+      "<repo>:<tag>@sha256:<digest> reference: $value" >&2
     exit 1
   fi
 

@@ -15,3 +15,4 @@ navi-hey=darthjee/navi-hey:1.6.1@sha256:8c2a6cf99d45c11d5fe955b76501c0ff9c504c18
 circleci-cli=circleci/circleci-cli:1.0.50849-alpine@sha256:2a915d8851183e98fb5340d45bec210698073a1671bf8ffa6a393f0a22bf2569
 binfmt=tonistiigi/binfmt:qemu-v10.2.3-68@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
 alpine=alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+buildkit=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c

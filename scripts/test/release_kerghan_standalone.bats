@@ -33,12 +33,20 @@ MULTI_ARCH_MESSAGE="every image shipped in the standalone distribution must be a
   [ "$MYSQL_LEGACY_IMAGE" = "$PIN_MYSQL_LEGACY" ]
   [ "$LOGS_IMAGE" = "$PIN_DOCKER_CLI" ]
   [ "$BINFMT_IMAGE" = "$PIN_BINFMT" ]
+  [ "$BUILDKIT_IMAGE" = "$PIN_BUILDKIT" ]
 }
 
 @test "setup_builder runs the pinned binfmt image" {
   run setup_builder
   [ "$status" -eq 0 ]
   assert_logged "docker run --privileged --rm $PIN_BINFMT --install all"
+}
+
+@test "setup_builder creates the builder from the pinned BuildKit image" {
+  run setup_builder
+  [ "$status" -eq 0 ]
+  assert_logged "docker buildx create --use --driver docker-container --driver-opt image=$PIN_BUILDKIT"
+  [ "$(grep -c '^docker buildx create' "$STUB_LOG")" -eq 1 ]
 }
 
 @test "pinned reference: inspects the pinned index, pulls its platform digest and re-tags repo:tag" {
@@ -216,7 +224,7 @@ release_with() {
 }
 
 @test "a missing pin aborts the release before any docker call" {
-  for key in tent mysql mysql-legacy docker-cli binfmt; do
+  for key in tent mysql mysql-legacy docker-cli binfmt buildkit; do
     release_with "$(images_lines | grep -v "^$key=")"
     [ "$status" -eq 1 ]
     [[ "$output" == *"images file has no $key= entry"* ]]
@@ -225,7 +233,7 @@ release_with() {
 }
 
 @test "an empty pin aborts the release before any docker call" {
-  for key in tent mysql mysql-legacy docker-cli binfmt; do
+  for key in tent mysql mysql-legacy docker-cli binfmt buildkit; do
     release_with "$(images_lines | sed "s/^$key=.*/$key=/")"
     [ "$status" -eq 1 ]
     [[ "$output" == *"images file has no $key= entry"* ]]
@@ -237,6 +245,15 @@ release_with() {
   release_with "$(images_lines | sed 's/^mysql=.*/mysql=mysql:8.4.11/')"
   [ "$status" -eq 1 ]
   [[ "$output" == *"mysql= entry"*"is not a <repo>:<tag>@sha256:<digest> reference"* ]]
+  refute_logged_prefix "docker"
+}
+
+@test "a privileged image without a digest aborts the release before any docker call" {
+  for key in binfmt buildkit; do
+    release_with "$(images_lines | sed "s/^\($key=[^@]*\)@.*/\1/")"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"$key= entry"*"is not a <repo>:<tag>@sha256:<digest> reference"* ]]
+  done
   refute_logged_prefix "docker"
 }
 

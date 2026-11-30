@@ -5,13 +5,29 @@ Release jobs, deploys and image base selection. Part of the [infra architecture 
 ## `release-kerghan` — the production image on Docker Hub
 
 `release-kerghan` (#340) runs `bin/release_kerghan.sh release` on semver tags. The script fails if
-`CIRCLE_TAG` is empty, reads `production_kerghan-base=<ver>` from the `version` file, sets up QEMU
-and a `docker-container` buildx builder (the default `docker` driver cannot push multi-platform
-images), logs in with `DOCKER_HUB_USERNAME`/`DOCKER_HUB_PASSWORD`, and runs one
+`CIRCLE_TAG` is empty, reads `production_kerghan-base=<ver>` from the `version` file,
+[sets up QEMU and the builder](#qemu-and-the-buildx-builder), logs in with
+`DOCKER_HUB_USERNAME`/`DOCKER_HUB_PASSWORD`, and runs one
 `docker buildx build --platform linux/amd64,linux/arm64 --build-arg BASE_VERSION=<ver> --push`
 tagged `$DOCKER_ID_USER/kerghan:<CIRCLE_TAG>` and `:latest`. It then prints
 `docker buildx imagetools inspect` so the log shows both platforms. There is no skip-if-unchanged
 guard: every release tag publishes the image.
+
+### QEMU and the buildx builder
+
+Both release scripts (`bin/release_kerghan.sh` and `bin/release_kerghan_standalone.sh`) use two
+images that run `--privileged`, taken from the root [`images`](ci-setup.md#image-pins) file:
+
+| Key | Image | Used by |
+|-----|-------|---------|
+| `binfmt` | `tonistiigi/binfmt` | `docker run --privileged --rm <pin> --install all`, which registers the QEMU emulators |
+| `buildkit` | `moby/buildkit` | `docker buildx create --use --driver docker-container --driver-opt "image=<pin>"`, the BuildKit daemon that builds and pushes the release |
+
+The `docker-container` driver is needed because the default `docker` driver cannot push
+multi-platform images. Without `--driver-opt image=` it pulls a floating BuildKit tag, so every
+builder the scripts create passes the pin. A missing, empty or non
+`<repo>:<tag>@sha256:<digest>` `binfmt` or `buildkit` entry stops the release before any Docker
+command. `bin/image.sh` applies the same check to the pins it reads.
 
 Unlike the `*-base` images, `darthjee/kerghan` is a **multi-arch manifest**: one tag serves both
 amd64 and arm64, with no `-arm64` suffix. It is versioned by the **git tag**, not by the `version`
@@ -54,7 +70,8 @@ database is external to the service, so no data moves.
 `release-kerghan-standalone` (#343) runs `bin/release_kerghan_standalone.sh release` on semver
 tags, after `release-kerghan`. What the image contains is described in
 [../standalone.md](../../standalone.md). It uses the same Docker Hub env vars (`DOCKER_ID_USER`,
-`DOCKER_HUB_USERNAME`, `DOCKER_HUB_PASSWORD`) and the same QEMU + `docker-container` buildx setup.
+`DOCKER_HUB_USERNAME`, `DOCKER_HUB_PASSWORD`) and the same
+[QEMU and builder setup](#qemu-and-the-buildx-builder).
 It publishes four tags of `$DOCKER_ID_USER/kerghan-standalone`, all multi-arch manifests
 (amd64 + arm64):
 
@@ -70,7 +87,8 @@ Both targets come from `dockerfiles/kerghan_standalone/Dockerfile`, built with
 
 1. **Save the inner images.** The external references come from the root
    [`images`](ci-setup.md#image-pins) file (a missing, empty or digest-less `tent`, `mysql`,
-   `mysql-legacy`, `docker-cli` or `binfmt` entry stops the release before any Docker command). For
+   `mysql-legacy`, `docker-cli`, `binfmt` or `buildkit` entry stops the release before any Docker
+   command). For
    each architecture (amd64, then arm64) it clears `standalone/images/<arch>/`, then pulls each
    image by its `linux/<arch>` manifest digest and `docker save`s
    `darthjee/kerghan:<tag>`, the `mysql` pin, the `tent` pin (see [Tent version](#tent-version)),

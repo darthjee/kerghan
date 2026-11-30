@@ -27,7 +27,7 @@ IMAGES_FILE=images
 IMAGES_DIR=standalone/images
 DOCKERFILE=dockerfiles/kerghan_standalone/Dockerfile
 # Keys of IMAGES_FILE this release runs or ships.
-REQUIRED_KEYS="tent mysql mysql-legacy docker-cli binfmt"
+REQUIRED_KEYS="tent mysql mysql-legacy docker-cli binfmt buildkit"
 
 # Prints the pinned reference of <key> in IMAGES_FILE, nothing when there is none.
 function pinned_ref() {
@@ -42,6 +42,8 @@ MYSQL_LEGACY_IMAGE=$(pinned_ref mysql-legacy)
 LOGS_IMAGE=$(pinned_ref docker-cli)
 # The privileged QEMU helper.
 BINFMT_IMAGE=$(pinned_ref binfmt)
+# The BuildKit daemon of the builder: privileged, builds and pushes the release.
+BUILDKIT_IMAGE=$(pinned_ref buildkit)
 
 # Reference parsing of <repo>:<tag>[@sha256:<digest>]. Assumes no registry host
 # with a port in the image name.
@@ -94,8 +96,9 @@ function require_pins() {
 
 function setup_builder() {
   docker run --privileged --rm "$BINFMT_IMAGE" --install all
-  # The default `docker` driver cannot push multi-platform images.
-  docker buildx create --use
+  # The default `docker` driver cannot push multi-platform images. The
+  # docker-container driver's own default image is a floating tag: use the pin.
+  docker buildx create --use --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE"
 }
 
 function login() {
