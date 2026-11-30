@@ -23,6 +23,12 @@
  * replays the request as it stood there. Under middlewares, the refresh would
  * send the client's own X-Forwarded-For to the backend.
  *
+ * connect_timeout (2s) and timeout (10s) are set explicitly instead of
+ * Tent's 5s/30s defaults: each request holds one Apache/PHP worker until the
+ * backend answers, and the pool is shared with the static frontend, so a hung
+ * backend must not tie workers up for long. Tent answers an empty 502 when the
+ * backend is unreachable and an empty 504 when it times out.
+ *
  * Full strategy: docs/agents/architecture/caching.md
  */
 
@@ -32,7 +38,9 @@ Configuration::buildRule([
     'handler' => [
         'type' => 'default_proxy',
         'host' => 'http://backend:8080',
-        'skip_cache_header' => 'X-Skip-Cache'
+        'skip_cache_header' => 'X-Skip-Cache',
+        'connect_timeout' => 2,
+        'timeout' => 10
     ],
     'matchers' => [
         ['uri' => '.json', 'type' => 'ends_with']

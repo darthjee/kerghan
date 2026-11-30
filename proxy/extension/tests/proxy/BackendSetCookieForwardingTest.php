@@ -9,6 +9,7 @@ use Tent\Log\NullLoggerInstance;
 use Tent\Models\Request;
 use Tent\Service\RequestProcessor;
 use Tent\Service\ResponseSender;
+use Tent\Tests\Support\BackendRuleFactory;
 use Tent\Tests\Support\StubUpstreamServer;
 
 /**
@@ -32,10 +33,11 @@ use Tent\Tests\Support\StubUpstreamServer;
  * the CLI, its status emitter for a no-op, and its headers-sent checker for one
  * reporting nothing sent, since PHPUnit's own output counts as sent headers.
  *
- * The rule below mirrors proxy/dev_configuration/rules/backend.php, its prod
- * twin and standalone/vault/tent/configuration/rules/backend.php, with the
- * upstream host pointed at the stub. The configuration folders aren't mounted
- * into proxy_tests, so none of those files is loaded here: keep them in sync.
+ * The rule comes from support/BackendRuleFactory.php, the single test mirror
+ * of proxy/dev_configuration/rules/backend.php, its prod twin and
+ * standalone/vault/tent/configuration/rules/backend.php, with the upstream
+ * host pointed at the stub. The configuration folders aren't mounted into
+ * proxy_tests, so none of those files is loaded here: keep them in sync.
  *
  * Run via docker-compose:
  *   docker-compose run proxy_tests
@@ -77,7 +79,7 @@ class BackendSetCookieForwardingTest extends TestCase
         chdir($this->workDir);
 
         Configuration::reset();
-        $this->buildBackendRule(self::$upstream->url(), './cache');
+        (new BackendRuleFactory())->build(self::$upstream->url(), './cache');
     }
 
     protected function tearDown(): void
@@ -134,44 +136,6 @@ class BackendSetCookieForwardingTest extends TestCase
 
         $this->assertNotEmpty($this->emitted);
         $this->assertSame([false], array_values(array_unique(array_column($this->emitted, 1))));
-    }
-
-    /**
-     * Mirror of proxy/dev_configuration/rules/backend.php.
-     */
-    private function buildBackendRule(string $backendHost, string $cacheFolder): void
-    {
-        Configuration::buildRule([
-            'handler' => [
-                'type' => 'default_proxy',
-                'host' => $backendHost,
-                'skip_cache_header' => 'X-Skip-Cache'
-            ],
-            'matchers' => [
-                ['uri' => '.json', 'type' => 'ends_with']
-            ],
-            'prependMiddlewares' => [
-                [
-                    'class' => 'Tent\\Middlewares\\CanonicalHostHeaderMiddleware'
-                ],
-                [
-                    'class' => 'Tent\\Middlewares\\SetClientIpMiddleware'
-                ]
-            ],
-            'middlewares' => [
-                [
-                    'class'    => 'Tent\\Middlewares\\CacheCleanupMiddleware',
-                    'location' => $cacheFolder,
-                    'clear'    => ['collection', 'entity']
-                ],
-                [
-                    'class' => 'Tent\\Middlewares\\CacheStalenessMiddleware',
-                    'location' => $cacheFolder,
-                    'host' => $backendHost,
-                    'maxAgeSeconds' => 10
-                ]
-            ]
-        ]);
     }
 
     /**
