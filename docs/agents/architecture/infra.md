@@ -16,7 +16,9 @@ equivalents — Kerghan doesn't warm the Navi cache from CI yet, see `docs/agent
   `release-kerghan` (production image + Render deploy), `release-kerghan-standalone`,
   `release-kerghan-assets` and `release`, all gated by the shared `tags_only` filter.
 - **Base-image publishes** — the `release-image` jobs run on every push but are no-ops unless
-  the push is a tag and the base Dockerfiles changed.
+  the push is a tag and the base Dockerfiles, `bin/image.sh` or the base image pins changed.
+- **Weekly scheduled pipeline** — only the `image-drift` workflow, which reports the external
+  image pins whose tag has moved.
 
 ## Pages
 

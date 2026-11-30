@@ -1,7 +1,10 @@
 version: 2.1
 workflows:
-  version: 2
+  # Every push and tag. The weekly scheduled pipeline only runs image-drift (below).
   test:
+    when:
+      not:
+        equal: [scheduled_pipeline, << pipeline.trigger_source >>]
     jobs:
       # Unit specs only (mocked TypeORM repositories, coverage). Specs that need a live MySQL run
       # in backend_db_tests below, against a mysql:8.4.11 service container.
@@ -134,6 +137,13 @@ workflows:
               image: [kerghan-base, circleci_kerghan-base, production_kerghan-base, vite_kerghan-base]
               suffix: ["", "-arm64"]
           filters: *all_tags
+  # Weekly drift report of the external image pins. Runs only for a scheduled pipeline (the
+  # schedule is created in the CircleCI project settings), never on pushes, tags or PRs.
+  image-drift:
+    when:
+      equal: [scheduled_pipeline, << pipeline.trigger_source >>]
+    jobs:
+      - image_drift
 commands:
   # Keeps only the requested project folder (backend or frontend) at the checkout root and
   # installs its dependencies. Shared by yarn_project, backend_db_tests and upload_fe_files.
@@ -322,10 +332,11 @@ jobs:
           name: Tests
           command: KERGHAN_TEST_BASH32=1 bats standalone/test
 
-  # bats suite for scripts/ (Render deploy: deploy.sh/render.sh, bump_tent.sh, and the
+  # bats suite for scripts/ (Render deploy: deploy.sh/render.sh, the image bump scripts, and the
   # standalone release script bin/release_kerghan_standalone.sh), same bats/bats image as
-  # standalone_tests plus jq, which the deploy scripts need (mirrors dockerfiles/scripts_tests).
-  # Also fails when a copy of the Tent pin differs from the `version` file.
+  # standalone_tests plus jq, which those scripts need (mirrors dockerfiles/scripts_tests).
+  # Also fails, without any registry call, on a malformed pin in the `images` file, a copy that
+  # differs from it, or an external image referenced without its digest.
   scripts_tests:
     docker:
       - image: bats/bats:1.11.0@sha256:e8f18e0acd4ea933bf019130b85033be75e8ce081db299e93578de83d7874e33
@@ -338,8 +349,21 @@ jobs:
           name: Tests
           command: bats scripts/test
       - run:
-          name: Tent pins in sync
-          command: scripts/bump_tent.sh --check
+          name: Image pins in sync
+          command: scripts/bump_image.sh --check
+
+  # Fails, listing each pin of `images` whose tag now resolves to another digest: a red run is the
+  # report (pinned builds keep working; see "Image pins" in
+  # docs/agents/architecture/infra/ci-setup.md). Anonymous on purpose: no context, no Docker Hub
+  # login, no deploy keys or tokens. Machine image for docker buildx and jq.
+  image_drift:
+    machine:
+      image: ubuntu-2204:current
+    steps:
+      - checkout
+      - run:
+          name: Report drifted image pins
+          command: scripts/bump_image.sh --drift
 
   # Multi-arch (amd64 + arm64) publish of Kerghan's 4 base images, mirroring Majora's
   # release-image pattern. Instantiated once via a workflow `matrix` (image x suffix). Runs on

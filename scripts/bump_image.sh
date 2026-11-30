@@ -664,7 +664,8 @@ drift() {
   done
 
   if [ "$stale" -ne 0 ]; then
-    echo "Some pins differ from their tags. Bump deliberately with scripts/bump_image.sh <key>." >&2
+    echo "Some pins differ from their tags or could not be resolved." \
+      "Bump deliberately with scripts/bump_image.sh <key>." >&2
     exit 1
   fi
 

@@ -171,14 +171,20 @@ of `bin/image.sh`; the only per-image content left in the Dockerfile is each tar
 `CMD`. Consequences:
 
 - Since the arg sets live in `bin/image.sh`, `skip_if_unchanged` diffs both `dockerfiles/base/` and
-  `bin/image.sh`: a change to either rebuilds all four images on the next tag (`FORCE_IMAGE_BUILD`
-  still bypasses the guard).
+  `bin/image.sh`, and compares the base image pins: a change to any of them rebuilds all four
+  images on the next tag (`FORCE_IMAGE_BUILD` still bypasses the guard), so it comes with a
+  [base image version](#base-image-versions) bump.
 - The parent images are pinned by digest in the root [`images`](ci-setup.md#image-pins) file:
   `bin/image.sh` passes `SCRIPTS_IMAGE` (the `scripts` key) and `NODE_IMAGE` (the `node` key, or
   `circleci-node` for `circleci_kerghan-base`) as build args. The `ARG` defaults at the top of
-  `dockerfiles/base/Dockerfile` are copies synced by `scripts/bump_image.sh`. A change to the
-  `scripts`, `node` or `circleci-node` pin also rebuilds all four images on the next tag. The
+  `dockerfiles/base/Dockerfile` are copies synced by `scripts/bump_image.sh`. The
   `FROM darthjee/scripts` lines of the leaf Dockerfiles are copies of the same `scripts` pin.
+- `BUILDER_USER` is `root` for `kerghan-base`, `vite_kerghan-base` and `circleci_kerghan-base`: `yarn_builder.sh` has to be
+  able to write to the root-owned global yarn cache in the node images, otherwise it finds no new
+  packages and the pre-warmed cache ends up empty. `production_kerghan-base`
+  keeps running it as its own user. (`circleci_node` 0.3.0 gives its non-root user a yarn cache at
+  `~/.cache/yarn/v6`, so only root hits the global path the script copies from.)
+
 ### Base image versions
 
 The `*-base` entries of the root `version` file name the tags `release-image` publishes. The
@@ -201,12 +207,4 @@ it, so a version bump lands in two changes:
 If the `release-image` jobs of that first tag fail, rerun them: `skip_if_unchanged` compares with
 the previous tag, so a later tag with no new base change skips the publish
 (`FORCE_IMAGE_BUILD` bypasses the guard).
-
-### Image build users
-
-- `BUILDER_USER` is `root` for `kerghan-base`, `vite_kerghan-base` and `circleci_kerghan-base`: `yarn_builder.sh` has to be
-  able to write to the root-owned global yarn cache in the node images, otherwise it finds no new
-  packages and the pre-warmed cache ends up empty. `production_kerghan-base`
-  keeps running it as its own user. (`circleci_node` 0.3.0 gives its non-root user a yarn cache at
-  `~/.cache/yarn/v6`, so only root hits the global path the script copies from.)
 

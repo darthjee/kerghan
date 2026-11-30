@@ -148,7 +148,7 @@ attack.
 
 Verified in `darthjee/tent:1.4.0`. **Recheck all five on a Tent upgrade** (code review plus a
 live check against the dev stack), then move the version in this file by hand:
-`scripts/bump_tent.sh` leaves it alone on purpose.
+`scripts/bump_tent.sh` and `scripts/bump_image.sh` leave it alone on purpose.
 
 1. **Header forwarding**: `default_proxy` forwards the incoming request headers, `Origin` and
    `Sec-Fetch-Site` included. [`OriginGuard`](#csrf) (CSRF and login CSRF) depends on it.
@@ -240,3 +240,38 @@ Guarantees of the exported `IntegrationsGithubService`
 
 The boundary is enforced by tooling in the Repositories module, the first consumer of
 `IntegrationsGithubService` ([module boundaries](../modules/repositories/security.md#module-boundaries)).
+
+## External image pinning
+
+Every external container image Kerghan runs, builds on or ships is referenced by its digest
+([Image pins](infra/ci-setup.md#image-pins)).
+
+**What it protects against.** A `@sha256:` reference is content-addressed: Docker verifies the
+bytes it receives against the digest, so no registry, mirror or compromised account can substitute
+other bytes. That covers:
+
+- a malicious re-push of a tag, the largest exposure being the `darthjee` Docker Hub account
+  itself (`darthjee/tent`, `vault`, `scripts`, `navi-hey`);
+- an accidental re-push of a tag with bytes nobody reviewed;
+- rechecks that miss what ships: the [Tent recheck](#tent-behaviours-the-security-model-relies-on)
+  covers exactly the bytes that reach production and the standalone images. Its version in that
+  section still moves only by hand.
+
+The most exposed reference was the QEMU helper `tonistiigi/binfmt`, run `--privileged` in release
+jobs that hold Docker Hub credentials: it is pinned like every other image.
+
+**What it does not protect against.**
+
+- **Trust on first use:** a pin freezes whatever was trusted at bump time. Reviewing a bump (such
+  as the Tent recheck) remains the real control.
+- **Missed patches:** a pinned image does not pick up base-OS fixes published under the same tag.
+  The weekly drift report is the prompt to bump; patches arrive through deliberate bumps, at the
+  maintainer's pace, with no SLA.
+- **Compromise of this repository:** whoever can edit the pins can change them.
+- **Images outside the convention:** those this repository builds, the CircleCI-managed ones and
+  `phpmyadmin/phpmyadmin` are referenced by tag.
+- **User overrides:** a standalone user who overrides an image variable runs an unpinned image, at
+  their own responsibility.
+
+Image signature and provenance verification (cosign, Docker Content Trust, attestations) is not
+done.
