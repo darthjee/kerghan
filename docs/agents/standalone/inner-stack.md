@@ -13,12 +13,14 @@ The inner compose file is `standalone/vault/docker-compose.yml`, copied to `/vau
 
 | Service | Image | Notes |
 |---|---|---|
-| `mysql` | `mysql:8.4.11` | Internal only, never published. Healthcheck (`mysqladmin ping`). Data in the inner `mysql84-data` volume. |
-| `mysql-legacy` | `mysql:9.3.0` | Profile `migrate-mysql-9`: never started by `compose up`. Only used to migrate pre-#469 data from the old `mysql-data` volume (see [MySQL 9.3 to 8.4.11 migration](#mysql-93-to-8411-migration)). No restart policy. Removed in a later release. |
+| `mysql` | `${MYSQL_IMAGE}` (`mysql:8.4.11`) | Internal only, never published. Healthcheck (`mysqladmin ping`). Data in the inner `mysql84-data` volume. |
+| `mysql-legacy` | `${MYSQL_LEGACY_IMAGE}` (`mysql:9.3.0`) | Profile `migrate-mysql-9`: never started by `compose up`. Only used to migrate pre-#469 data from the old `mysql-data` volume (see [MySQL 9.3 to 8.4.11 migration](#mysql-93-to-8411-migration)). No restart policy. Removed in a later release. |
 | `kerghan` | `darthjee/kerghan:${KERGHAN_VERSION}` | Runs migrations on boot. Waits for `mysql` to be healthy. Receives only the allowlisted environment (see [environment-variables/standalone.md](../environment-variables/standalone.md)). |
-| `tent` | `${TENT_IMAGE}` (stock `darthjee/tent`) | Published on Vault port 80. Serves the frontend and proxies `*.json` to `http://kerghan:3000/`. |
-
+| `tent` | `${TENT_IMAGE}` (stock `darthjee/tent:1.4.0`) | Published on Vault port 80. Serves the frontend and proxies `*.json` to `http://kerghan:3000/`. |
 | `logs` | `${LOGS_IMAGE}` (`docker:27.5.1-cli`) | The log collector (see [Log files](#log-files)). `init: true`, `restart: unless-stopped`, mounts the inner Docker socket (it is the only service that does), `./logs` at `/logs` and `./logs-collector` at `/collector` (read-only). Env: `KERGHAN_FILE_LOGS`, `KERGHAN_HOST_UID`, `KERGHAN_HOST_GID`. Nothing depends on it. |
+
+The `*_IMAGE` variables come from the image's `/vault/.env`, which is built from the root `images`
+pins file: see [`/vault/.env` and image pins](#vaultenv-and-image-pins).
 
 `mysql`, `kerghan`, `tent` and `logs` use `restart: unless-stopped`. With the healthcheck and `depends_on`, a backend started
 before MySQL is ready retries instead of leaving the stack dead.
@@ -46,8 +48,8 @@ the client mounts from the host `log-dir` (default `~/.kerghan/logs`). MySQL is 
   timestamp, and is read back only if it still matches that pattern, passed as `--since=<value>`. If a follower dies the script exits and compose restarts the service.
 - The files are appended to, so they survive `kerghan down`, `reset` and restarts.
 
-`LOGS_IMAGE` is written to `/vault/.env` by the Dockerfile next to `TENT_IMAGE`. The outer Vault
-container's own log is not bounded (darthjee/vault#81).
+The collector runs `LOGS_IMAGE`, one of the [image variables](#vaultenv-and-image-pins). The outer
+Vault container's own log is not bounded (darthjee/vault#81).
 
 #### Access log shape
 
@@ -163,23 +165,61 @@ docker exec <vault> docker volume rm <project>_mysql-data
   `standalone/`, so it never drifts. `standalone/vault/tent/static/` and
   `standalone/vault/tent/extension/` are git-ignored.
 
-### `/vault/.env` and multi-arch Tent
+### `/vault/.env` and image pins
 
-`darthjee/tent` is published as one multi-arch tag for `linux/amd64` and `linux/arm64`, so both
-architectures of the standalone image run the same tag. Its version is the `tent=<X.Y.Z>` line of
-the root `version` file, which the `standalone` stage reads through a BuildKit bind mount: no
-`--build-arg` is needed, and the file never lands in the image or a layer. The build fails with
-`version file has no tent= entry` when that line is missing or empty. See
-[Tent pin](../architecture/infra/ci-setup.md#tent-pin) to change the version.
+Every external image of the inner stack is pinned in the root `images` file, one
+`<key>=<repo>:<tag>@sha256:<digest>` line per image, with the digest of the multi-arch index (see
+[Image pins](../architecture/infra/ci-setup.md#image-pins)). So both architectures of the
+standalone image use the same reference. The `standalone` stage reads the file through a BuildKit
+bind mount: no `--build-arg` is needed, and the file never lands in the image or a layer. The build
+fails with `images file has no <key>= entry (or it is empty)` when the `tent`, `docker-cli`,
+`mysql` or `mysql-legacy` line is missing or empty. To change a version, bump the pin
+(`scripts/bump_image.sh <key> <tag>`; for Tent see
+[Tent pin](../architecture/infra/ci-setup.md#tent-pin)); the standalone files are not edited by
+hand.
 
 The build writes `/vault/.env`, which `docker compose` reads automatically. It holds exactly
-these keys and no secrets:
+these keys and no secrets (the online image shown):
 
 ```
-TENT_IMAGE=darthjee/tent:<tent version>  # the tent= line of the version file
-KERGHAN_VERSION=<v>                      # the darthjee/kerghan tag baked into this image
-LOGS_IMAGE=docker:27.5.1-cli             # the log collector image
+TENT_IMAGE=darthjee/tent:1.4.0@sha256:<digest>       # the tent key of images
+KERGHAN_VERSION=<v>                                  # the darthjee/kerghan tag baked into this image
+LOGS_IMAGE=docker:27.5.1-cli@sha256:<digest>         # the docker-cli key: the log collector
+MYSQL_IMAGE=mysql:8.4.11@sha256:<digest>             # the mysql key
+MYSQL_LEGACY_IMAGE=mysql:9.3.0@sha256:<digest>       # the mysql-legacy key (migration only)
 ```
+
+The four `*_IMAGE` values have a different shape in each variant, both derived from the same lines:
+
+| Variant | Shape | Why |
+|---|---|---|
+| Online (`standalone`) | `<repo>:<tag>@sha256:<digest>` | Docker resolves the digest, so the first start runs exactly the pinned bytes, even if the tag was pushed again. |
+| Offline (`standalone-offline`) | `<repo>:<tag>` | The stage strips the digests (and fails if one remains). The pinned index digest cannot resolve against a `docker load`ed tarball; the bytes are pinned because the release saves each tarball from the pinned digest (see [Pins at release time](release-and-caveats.md#pins-at-release-time)). |
+
+`KERGHAN_VERSION` stays a tag: `darthjee/kerghan` is built by this repository.
+
+Upgrading needs no user action: the variables ship inside the image's `/vault/.env`, so
+`kerghan update-env` has nothing to add, and the data volumes are unaffected. After an upgrade an
+online instance may pull an image once, when the copy it holds is not the pinned digest.
+
+#### Overriding an image
+
+`docker compose` prefers the environment over `/vault/.env`, and `~/.kerghan/kerghan.env` reaches
+the Vault container through `--env-file`. So `TENT_IMAGE`, `LOGS_IMAGE`, `MYSQL_IMAGE` or
+`MYSQL_LEGACY_IMAGE` set in `kerghan.env` (by hand or with `kerghan configure`), or with `-e` on a
+plain `docker run`, replaces the pinned reference. This is the documented exception to the compose
+file's "fixed values are literals" rule, kept as an escape hatch.
+
+- **Overriding an image variable means running an unpinned image, at your own responsibility.**
+  Kerghan does not test it, and a different MySQL version may not be able to open the data volume
+  (or may upgrade it so the pinned version no longer can).
+- The client does not manage these keys: `up` accepts them and `update-env` leaves them alone.
+  Apply a change with `kerghan down && kerghan up`.
+- The override stays across upgrades, so the instance keeps the overridden image when a newer
+  release moves its pin. Remove the line (or `kerghan configure --unset <variable>`) to return to
+  the pin.
+- The offline image runs compose with `--pull never`: an override only works when the image is
+  already in the inner Docker daemon.
 
 ### Dockerfile targets
 
@@ -187,14 +227,14 @@ LOGS_IMAGE=docker:27.5.1-cli             # the log collector image
 
 - **`frontend`** stage: `FROM --platform=$BUILDPLATFORM darthjee/vite_kerghan-base:0.1.2`, runs
   `yarn build`. That base tag is amd64-only, so an arm64 build host runs it under emulation.
-- **`standalone`** (online): `FROM darthjee/vault:0.4.0`; copies `standalone/vault/` to `/vault`,
-  the built frontend to `/vault/tent/static/` and the Tent extension to `/vault/tent/extension/`;
-  writes `/vault/.env` (`KERGHAN_VERSION` is a build arg, default `latest`; the Tent tag comes
-  from the `version` file, see [`/vault/.env`](#vaultenv-and-multi-arch-tent)). Vault pulls the
-  inner images on the first start.
+- **`standalone`** (online): `FROM darthjee/vault:0.4.0` (pinned by digest, the `vault` key of
+  `images`); copies `standalone/vault/` to `/vault`, the built frontend to `/vault/tent/static/` and
+  the Tent extension to `/vault/tent/extension/`; writes `/vault/.env` (`KERGHAN_VERSION` is a build
+  arg, default `latest`; the image references come from `images`, see
+  [`/vault/.env`](#vaultenv-and-image-pins)). Vault pulls the inner images on the first start.
 - **`standalone-offline`**: `FROM standalone`; copies `standalone/images/<arch>/` (picked by
-  `TARGETARCH`, `amd64` when unset) to `/vault/images/`, and sets
-  `ENV COMPOSE_UP_ARGS="--pull never"`.
+  `TARGETARCH`, `amd64` when unset) to `/vault/images/`, rewrites `/vault/.env` to plain
+  `<repo>:<tag>` references, and sets `ENV COMPOSE_UP_ARGS="--pull never"`.
 
 No secret is baked into either target: `dockerfiles/kerghan_standalone/Dockerfile.dockerignore`
 excludes env files.
@@ -202,20 +242,22 @@ excludes env files.
 ### Online and offline variants
 
 - **Online** (`darthjee/kerghan-standalone:<v>`): small image; the first start pulls
-  `darthjee/kerghan:<v>`, `mysql:8.4.11`, the Tent image and `docker:27.5.1-cli` (the log collector). `mysql:9.3.0` is pulled only when a
-  migration needs it.
+  `darthjee/kerghan:<v>` by tag, and `mysql:8.4.11`, `darthjee/tent:1.4.0` and `docker:27.5.1-cli`
+  (the log collector) by their pinned digests. `mysql:9.3.0` is pulled only when a migration needs
+  it.
 - **Offline** (`darthjee/kerghan-standalone:<v>-offline`): the inner images are preloaded as
-  tarballs (`kerghan.tar`, `mysql.tar`, `tent.tar`, `docker-cli.tar`, plus `mysql-legacy.tar` (`mysql:9.3.0`) for the #469
-  migration release only, one set per architecture, written by
+  tarballs (`kerghan.tar`, `mysql.tar`, `tent.tar`, `docker-cli.tar`, plus `mysql-legacy.tar`
+  (`mysql:9.3.0`) for the #469 migration release only, one set per architecture, written by
   `bin/release_kerghan_standalone.sh` with `docker save`; each tarball is single-architecture, as the
-  images are pulled by digest). Vault runs `docker load` on every
+  images are pulled by per-platform digest). Vault runs `docker load` on every
   start, and `--pull never` keeps it off the network. Use it on hosts without access to Docker
   Hub. Costs: a larger image, image data stored twice (tarball plus loaded image), and a slower
   start.
 
-Both variants use the same images and tags, so switching between them on the same data volume is
-supported. Tarballs in `/vault/images/` are the only preload mechanism; pre-populating
-`/var/lib/docker` at build time was rejected (fragile, needs a privileged build).
+Both variants run the same pinned images, so switching between them on the same data volume is
+supported. The online variant names them by digest, so after switching from the offline one it may
+pull them from Docker Hub. Tarballs in `/vault/images/` are the only preload mechanism;
+pre-populating `/var/lib/docker` at build time was rejected (fragile, needs a privileged build).
 
 ### Same origin and `OriginGuard`
 

@@ -5,13 +5,29 @@ Release jobs, deploys and image base selection. Part of the [infra architecture 
 ## `release-kerghan` — the production image on Docker Hub
 
 `release-kerghan` (#340) runs `bin/release_kerghan.sh release` on semver tags. The script fails if
-`CIRCLE_TAG` is empty, reads `production_kerghan-base=<ver>` from the `version` file, sets up QEMU
-and a `docker-container` buildx builder (the default `docker` driver cannot push multi-platform
-images), logs in with `DOCKER_HUB_USERNAME`/`DOCKER_HUB_PASSWORD`, and runs one
+`CIRCLE_TAG` is empty, reads `production_kerghan-base=<ver>` from the `version` file,
+[sets up QEMU and the builder](#qemu-and-the-buildx-builder), logs in with
+`DOCKER_HUB_USERNAME`/`DOCKER_HUB_PASSWORD`, and runs one
 `docker buildx build --platform linux/amd64,linux/arm64 --build-arg BASE_VERSION=<ver> --push`
 tagged `$DOCKER_ID_USER/kerghan:<CIRCLE_TAG>` and `:latest`. It then prints
 `docker buildx imagetools inspect` so the log shows both platforms. There is no skip-if-unchanged
 guard: every release tag publishes the image.
+
+### QEMU and the buildx builder
+
+Both release scripts (`bin/release_kerghan.sh` and `bin/release_kerghan_standalone.sh`) use two
+images that run `--privileged`, taken from the root [`images`](ci-setup.md#image-pins) file:
+
+| Key | Image | Used by |
+|-----|-------|---------|
+| `binfmt` | `tonistiigi/binfmt` | `docker run --privileged --rm <pin> --install all`, which registers the QEMU emulators |
+| `buildkit` | `moby/buildkit` | `docker buildx create --use --driver docker-container --driver-opt "image=<pin>"`, the BuildKit daemon that builds and pushes the release |
+
+The `docker-container` driver is needed because the default `docker` driver cannot push
+multi-platform images. Without `--driver-opt image=` it pulls a floating BuildKit tag, so every
+builder the scripts create passes the pin. A missing, empty or non
+`<repo>:<tag>@sha256:<digest>` `binfmt` or `buildkit` entry stops the release before any Docker
+command. `bin/image.sh` applies the same check to the pins it reads.
 
 Unlike the `*-base` images, `darthjee/kerghan` is a **multi-arch manifest**: one tag serves both
 amd64 and arm64, with no `-arm64` suffix. It is versioned by the **git tag**, not by the `version`
@@ -54,7 +70,8 @@ database is external to the service, so no data moves.
 `release-kerghan-standalone` (#343) runs `bin/release_kerghan_standalone.sh release` on semver
 tags, after `release-kerghan`. What the image contains is described in
 [../standalone.md](../../standalone.md). It uses the same Docker Hub env vars (`DOCKER_ID_USER`,
-`DOCKER_HUB_USERNAME`, `DOCKER_HUB_PASSWORD`) and the same QEMU + `docker-container` buildx setup.
+`DOCKER_HUB_USERNAME`, `DOCKER_HUB_PASSWORD`) and the same
+[QEMU and builder setup](#qemu-and-the-buildx-builder).
 It publishes four tags of `$DOCKER_ID_USER/kerghan-standalone`, all multi-arch manifests
 (amd64 + arm64):
 
@@ -68,17 +85,24 @@ It publishes four tags of `$DOCKER_ID_USER/kerghan-standalone`, all multi-arch m
 Both targets come from `dockerfiles/kerghan_standalone/Dockerfile`, built with
 `KERGHAN_VERSION=<tag>`. The script runs in this order:
 
-1. **Save the inner images.** For each architecture (amd64, then arm64) it clears
-   `standalone/images/<arch>/`, then pulls each image by its `linux/<arch>` manifest digest and
-   `docker save`s
-   `darthjee/kerghan:<tag>`, `mysql:8.4.11`, `darthjee/tent` (see [Tent version](#tent-version))
-   and, for the #469 migration only, `mysql:9.3.0`, plus the log collector image
-   `docker:27.5.1-cli` (it must match `LOGS_IMAGE` in the Dockerfile's `.env` step), as
-   `kerghan.tar`, `mysql.tar`, `tent.tar`, `mysql-legacy.tar` and `docker-cli.tar`. The digest comes from
-   `docker buildx imagetools inspect` (the matching entry of the index, or the manifest's own digest
-   for a single-platform image). The pulled `repo@digest` is re-tagged to `repo:tag`,
-   checked with `docker image inspect` (the job fails if the architecture does not match) and
-   saved. Pulling by digest is needed because the containerd image store keeps multi-platform
+1. **Save the inner images.** The external references come from the root
+   [`images`](ci-setup.md#image-pins) file (a missing, empty or digest-less `tent`, `mysql`,
+   `mysql-legacy`, `docker-cli`, `binfmt` or `buildkit` entry stops the release before any Docker
+   command). For
+   each architecture (amd64, then arm64) it clears `standalone/images/<arch>/`, then pulls each
+   image by its `linux/<arch>` manifest digest and `docker save`s
+   `darthjee/kerghan:<tag>`, the `mysql` pin, the `tent` pin (see [Tent version](#tent-version)),
+   for the #469 migration only the `mysql-legacy` pin, and the `docker-cli` pin (the log
+   collector), as `kerghan.tar`, `mysql.tar`, `tent.tar`, `mysql-legacy.tar` and `docker-cli.tar`.
+   The digest comes from `docker buildx imagetools inspect` on the full pinned reference (the
+   matching entry of that index, even if the tag has moved upstream; for `darthjee/kerghan`, which
+   this repository builds, the entry of the tag, or the manifest's own digest for a single-platform
+   image). Before saving each external image, `require_platform_manifest` fails the release, naming
+   the image and the architecture, when the pin has no `linux/<arch>` manifest or is a
+   single-platform manifest; a reference that cannot be inspected at all fails with the inspect
+   error instead. The pulled `repo@digest` is re-tagged to the plain `repo:tag` (what the offline
+   `/vault/.env` references), checked with `docker image inspect` (the job fails if the
+   architecture does not match) and saved. Pulling by digest is needed because the containerd image store keeps multi-platform
    images under one tag: a pull by tag with `--platform` adds to the local image, and an inspect
    then reports the host architecture (amd64). Each architecture is saved before the next one is
    pulled. The job logs `docker version` and the storage driver so the image store in use shows in
@@ -100,19 +124,16 @@ published and `latest` / `latest-offline` are not moved.
 
 ### Tent version
 
-The `tent=<X.Y.Z>` line of the root `version` file is the single source of truth for both
-`darthjee/tent` and `darthjee/tent-test`. The release script and the standalone Dockerfile read it
-directly, so neither holds a literal Tent version.
+The `tent` and `tent-test` keys of the root [`images`](ci-setup.md#image-pins) file are the single
+source of truth for `darthjee/tent` and `darthjee/tent-test`. The release script and the
+standalone Dockerfile read the file directly, so neither holds a literal Tent version.
 
-Tent is published as one multi-arch tag for amd64 and arm64: the release saves that same tag once
-per architecture, each time from that platform's digest. An empty or missing `tent=` entry stops
-the release before any Docker command. Before each Tent save, `require_platform_manifest` fails
-the release, naming the image and the architecture, when the tag has no `linux/<arch>` manifest or
-is a single-platform tag. A tag that cannot be inspected at all fails with the inspect error
-instead.
+Tent is published as one multi-arch tag for amd64 and arm64: the release saves that same pin once
+per architecture, each time from that platform's digest, under the multi-arch guard described in
+the release steps above.
 
 CircleCI executor images, `docker-compose.yml` and some docs cannot read a file, so they hold
-copies of the version, owned by [`scripts/bump_tent.sh`](ci-setup.md#tent-pin). The
+copies of the pin, written by [`scripts/bump_tent.sh`](ci-setup.md#tent-pin). The
 `upload_proxy_files` job copies the Tent runtime out of its own job image to the production host,
 so a bump also reaches the live proxy on the next release tag.
 
@@ -168,15 +189,40 @@ of `bin/image.sh`; the only per-image content left in the Dockerfile is each tar
 `CMD`. Consequences:
 
 - Since the arg sets live in `bin/image.sh`, `skip_if_unchanged` diffs both `dockerfiles/base/` and
-  `bin/image.sh`: a change to either rebuilds all four images on the next tag (`FORCE_IMAGE_BUILD`
-  still bypasses the guard).
-- The version pins live in one place, as `ARG` defaults at the top of `dockerfiles/base/Dockerfile`:
-  `SCRIPTS_IMAGE` (`darthjee/scripts`) and `NODE_IMAGE_VERSION` (used for both `darthjee/node` and
-  `darthjee/circleci_node`), so a bump is a one-line edit. The `darthjee/scripts` pin (0.15.0) in the leaf
-  Dockerfiles is separate and not covered by this.
+  `bin/image.sh`, and compares the base image pins: a change to any of them rebuilds all four
+  images on the next tag (`FORCE_IMAGE_BUILD` still bypasses the guard), so it comes with a
+  [base image version](#base-image-versions) bump.
+- The parent images are pinned by digest in the root [`images`](ci-setup.md#image-pins) file:
+  `bin/image.sh` passes `SCRIPTS_IMAGE` (the `scripts` key) and `NODE_IMAGE` (the `node` key, or
+  `circleci-node` for `circleci_kerghan-base`) as build args. The `ARG` defaults at the top of
+  `dockerfiles/base/Dockerfile` are copies synced by `scripts/bump_image.sh`. The
+  `FROM darthjee/scripts` lines of the leaf Dockerfiles are copies of the same `scripts` pin.
 - `BUILDER_USER` is `root` for `kerghan-base`, `vite_kerghan-base` and `circleci_kerghan-base`: `yarn_builder.sh` has to be
   able to write to the root-owned global yarn cache in the node images, otherwise it finds no new
   packages and the pre-warmed cache ends up empty. `production_kerghan-base`
   keeps running it as its own user. (`circleci_node` 0.3.0 gives its non-root user a yarn cache at
   `~/.cache/yarn/v6`, so only root hits the global path the script copies from.)
+
+### Base image versions
+
+The `*-base` entries of the root `version` file name the tags `release-image` publishes. The
+consumers that pull a published base image name it literally: the `circleci_kerghan-base` and
+`vite_kerghan-base` executors in `.circleci/config.yml` and the `frontend` stage of
+`dockerfiles/kerghan_standalone/Dockerfile`. A base image only exists after a tag build published
+it, so a version bump lands in two changes:
+
+1. **Bump `version`.** The change that alters the base images (`dockerfiles/base/`,
+   `bin/image.sh` or the `scripts`, `node` or `circleci-node` pin) raises the four `*-base` entries
+   together. Consumers stay on the previous, published version: a branch push publishes nothing, so
+   pointing them at the new version would break CI. Never publish changed content under an existing
+   version, which would re-push our own tag.
+2. **Next tag.** Its `release-image` jobs publish the new version and leave the previous tags
+   untouched. `release-kerghan` already builds on the new `production_kerghan-base`, because it
+   reads `version` and requires the jobs of the same pipeline that publish it.
+3. **Adopt it.** A follow-up change moves the consumers (and the docs naming the pulled tag) to
+   the new version.
+
+If the `release-image` jobs of that first tag fail, rerun them: `skip_if_unchanged` compares with
+the previous tag, so a later tag with no new base change skips the publish
+(`FORCE_IMAGE_BUILD` bypasses the guard).
 

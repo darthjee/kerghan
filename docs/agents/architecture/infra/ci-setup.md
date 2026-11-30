@@ -44,10 +44,11 @@ docker-compose run --rm circleci config process .circleci/config.yml   # expande
 |--------|---------|
 | `scripts/deploy.sh` | Deploy a release tag to Render.com and wait for `live`: `deploy` (CI, uses `CIRCLE_TAG`), `force_deploy <tag>` (skips the latest-tag check); both check the thin Dockerfile's `FROM` tag, move the service branch to the tag and trigger a deploy. Also `watch`, `service_id` |
 | `scripts/render.sh` | Render.com API helpers (sourced by `deploy.sh`) |
-| `scripts/test/` | bats suite for `deploy.sh`/`render.sh` (stubbed `curl`), `bump_tent.sh` and `bin/release_kerghan_standalone.sh`, run by `scripts_tests` |
+| `scripts/test/` | bats suite for `deploy.sh`/`render.sh` (stubbed `curl`), and, with a stubbed `docker`, the bump scripts, `bin/image.sh` and both release scripts, run by `scripts_tests` |
 | `scripts/bump_version.sh` | Bump the version string across the repo |
-| `scripts/bump_vault.sh` | Bump the Vault version pinned across the standalone distribution |
-| `scripts/bump_tent.sh` | Bump the Tent pin (`<X.Y.Z>`) or verify its copies (`--check`) — see [Tent pin](#tent-pin) |
+| `scripts/bump_image.sh` | Pin, refresh, check or drift-check the external image pins of `images` — see [Image pins](#image-pins) |
+| `scripts/bump_vault.sh` | Bump the Vault version pinned across the standalone distribution (the image pin through `bump_image.sh`) |
+| `scripts/bump_tent.sh` | Bump the Tent pins (`<X.Y.Z>`) or verify every pin (`--check`) — see [Tent pin](#tent-pin) |
 | `scripts/wake_navi.sh` / `scripts/warm_navi_cache.sh` | Navi cache-warmer scripts — not yet wired into CircleCI, see `docs/agents/cache-warmer.md` |
 | `bin/release_kerghan.sh` | Multi-arch buildx release of `darthjee/kerghan` (`release` subcommand), used by `release-kerghan` |
 | `bin/release_kerghan_standalone.sh` | Multi-arch release of `darthjee/kerghan-standalone` online and offline (`release` subcommand): saves per-arch inner tarballs, pushes `<tag>`/`<tag>-offline`, smoke-tests, then promotes `latest`/`latest-offline`. Used by `release-kerghan-standalone` |
@@ -55,28 +56,120 @@ docker-compose run --rm circleci config process .circleci/config.yml   # expande
 | `bin/image.sh` | Builds/pushes a `release-image` instance; `skip_if_not_tag`/`skip_if_unchanged` guards, `qemu`/`push` subcommands |
 | `bin/deploy_frontend.sh` | SSH-based upload/release helpers used by `upload_proxy_files`, `upload_fe_files`, `upload_extension`, `copy_proxy_configuration`, `release` |
 
-## Tent pin
+## Image pins
 
-The `tent=<X.Y.Z>` line of the root `version` file is the single source of truth for both
-`darthjee/tent` and `darthjee/tent-test`, which always move together.
-`bin/release_kerghan_standalone.sh`, `dockerfiles/kerghan_standalone/Dockerfile` and
-`.claude/scripts/check_proxy.sh` read it directly. The other files hold copies:
+Every external container image Kerghan runs, builds on or ships is pinned as
+`<repo>:<tag>@sha256:<digest>`, with the digest of the multi-arch index (of the manifest when the
+tag has no index). Docker resolves the digest, so a re-push of a tag changes nothing here; the tag
+stays for readability. This is a repository-wide convention: a new external image gets a line in
+`images` and is only referenced with its digest.
+
+Out of scope, so referenced by tag: the images this repository builds (`darthjee/*-base`,
+`darthjee/kerghan`, `darthjee/dev_kerghan`, `kerghan-standalone`), the CircleCI-managed
+`ubuntu-2204:current` and `cimg/base:stable`, and the dev-only `phpmyadmin/phpmyadmin`.
+
+### The `images` file and its copies
+
+The root `images` file, one `<key>=<repo>:<tag>@sha256:<digest>` line per image, is the single
+source of truth, read like the `version` file (`grep '^<key>='`). A key exists per pin, so one
+repository may have two (`mysql` / `mysql-legacy`, `circleci-node` / `circleci-node-executor`); two
+keys never share a tag.
+
+- **Readers** take the reference straight from the file, e.g. `bin/image.sh` (`scripts`, `node`,
+  `circleci-node`, `binfmt`), the release scripts (`binfmt` and `buildkit` among others, see
+  [releases.md](releases.md#qemu-and-the-buildx-builder)), the standalone Dockerfile,
+  `.claude/scripts/check_proxy.sh` (`tent`) and `.claude/scripts/check_cache.sh` (`python`).
+  `bin/image.sh` and the release scripts refuse a pin that is not `<repo>:<tag>@sha256:<digest>`.
+- **Code copies** (compose files, `.circleci/config.yml`, `Dockerfile` `FROM` lines, scripts) hold
+  the full `repo:tag@sha256:<digest>`.
+- **Prose copies** (`docs/agents/`, `.claude/agents/`, `README.md`, `AGENTS.md`, and full-line
+  comments in code files) hold `repo:tag` only.
 
 ```bash
-scripts/bump_tent.sh <X.Y.Z>   # writes tent=<X.Y.Z> to `version`, then rewrites every copy
-scripts/bump_tent.sh --check   # rewrites nothing; fails listing each copy that differs
+scripts/bump_image.sh <key> <tag>  # resolve the tag, write the pin and every copy
+scripts/bump_image.sh <key>        # re-resolve the current tag (accept an upstream rebuild)
+scripts/bump_image.sh --check      # offline: verify the pins and every copy
+scripts/bump_image.sh --drift      # list the pins whose tag now resolves to another digest
 ```
 
-- The copies are `docker-compose.yml`, `.circleci/config.yml`,
-  `docs/agents/architecture/infra/ci-jobs.md`, `.claude/agents/proxy.md` and
-  `.claude/agents/infra.md`. The list is explicit in the script: add a file there when it starts to
-  carry a Tent version.
-- A copy is `darthjee/tent:X.Y.Z` or `darthjee/tent-test:X.Y.Z` followed by end of line,
-  whitespace or a backtick. `latest` and suffixed tags are left alone.
-- The `scripts_tests` CircleCI job runs `--check` on every push, so a hand-edited copy fails CI.
-  Locally, `scripts_tests` has no `git`, so pass the repository root:
-  `docker-compose run --rm -e ROOT=/repo --entrypoint scripts/bump_tent.sh scripts_tests --check`.
-- `docs/agents/architecture/security.md` is **not** rewritten by the script. It names the Tent
+- Bumping and `--drift` need `docker` (buildx), `jq` and the network. They write nothing unless
+  every step succeeds. Never type a digest by hand.
+- **Multi-arch guard:** `tent`, `mysql`, `mysql-legacy`, `docker-cli` and `vault` ship in the
+  standalone distribution, so a bump refuses a tag that is not an index with both `linux/amd64`
+  and `linux/arm64`. The standalone release checks the pins again.
+- `<key>` may be a comma separated list (`tent,tent-test`) for images that move in lockstep.
+- A bump rewrites the copies of the key's repository whose tag has the same shape as the old or
+  new one; `latest` and suffixed tags are left alone. With two keys on one repository, only the
+  copies of the bumped key's current tag move.
+- To pin a new image, add a `<key>=<repo>:<tag>` line to `images` and run
+  `scripts/bump_image.sh <key>`. Copies without a digest in the covered files get it when the tag
+  matches; a reference with no tag has to be edited. The covered files are the `CODE_GLOBS` and
+  `PROSE_GLOBS` of the script (plus every page under `docs/agents/` except `issues/`, `plans/`,
+  `external/` and `architecture/security.md`): add a glob there when an image appears elsewhere.
+- `--check` runs in the `scripts_tests` CircleCI job on every push, see
+  [What `--check` detects](#what---check-detects).
+  Locally: `docker-compose run --rm --entrypoint scripts/bump_image.sh scripts_tests --check`.
+- Wrappers: `scripts/bump_tent.sh` (below) and `scripts/bump_vault.sh <X.Y.Z>`, which bumps the
+  `vault` pin and then the Vault CLI version the standalone installer downloads.
+
+### What `--check` detects
+
+It never calls a registry. It fails on a malformed, duplicated or ambiguous line of `images` and on
+a stale copy. In the code copies it also fails on:
+
+- a pinned repository referenced without the digest of its pin. A tagged reference is seen
+  anywhere. An untagged one (and a short name such as `bash` followed by a word that does not look
+  like a tag) only where an image is expected: `image:`, `FROM`, `COPY --from=`,
+  `RUN --mount=...,from=`, `*IMAGE*` variables and `docker run`/`pull`/`create`;
+- a pinned repository spelled with a Docker Hub prefix (`docker.io/`, `index.docker.io/`,
+  `registry-1.docker.io/`, `registry.hub.docker.com/`, `library/`), with or without a digest;
+- a digest pinned reference to a repository with no line in `images`;
+- an image with no line in `images` on an `image:` line (YAML files) or on a `FROM`,
+  `COPY --from=` or `RUN --mount=...,from=` line (Dockerfiles, earlier stage names and `scratch`
+  excepted), unless `ALLOWED_IMAGES` in the script lists it. That list holds the out-of-scope
+  images above; add to it only an image deliberately left without a pin.
+
+It does **not** see a new, unlisted image without a digest anywhere else (a `docker run` argument,
+a variable, an `ARG` default, an image a tool pulls on its own), nor a repository name that comes
+from a variable or a CircleCI parameter, nor a file outside the covered globs. Those rely on
+review.
+
+### Drift and security patches
+
+A pinned digest keeps working when its tag moves, and official images (`mysql`, `bash`, `docker`,
+`bats`, ...) are rebuilt under the same tag whenever their base OS is patched. So drift is routine,
+not an incident:
+
+- Pushes and PRs never fail on drift.
+- The `image-drift` workflow runs `scripts/bump_image.sh --drift` on the weekly scheduled pipeline
+  only. A red run is the report. The schedule itself is created in the CircleCI project settings
+  (Triggers, a weekly scheduled pipeline on `main`); no parameter is needed. Any scheduled pipeline
+  runs `image-drift` and nothing else.
+- The job queries the registry anonymously: it uses no context, does no Docker Hub login and reads
+  no credential. That is not isolation: CircleCI injects the project-level environment variables
+  and SSH keys into every job, this one included.
+- Bumping stays a deliberate change, reviewed like any other. Security patches of the pinned
+  images only arrive through these bumps, at the maintainer's pace, with no SLA.
+- Docker Hub rate limits anonymous pulls per IP: a run costs about one manifest request per pin.
+- If a pinned digest disappears upstream, builds fail until the pin is bumped. Already released
+  online standalone images can then no longer pull it; offline releases are unaffected.
+
+What pinning does and does not protect against: see
+[../security.md](../security.md#external-image-pinning).
+
+### Tent pin
+
+The `tent` and `tent-test` keys of `images` pin `darthjee/tent` and `darthjee/tent-test`, which
+always move together. `bin/release_kerghan_standalone.sh`,
+`dockerfiles/kerghan_standalone/Dockerfile` and `.claude/scripts/check_proxy.sh` read the file
+directly. The other files hold copies:
+
+```bash
+scripts/bump_tent.sh <X.Y.Z>   # pins both keys at <X.Y.Z>, all or nothing, and rewrites every copy
+scripts/bump_tent.sh --check   # same as scripts/bump_image.sh --check
+```
+
+- `docs/agents/architecture/security.md` is **not** rewritten by the scripts. It names the Tent
   version Kerghan's security assumptions were verified against: after every bump, recheck those
   assumptions and then update it by hand.
 - The CircleCI pins decide the production Tent runtime (see

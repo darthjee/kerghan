@@ -55,7 +55,7 @@ PROBE_DIR="$SCRIPT_DIR/verify_client_ip"
 CLIENT="$SCRIPT_DIR/../bin/kerghan"
 
 MODE="${1:-${MODE:-probe}}"
-VAULT_IMAGE="${VAULT_IMAGE:-darthjee/vault:0.4.0}"
+VAULT_IMAGE="${VAULT_IMAGE:-darthjee/vault:0.4.0@sha256:72621abb568715064f26cc6a11f2cb7e55a4121cf14ff0d298b6772643aceb41}"
 RUNTIME="${RUNTIME:-auto}"
 BIND="${BIND:-127.0.0.1}"
 PORT="${PORT:-3090}"

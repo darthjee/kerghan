@@ -1,7 +1,10 @@
 version: 2.1
 workflows:
-  version: 2
+  # Every push and tag. The weekly scheduled pipeline only runs image-drift (below).
   test:
+    when:
+      not:
+        equal: [scheduled_pipeline, << pipeline.trigger_source >>]
     jobs:
       # Unit specs only (mocked TypeORM repositories, coverage). Specs that need a live MySQL run
       # in backend_db_tests below, against a mysql:8.4.11 service container.
@@ -30,7 +33,7 @@ workflows:
       - yarn_project:
           name: jasmine
           dir: frontend
-          image: darthjee/circleci_node:0.2.1
+          image: darthjee/circleci_node:0.2.1@sha256:50bd8cbd9339dd6b8ce9375af019fdbd063b246cf83ffe80cfd13c0a23513f65
           script: coverage
           step_name: Tests
           upload_coverage: true
@@ -39,7 +42,7 @@ workflows:
       - yarn_project:
           name: frontend-checks
           dir: frontend
-          image: darthjee/circleci_node:0.2.1
+          image: darthjee/circleci_node:0.2.1@sha256:50bd8cbd9339dd6b8ce9375af019fdbd063b246cf83ffe80cfd13c0a23513f65
           script: lint
           step_name: Check JS Lint
           filters: *all_tags
@@ -134,6 +137,13 @@ workflows:
               image: [kerghan-base, circleci_kerghan-base, production_kerghan-base, vite_kerghan-base]
               suffix: ["", "-arm64"]
           filters: *all_tags
+  # Weekly drift report of the external image pins. Runs only for a scheduled pipeline (the
+  # schedule is created in the CircleCI project settings), never on pushes, tags or PRs.
+  image-drift:
+    when:
+      equal: [scheduled_pipeline, << pipeline.trigger_source >>]
+    jobs:
+      - image_drift
 commands:
   # Keeps only the requested project folder (backend or frontend) at the checkout root and
   # installs its dependencies. Shared by yarn_project, backend_db_tests and upload_fe_files.
@@ -229,7 +239,7 @@ jobs:
       # With --skip-log-bin, CI does not exercise binlog-enabled behavior: a migration that adds
       # a trigger, function or procedure (needs SUPER or log_bin_trust_function_creators=1 when
       # the binlog is on) must be checked against a binlog-enabled server.
-      - image: mysql:8.4.11
+      - image: mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
         command:
           - mysqld
           - --innodb-flush-log-at-trx-commit=2
@@ -263,7 +273,7 @@ jobs:
 
   proxy_extension_tests:
     docker:
-      - image: darthjee/tent-test:1.4.0
+      - image: darthjee/tent-test:1.4.0@sha256:ff0d2bcd6787508a86bf9a0fca0a1fab74c3f293d8d8d1ba84d2e5dbf4bd76c4
     working_directory: /home/app/app
     steps:
       - checkout:
@@ -282,7 +292,7 @@ jobs:
   # bats install or a setup_remote_docker round trip.
   standalone_tests:
     docker:
-      - image: bats/bats:1.11.0
+      - image: bats/bats:1.11.0@sha256:e8f18e0acd4ea933bf019130b85033be75e8ce081db299e93578de83d7874e33
     steps:
       - run:
           name: Install checkout dependencies
@@ -300,7 +310,7 @@ jobs:
   # on Alpine's bash.
   standalone_tests_bash32:
     docker:
-      - image: bash:3.2
+      - image: bash:3.2@sha256:2556c2da19c32c1614d318645c73a7bf64d38be21cf69e98e3ca51f053983719
     steps:
       - run:
           name: Install checkout dependencies
@@ -322,13 +332,14 @@ jobs:
           name: Tests
           command: KERGHAN_TEST_BASH32=1 bats standalone/test
 
-  # bats suite for scripts/ (Render deploy: deploy.sh/render.sh, bump_tent.sh, and the
-  # standalone release script bin/release_kerghan_standalone.sh), same bats/bats image as
-  # standalone_tests plus jq, which the deploy scripts need (mirrors dockerfiles/scripts_tests).
-  # Also fails when a copy of the Tent pin differs from the `version` file.
+  # bats suite for scripts/ (Render deploy: deploy.sh/render.sh, the image bump scripts,
+  # bin/image.sh and both image release scripts), same bats/bats image as standalone_tests plus
+  # jq, which those scripts need (mirrors dockerfiles/scripts_tests).
+  # Also runs the offline image pin check, which makes no registry call: what it does and does not
+  # detect is in "Image pins" in docs/agents/architecture/infra/ci-setup.md.
   scripts_tests:
     docker:
-      - image: bats/bats:1.11.0
+      - image: bats/bats:1.11.0@sha256:e8f18e0acd4ea933bf019130b85033be75e8ce081db299e93578de83d7874e33
     steps:
       - run:
           name: Install checkout and test dependencies
@@ -338,8 +349,23 @@ jobs:
           name: Tests
           command: bats scripts/test
       - run:
-          name: Tent pins in sync
-          command: scripts/bump_tent.sh --check
+          name: Image pins in sync
+          command: scripts/bump_image.sh --check
+
+  # Fails, listing each pin of `images` whose tag now resolves to another digest: a red run is the
+  # report (pinned builds keep working; see "Image pins" in
+  # docs/agents/architecture/infra/ci-setup.md). Anonymous registry queries on purpose: the job
+  # uses no context, does no Docker Hub login and reads no credential. Project-level settings still
+  # apply: CircleCI injects the project environment variables and SSH keys into every job.
+  # Machine image for docker buildx and jq.
+  image_drift:
+    machine:
+      image: ubuntu-2204:current
+    steps:
+      - checkout
+      - run:
+          name: Report drifted image pins
+          command: scripts/bump_image.sh --drift
 
   # Multi-arch (amd64 + arm64) publish of Kerghan's 4 base images, mirroring Majora's
   # release-image pattern. Instantiated once via a workflow `matrix` (image x suffix). Runs on
@@ -442,7 +468,7 @@ jobs:
   # temp dir — staged, not yet swapped live (see the `release` job below).
   upload_proxy_files:
     docker:
-      - image: darthjee/tent:1.4.0
+      - image: darthjee/tent:1.4.0@sha256:5b8c1c9e479f8a21a3d39b9950cccecf266905a8dea3f403af4fddfafbe6f0bd
     working_directory: /home/app/app
     steps:
       - checkout
@@ -458,7 +484,7 @@ jobs:
   # end) so the atomic swap doesn't wipe them.
   copy_proxy_configuration:
     docker:
-      - image: darthjee/tent:1.4.0
+      - image: darthjee/tent:1.4.0@sha256:5b8c1c9e479f8a21a3d39b9950cccecf266905a8dea3f403af4fddfafbe6f0bd
     working_directory: /home/app/app
     steps:
       - checkout
@@ -478,7 +504,7 @@ jobs:
   # Uploads the Tent proxy extension, stripped of its test suite (not needed at runtime).
   upload_extension:
     docker:
-      - image: darthjee/tent:1.4.0
+      - image: darthjee/tent:1.4.0@sha256:5b8c1c9e479f8a21a3d39b9950cccecf266905a8dea3f403af4fddfafbe6f0bd
     working_directory: /home/app/app
     steps:
       - checkout

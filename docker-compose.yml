@@ -2,7 +2,7 @@ version: '3.8'
 
 services:
   kerghan_mysql:
-    image: mysql:8.4.11
+    image: mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
     container_name: kerghan_mysql
     env_file: .env
     environment:
@@ -18,7 +18,7 @@ services:
   # Throwaway MySQL for the DB-backed test tier (kerghan_db_tests). tmpfs data
   # dir, no published port and no env_file, so dev .env values never leak in.
   kerghan_mysql_test:
-    image: mysql:8.4.11
+    image: mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
     container_name: kerghan_mysql_test
     environment:
       MYSQL_DATABASE: kerghan_test
@@ -131,7 +131,7 @@ services:
     env_file: .env
 
   kerghan_proxy:
-    image: darthjee/tent:1.4.0
+    image: darthjee/tent:1.4.0@sha256:5b8c1c9e479f8a21a3d39b9950cccecf266905a8dea3f403af4fddfafbe6f0bd
     container_name: kerghan_proxy
     env_file: .env
     volumes:
@@ -149,14 +149,14 @@ services:
       - 0.0.0.0:3000:80
 
   proxy_tests:
-    image: darthjee/tent-test:1.4.0
+    image: darthjee/tent-test:1.4.0@sha256:ff0d2bcd6787508a86bf9a0fca0a1fab74c3f293d8d8d1ba84d2e5dbf4bd76c4
     volumes:
       - ./proxy/extension:/var/www/html/extension
     command: vendor/bin/phpunit --bootstrap /var/www/html/extension/tests/bootstrap.php /var/www/html/extension/tests
 
   # bats suite for the standalone client CLI (standalone/bin/kerghan); image entrypoint is `bats`
   standalone_tests:
-    image: bats/bats:1.11.0
+    image: bats/bats:1.11.0@sha256:e8f18e0acd4ea933bf019130b85033be75e8ce081db299e93578de83d7874e33
     volumes:
       - ./standalone:/standalone:ro
     command: /standalone/test
@@ -172,7 +172,7 @@ services:
       KERGHAN_TEST_BASH32: "1"
     command: bats /standalone/test
 
-  # bats suite for scripts/ (Render deploy: deploy.sh/render.sh; standalone release: bin/release_kerghan_standalone.sh); image entrypoint is `bats`
+  # bats suite for scripts/ (Render deploy: deploy.sh/render.sh; image pins; bin/image.sh and the image release scripts); image entrypoint is `bats`
   scripts_tests:
     build:
       context: ./dockerfiles/scripts_tests
@@ -184,14 +184,14 @@ services:
 
   # PSR-12 PHPCS check for proxy/ (ruleset: root phpcs.xml; the same file Codacy reads)
   proxy_lint:
-    image: darthjee/tent-test:1.4.0
+    image: darthjee/tent-test:1.4.0@sha256:ff0d2bcd6787508a86bf9a0fca0a1fab74c3f293d8d8d1ba84d2e5dbf4bd76c4
     volumes:
       - ./phpcs.xml:/repo/phpcs.xml:ro
       - ./proxy:/repo/proxy:ro
     command: vendor/bin/phpcs --standard=/repo/phpcs.xml
 
   kerghan_navi:
-    image: darthjee/navi-hey:1.6.1
+    image: darthjee/navi-hey:1.6.1@sha256:8c2a6cf99d45c11d5fe955b76501c0ff9c504c18425d0312f3b45bb066d954d4
     volumes:
       - ./navi/:/home/node/app
     command: navi-hey --config navi_config.yaml
@@ -207,7 +207,7 @@ services:
   #   docker-compose run --rm circleci config validate
   #   docker-compose run --rm circleci config process .circleci/config.yml
   circleci:
-    image: circleci/circleci-cli:1.0.50849-alpine
+    image: circleci/circleci-cli:1.0.50849-alpine@sha256:2a915d8851183e98fb5340d45bec210698073a1671bf8ffa6a393f0a22bf2569
     working_dir: /repo
     volumes:
       - ./.circleci:/repo/.circleci:ro

@@ -1,5 +1,5 @@
 ARG BASE_VERSION=latest
-FROM darthjee/scripts:0.15.0 as scripts
+FROM darthjee/scripts:0.15.0@sha256:42429bbe742fd82e8e9a076d2de4e625188dada5145a1c4e62e7ffdab555ba38 as scripts
 FROM darthjee/kerghan-base:${BASE_VERSION} as base
 
 COPY --chown=node:node \
