@@ -69,8 +69,9 @@ RUN --mount=type=bind,source=images,target=/tmp/images \
 # copied, so a multi-platform build gives each architecture its own.
 #
 # /vault/.env references plain <repo>:<tag> here, matching the tags of the
-# tarballs: a digest reference cannot resolve against a loaded image. The bytes
-# are pinned all the same, because the release saves them from the pinned digests.
+# tarballs: the pinned index digest cannot resolve against a loaded image. The
+# bytes are pinned all the same, because the release saves them from the pinned
+# digests.
 FROM standalone AS standalone-offline
 
 # ARGs do not carry over from the parent stage. No default: a default would

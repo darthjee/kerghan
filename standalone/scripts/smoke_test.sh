@@ -429,7 +429,8 @@ check_identity
 if [ "$SMOKE_EXPECT_OFFLINE" = "true" ]; then
   check_offline
 else
-  # Skipped offline: `docker load` does not keep RepoDigests.
+  # Skipped offline: a `docker load`ed image does not hold the pinned index
+  # digest (no RepoDigests at all, or only the platform manifest digest).
   check_repo_digests
   check_legacy_not_pulled
 fi

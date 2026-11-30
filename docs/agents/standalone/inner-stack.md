@@ -194,7 +194,7 @@ The four `*_IMAGE` values have a different shape in each variant, both derived f
 | Variant | Shape | Why |
 |---|---|---|
 | Online (`standalone`) | `<repo>:<tag>@sha256:<digest>` | Docker resolves the digest, so the first start runs exactly the pinned bytes, even if the tag was pushed again. |
-| Offline (`standalone-offline`) | `<repo>:<tag>` | The stage strips the digests (and fails if one remains). A digest reference cannot resolve against a `docker load`ed tarball; the bytes are pinned because the release saves each tarball from the pinned digest (see [Pins at release time](release-and-caveats.md#pins-at-release-time)). |
+| Offline (`standalone-offline`) | `<repo>:<tag>` | The stage strips the digests (and fails if one remains). The pinned index digest cannot resolve against a `docker load`ed tarball; the bytes are pinned because the release saves each tarball from the pinned digest (see [Pins at release time](release-and-caveats.md#pins-at-release-time)). |
 
 `KERGHAN_VERSION` stays a tag: `darthjee/kerghan` is built by this repository.
 
