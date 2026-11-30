@@ -14,3 +14,4 @@ require_once '/var/www/html/loader.php';
 // a single class, per PSR-1).
 require_once __DIR__ . '/support/DomainHashTestRequest.php';
 require_once __DIR__ . '/support/StubUpstreamServer.php';
+require_once __DIR__ . '/support/BackendRuleFactory.php';
