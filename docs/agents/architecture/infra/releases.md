@@ -68,17 +68,23 @@ It publishes four tags of `$DOCKER_ID_USER/kerghan-standalone`, all multi-arch m
 Both targets come from `dockerfiles/kerghan_standalone/Dockerfile`, built with
 `KERGHAN_VERSION=<tag>`. The script runs in this order:
 
-1. **Save the inner images.** For each architecture (amd64, then arm64) it clears
-   `standalone/images/<arch>/`, then pulls each image by its `linux/<arch>` manifest digest and
-   `docker save`s
-   `darthjee/kerghan:<tag>`, `mysql:8.4.11`, `darthjee/tent` (see [Tent version](#tent-version))
-   and, for the #469 migration only, `mysql:9.3.0`, plus the log collector image
-   `docker:27.5.1-cli` (it must match `LOGS_IMAGE` in the Dockerfile's `.env` step), as
-   `kerghan.tar`, `mysql.tar`, `tent.tar`, `mysql-legacy.tar` and `docker-cli.tar`. The digest comes from
-   `docker buildx imagetools inspect` (the matching entry of the index, or the manifest's own digest
-   for a single-platform image). The pulled `repo@digest` is re-tagged to `repo:tag`,
-   checked with `docker image inspect` (the job fails if the architecture does not match) and
-   saved. Pulling by digest is needed because the containerd image store keeps multi-platform
+1. **Save the inner images.** The external references come from the root
+   [`images`](ci-setup.md#image-pins) file (a missing, empty or digest-less `tent`, `mysql`,
+   `mysql-legacy`, `docker-cli` or `binfmt` entry stops the release before any Docker command). For
+   each architecture (amd64, then arm64) it clears `standalone/images/<arch>/`, then pulls each
+   image by its `linux/<arch>` manifest digest and `docker save`s
+   `darthjee/kerghan:<tag>`, the `mysql` pin, the `tent` pin (see [Tent version](#tent-version)),
+   for the #469 migration only the `mysql-legacy` pin, and the `docker-cli` pin (the log
+   collector), as `kerghan.tar`, `mysql.tar`, `tent.tar`, `mysql-legacy.tar` and `docker-cli.tar`.
+   The digest comes from `docker buildx imagetools inspect` on the full pinned reference (the
+   matching entry of that index, even if the tag has moved upstream; for `darthjee/kerghan`, which
+   this repository builds, the entry of the tag, or the manifest's own digest for a single-platform
+   image). Before saving each external image, `require_platform_manifest` fails the release, naming
+   the image and the architecture, when the pin has no `linux/<arch>` manifest or is a
+   single-platform manifest; a reference that cannot be inspected at all fails with the inspect
+   error instead. The pulled `repo@digest` is re-tagged to the plain `repo:tag` (what the offline
+   `/vault/.env` references), checked with `docker image inspect` (the job fails if the
+   architecture does not match) and saved. Pulling by digest is needed because the containerd image store keeps multi-platform
    images under one tag: a pull by tag with `--platform` adds to the local image, and an inspect
    then reports the host architecture (amd64). Each architecture is saved before the next one is
    pulled. The job logs `docker version` and the storage driver so the image store in use shows in
@@ -104,12 +110,9 @@ The `tent` and `tent-test` keys of the root [`images`](ci-setup.md#image-pins) f
 source of truth for `darthjee/tent` and `darthjee/tent-test`. The release script and the
 standalone Dockerfile read the file directly, so neither holds a literal Tent version.
 
-Tent is published as one multi-arch tag for amd64 and arm64: the release saves that same tag once
-per architecture, each time from that platform's digest. An empty or missing `tent=` entry stops
-the release before any Docker command. Before each Tent save, `require_platform_manifest` fails
-the release, naming the image and the architecture, when the tag has no `linux/<arch>` manifest or
-is a single-platform tag. A tag that cannot be inspected at all fails with the inspect error
-instead.
+Tent is published as one multi-arch tag for amd64 and arm64: the release saves that same pin once
+per architecture, each time from that platform's digest, under the multi-arch guard described in
+the release steps above.
 
 CircleCI executor images, `docker-compose.yml` and some docs cannot read a file, so they hold
 copies of the pin, written by [`scripts/bump_tent.sh`](ci-setup.md#tent-pin). The
