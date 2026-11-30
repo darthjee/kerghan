@@ -11,6 +11,9 @@
 #        scripts/bump_image.sh --check      offline: verify the pins and every copy
 #        scripts/bump_image.sh --drift      online: list the pins whose tag has moved
 #
+# <key> may be a comma separated list (tent,tent-test) for images that move in
+# lockstep: all of them are written, or none.
+#
 # The digest is the one of the multi-arch index, or of the manifest when the tag
 # has no index. Only --check runs without docker and jq.
 #
@@ -57,6 +60,7 @@ REPO_RE='^[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*$'
 TAG_RE='^[A-Za-z0-9_][A-Za-z0-9_.-]*$'
 DIGEST_RE='^sha256:[0-9a-f]{64}$'
 KEY_RE='^[a-z0-9]+(-[a-z0-9]+)*$'
+KEYS_RE='^[a-z0-9]+(-[a-z0-9]+)*(,[a-z0-9]+(-[a-z0-9]+)*)*$'
 TMP_SUFFIX=.bump_image.tmp
 
 # Scans one file for references to the pinned repositories.
@@ -291,7 +295,7 @@ END {
 '
 
 usage() {
-  echo "Usage: $0 <key> [<tag>] | --check | --drift" >&2
+  echo "Usage: $0 <key>[,<key>...] [<tag>] | --check | --drift" >&2
 }
 
 die() {
@@ -502,26 +506,27 @@ commit_staged() {
   STAGED=()
 }
 
-bump() {
+# The bumps of one run: parallel arrays filled by plan_bump.
+BUMP_KEYS=()
+BUMP_REPOS=()
+BUMP_OLDTAGS=()
+BUMP_TAGS=()
+BUMP_REFS=()
+
+# plan_bump <key> <tag>: validates <key> and resolves the tag it moves to (its
+# current one when <tag> is empty), writing nothing.
+plan_bump() {
   local key=$1
-  local tag=${2:-}
+  local tag=$2
   local current
   local repo
   local oldtag
+  local planned
+  local other
+  local value
   local ref
   local manifest
   local digest
-  local other
-  local value
-  local table
-  local files
-  local kind
-  local file
-  local output
-  local counter
-
-  require_pins_file
-  require_tools
 
   grep -q "^$key=" "$ROOT/images" || die "images has no $key= line"
   [ "$(grep -c "^$key=" "$ROOT/images")" -eq 1 ] || die "images has several $key= lines"
@@ -532,6 +537,10 @@ bump() {
   [[ "$repo" =~ $REPO_RE ]] && [[ "$oldtag" =~ $TAG_RE ]] ||
     die "the $key= line of images is not a <repo>:<tag> reference: '$current'"
   [ -n "$tag" ] || tag=$oldtag
+
+  for planned in ${BUMP_REPOS[@]+"${BUMP_REPOS[@]}"}; do
+    [ "$planned" != "$repo" ] || die "keys of one repository ($repo) must be bumped one at a time"
+  done
 
   for other in $(pin_keys); do
     [ "$other" != "$key" ] || continue
@@ -555,6 +564,36 @@ bump() {
 
   echo "$key: $current -> $ref@$digest"
 
+  BUMP_KEYS+=("$key")
+  BUMP_REPOS+=("$repo")
+  BUMP_OLDTAGS+=("$oldtag")
+  BUMP_TAGS+=("$tag")
+  BUMP_REFS+=("$ref@$digest")
+}
+
+# bump <key>[,<key>...] [<tag>]: moves every key to <tag> (or refreshes its own),
+# writing all of their pins and copies, or nothing at all.
+bump() {
+  local keys
+  local tag=${2:-}
+  local key
+  local table
+  local files
+  local kind
+  local file
+  local source
+  local output
+  local counter
+  local i
+
+  require_pins_file
+  require_tools
+
+  IFS=, read -r -a keys <<<"$1"
+  for key in "${keys[@]}"; do
+    plan_bump "$key" "$tag"
+  done
+
   table=$(pin_table)
   files=$(copy_files)
   # Nothing is moved into place before every file was rewritten successfully.
@@ -563,26 +602,36 @@ bump() {
   output="$SCRATCH/output"
   counter="$SCRATCH/counter"
 
-  if [ "$current" != "$ref@$digest" ]; then
-    sed -e "s#^$key=.*#$key=$ref@$digest#" "$ROOT/images" >"$output"
-    stage "$ROOT/images" "$output"
-  fi
+  cp "$ROOT/images" "$SCRATCH/images"
+  for ((i = 0; i < ${#BUMP_KEYS[@]}; i++)); do
+    sed -e "s#^${BUMP_KEYS[$i]}=.*#${BUMP_KEYS[$i]}=${BUMP_REFS[$i]}#" "$SCRATCH/images" >"$output"
+    mv "$output" "$SCRATCH/images"
+  done
+  cmp -s "$ROOT/images" "$SCRATCH/images" || stage "$ROOT/images" "$SCRATCH/images"
 
   while read -r kind file; do
     [ -n "$file" ] || continue
-    grep -qF -- "$repo:" "$ROOT/$file" || continue
-    awk -v table="$table" -v kind="$kind" -v file="$file" -v mode=rewrite \
-      -v repo_target="$repo" -v oldtag="$oldtag" -v newtag="$tag" -v newdigest="$digest" \
-      -v counter="$counter" \
-      "$SCANNER" "$ROOT/$file" >"$output"
+    source="$ROOT/$file"
 
-    [ "$(cat "$counter")" -gt 0 ] || continue
+    for ((i = 0; i < ${#BUMP_KEYS[@]}; i++)); do
+      grep -qF -- "${BUMP_REPOS[$i]}:" "$source" || continue
+      awk -v table="$table" -v kind="$kind" -v file="$file" -v mode=rewrite \
+        -v repo_target="${BUMP_REPOS[$i]}" -v oldtag="${BUMP_OLDTAGS[$i]}" \
+        -v newtag="${BUMP_TAGS[$i]}" -v newdigest="$(ref_digest "${BUMP_REFS[$i]}")" \
+        -v counter="$counter" \
+        "$SCANNER" "$source" >"$output"
+      [ "$(cat "$counter")" -gt 0 ] || continue
+      mv "$output" "$SCRATCH/rewritten"
+      source="$SCRATCH/rewritten"
+    done
+
+    [ "$source" != "$ROOT/$file" ] || continue
     # awk always ends the last line: keep a file without a final newline as it was.
     if [ -n "$(tail -c 1 "$ROOT/$file")" ]; then
-      printf '%s' "$(cat "$output")" >"$output.exact"
-      mv "$output.exact" "$output"
+      printf '%s' "$(cat "$source")" >"$output"
+      source="$output"
     fi
-    stage "$ROOT/$file" "$output"
+    stage "$ROOT/$file" "$source"
   done <<<"$files"
 
   commit_staged
@@ -638,7 +687,7 @@ case "$1" in
     if [ "$1" = "--check" ]; then check; else drift; fi
     ;;
   *)
-    if [ $# -gt 2 ] || ! [[ "$1" =~ $KEY_RE ]]; then
+    if [ $# -gt 2 ] || ! [[ "$1" =~ $KEYS_RE ]]; then
       usage
       exit 1
     fi
