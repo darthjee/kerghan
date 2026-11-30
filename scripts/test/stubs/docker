@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Test stub for docker, used by bin/release_kerghan_standalone.sh:
+# Test stub for docker, used by scripts/bump_image.sh and bin/release_kerghan_standalone.sh:
 #   docker buildx imagetools inspect <image> --format ...  prints $STUB_MANIFESTS_DIR/<image, / and : as _>.json
+#                                                          (an @sha256:... suffix of <image> is ignored)
 #   docker image inspect -f ... <image>                    prints $STUB_ARCH
 #   docker pull / tag / save                               succeed (save touches the -o path)
 echo "docker $*" >>"$STUB_LOG"
 case "$1 $2" in
   "buildx imagetools")
-    file="$STUB_MANIFESTS_DIR/$(echo "$4" | tr '/:' '__').json"
+    file="$STUB_MANIFESTS_DIR/$(echo "${4%@*}" | tr '/:' '__').json"
     [ -f "$file" ] || { echo "no fixture $file" >&2; exit 1; }
     cat "$file"
     ;;
