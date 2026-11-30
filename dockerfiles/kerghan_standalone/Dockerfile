@@ -40,25 +40,37 @@ COPY proxy/extension/loader.php /vault/tent/extension/loader.php
 COPY proxy/extension/lib/ /vault/tent/extension/lib/
 
 # /vault/.env is read by `docker compose` automatically. It holds no secrets.
-# Tent's version is the `tent=` line of the root `version` file (a single
-# multi-arch tag), read through a bind mount so the file never lands in a layer.
-RUN --mount=type=bind,source=version,target=/tmp/version \
+# Every external image of the inner stack comes from the root `images` pins file,
+# as the full <repo>:<tag>@sha256:<index digest> reference. The file is read
+# through a bind mount, so it never lands in a layer.
+RUN --mount=type=bind,source=images,target=/tmp/images \
     set -e; \
-    tent_version=$(grep '^tent=' /tmp/version | sed -e 's/^tent=//'); \
-    [ -n "$tent_version" ] || { echo "version file has no tent= entry" >&2; exit 1; }; \
-    printf 'TENT_IMAGE=%s\nKERGHAN_VERSION=%s\nLOGS_IMAGE=%s\n' "darthjee/tent:$tent_version" "$KERGHAN_VERSION" "docker:27.5.1-cli" > /vault/.env; \
+    pin() { \
+      value=$(grep "^$1=" /tmp/images | sed -e "s/^$1=//"); \
+      [ -n "$value" ] || { echo "images file has no $1= entry (or it is empty)" >&2; return 1; }; \
+      echo "$value"; \
+    }; \
+    tent_ref=$(pin tent); \
+    logs_ref=$(pin docker-cli); \
+    database_ref=$(pin mysql); \
+    legacy_database_ref=$(pin mysql-legacy); \
+    printf 'TENT_IMAGE=%s\nKERGHAN_VERSION=%s\nLOGS_IMAGE=%s\nMYSQL_IMAGE=%s\nMYSQL_LEGACY_IMAGE=%s\n' \
+      "$tent_ref" "$KERGHAN_VERSION" "$logs_ref" "$database_ref" "$legacy_database_ref" > /vault/.env; \
     cat /vault/.env
 
 #######################
 # Offline image: inner images preloaded from /vault/images/*.tar.
 # standalone/images/<arch>/ (amd64, arm64) must exist and hold that
-# architecture's `docker save` tarballs of darthjee/kerghan:<v>, mysql:8.4.11
-# (mysql.tar), mysql:9.3.0 (mysql-legacy.tar, only for the #469 migration
-# release), docker:27.5.1-cli (docker-cli.tar, the logs collector) and the
-# single multi-arch Tent tag (tent.tar) before building this target. They are
-# produced by bin/release_kerghan_standalone.sh; only the folder matching
-# TARGETARCH is copied, so a multi-platform build gives each architecture its
-# own.
+# architecture's `docker save` tarballs before building this target:
+# kerghan.tar (darthjee/kerghan:<v>) and, named after their `images` keys,
+# mysql.tar, mysql-legacy.tar (only for the #469 migration release), tent.tar
+# and docker-cli.tar (the logs collector). They are produced by
+# bin/release_kerghan_standalone.sh; only the folder matching TARGETARCH is
+# copied, so a multi-platform build gives each architecture its own.
+#
+# /vault/.env references plain <repo>:<tag> here, matching the tags of the
+# tarballs: a digest reference cannot resolve against a loaded image. The bytes
+# are pinned all the same, because the release saves them from the pinned digests.
 FROM standalone AS standalone-offline
 
 # ARGs do not carry over from the parent stage. No default: a default would
@@ -67,4 +79,12 @@ FROM standalone AS standalone-offline
 ARG TARGETARCH
 
 COPY standalone/images/${TARGETARCH:-amd64}/ /vault/images/
+# Strips the digests from the inherited /vault/.env, so both variants come from
+# the same lines.
+RUN set -e; \
+    sed -i -E 's/@sha256:[0-9a-f]{64}$//' /vault/.env; \
+    if grep -q '@sha256:' /vault/.env; then \
+      echo "/vault/.env still holds a digest reference" >&2; exit 1; \
+    fi; \
+    cat /vault/.env
 ENV COMPOSE_UP_ARGS="--pull never"
