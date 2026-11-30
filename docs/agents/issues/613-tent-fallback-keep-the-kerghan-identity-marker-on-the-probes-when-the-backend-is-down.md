@@ -2,7 +2,7 @@
 
 ## Description
 
-Split from #609. **Blocked until Kerghan runs Tent `>= 1.4.0`** (the first release shipping darthjee/tent#315, merged in darthjee/tent#318 after `1.3.0`). The bump itself is #617; this issue starts only once #617 is merged.
+Split from #609. Needs Tent `>= 1.4.0` (the first release shipping darthjee/tent#315, merged in darthjee/tent#318 after `1.3.0`). **Unblocked:** #617 is merged, and Kerghan now runs Tent `1.4.0` with `connect_timeout: 2` / `timeout: 10` on `backend.php`.
 
 ## Problem
 
@@ -57,8 +57,9 @@ Rejected:
 
 - One new rule file, `rules/probes.php`, required between `rules/frontend.php` and `rules/backend.php` in all three `configure.php` trees. It has four `exact` matchers, `GET` and `HEAD` for each of `/health.json` and `/ready.json`. Tent OR's a rule's matchers, and `exact` compares the path without the query string, so `/health.json?x=1` still matches. See [Edge cases](#edge-cases).
 - The rule mirrors `backend.php`'s proxying so the backend sees the same request as today: the same `default_proxy` handler and `$backendHost`, `CanonicalHostHeaderMiddleware` in `prependMiddlewares`, and `SetClientIpMiddleware`.
+- **Dev tree gets `$backendHost`.** Today `proxy/dev_configuration/rules/backend.php` hardcodes `'http://backend:8080'` and dev `locals.php` defines no `$backendHost`, unlike prod and standalone. Add `$backendHost = 'http://backend:8080';` to dev `locals.php`, and use it in both dev `probes.php` and dev `backend.php`, so all three trees read the host the same way. Dev behaviour is unchanged (same host). This also lets the end-to-end test load dev `probes.php` with only `$backendHost` set, and gives #619 a uniform setup.
 - It deliberately leaves out `CacheCleanupMiddleware` and `CacheStalenessMiddleware`: the probes are never cached (the backend already sends `X-Skip-Cache`), so those middlewares would add nothing.
-- The rule sets its own short timeouts on the handler: `connect_timeout: 1` and `timeout: 2` (seconds), independent of the values #617 sets on the API rules. See [Backward compatibility](#backward-compatibility).
+- The rule sets its own short timeouts on the handler: `connect_timeout: 1` and `timeout: 2` (seconds), independent of the `connect_timeout: 2` / `timeout: 10` that #617 set on `backend.php`. See [Backward compatibility](#backward-compatibility).
 - It adds the new fallback middleware (the `502`/`504` rewrite with `no-store`), with its `loader.php` require, specs and docs.
 
 **Out of scope**
@@ -72,18 +73,18 @@ Rejected:
 
 What each probe consumer sees when the backend is down:
 
-| Consumer | Today (Tent `1.3.0`) | After this issue |
+| Consumer | Today (Tent `1.4.0`, after #617) | After this issue |
 | --- | --- | --- |
-| `kerghan diagnose`, backend unreachable | empty `200`, misclassified as `foreign` | `502` + `app:"kerghan"`, so `kerghan_down`, exit 4. No client change needed. |
-| `kerghan diagnose`, backend hanging | Tent never answers. Diagnose's curl gives up at `--max-time 3` and reports `none` ("no answer (timeout)"). | `504` + `app:"kerghan"` within 2s, so `kerghan_down`, exit 4 |
+| `kerghan diagnose`, backend unreachable | empty `502` (no marker), misclassified as `foreign` | `502` + `app:"kerghan"`, so `kerghan_down`, exit 4. No client change needed. |
+| `kerghan diagnose`, backend hanging | Tent answers an empty `504` only after `backend.php`'s 10s `timeout`. Diagnose's curl gives up first at `--max-time 3` and reports `none` ("no answer (timeout)"). | `504` + `app:"kerghan"` within 2s, so `kerghan_down`, exit 4 |
 | `make standalone-smoke` | probes with the backend up | unchanged (`2xx` passes through) |
 | Render health check | probes the backend directly (the Render image is the backend alone, with no Tent in front) | unaffected |
 
-**Probe timeouts.** The `504` case only works if Tent gives up before the client does. Diagnose's `probe_http` uses `--connect-timeout 2 --max-time 3`, so the probe rule sets `connect_timeout: 1` and `timeout: 2` instead of inheriting #617's API-rule timeout (Tent's default is `30`).
+**Probe timeouts.** The `504` case only works if Tent gives up before the client does. Diagnose's `probe_http` uses `--connect-timeout 2 --max-time 3`, so the probe rule sets `connect_timeout: 1` and `timeout: 2` instead of inheriting `backend.php`'s `connect_timeout: 2` / `timeout: 10` (set by #617).
 
 - **Invariant:** the probe rule's `timeout` stays strictly below diagnose's `--max-time`. Both places carry a comment pointing at the other (same pattern as `maxAgeSeconds` and `PUBLIC_MAX_AGE_SECONDS` in `backend.php`). Changing one means changing both.
 - **Accepted side effect:** `/ready.json` runs `SELECT 1` with no timeout of its own. With a hung database it now answers, after 2s, `504` with both `checks` `unknown`, instead of hanging. Diagnose then reports "Kerghan, backend down" rather than "not ready (database)". That's less specific but correct.
-- **Rejected alternative:** keep the API-rule timeout on the probes and raise diagnose's `--max-time` to match. Diagnose would wait up to 30s or more per probe.
+- **Rejected alternative:** keep the API-rule timeout on the probes and raise diagnose's `--max-time` to match. Diagnose would wait more than 10s per probe.
 
 ### Edge cases
 
@@ -108,8 +109,8 @@ What each probe consumer sees when the backend is down:
 
 **Performance**
 
-- **Worker hold time.** With a hung backend, Tent `1.3.0` holds an Apache/PHP worker per probe indefinitely. After #617 alone it would hold one for up to its `timeout` (Tent's default is 30s). The probe rule's `timeout: 2` caps it at about 2s on the paths health checkers poll most while the backend is unhealthy. That limits how far a probe flood can use up the pool and take down the static frontend too.
-- Not addressed here: non-probe `.json` routes still hold workers for #617's `timeout` (noted on #617), and there is no rate limiting (Tent has no rate-limit middleware, and the backend's limits don't help when the backend is hung). Not pursued until there is evidence of abuse.
+- **Worker hold time.** With a hung backend, Tent `1.3.0` held an Apache/PHP worker per probe indefinitely. Since #617, `backend.php` caps that at its 10s `timeout`. The probe rule's `timeout: 2` caps it at about 2s on the paths health checkers poll most while the backend is unhealthy. That limits how far a probe flood can use up the pool and take down the static frontend too.
+- Not addressed here: non-probe `.json` routes still hold workers for up to `backend.php`'s 10s `timeout` (noted on #617), and there is no rate limiting (Tent has no rate-limit middleware, and the backend's limits don't help when the backend is hung). Not pursued until there is evidence of abuse.
 - The rewrite itself costs a status check and a constant string, only on `502`/`504`. `/ready.json` still runs one `SELECT 1` per call, with no new retries.
 
 ### Tent version
@@ -129,17 +130,19 @@ Three layers, all run through docker-compose.
 
 **2. End-to-end in `proxy_tests`: `proxy/extension/tests/proxy/ProbeFallbackTest.php`**
 
-The test follows the existing `RequestProcessor`, real curl and `StubUpstreamServer` pattern, with one difference: it **loads the real `rules/probes.php`** instead of mirroring it.
+The test extends #617's `support/BackendFailureTestCase.php` (scratch working dir, `Configuration::reset()`, silenced logger, `forward()` through `RequestProcessor` over real curl), the same base as `BackendDownTest` and `BackendHungTest`, with one difference: it **loads the real `rules/probes.php`** instead of a mirror like `BackendRuleFactory`.
 
-- `proxy_tests` gets three read-only mounts: `proxy/dev_configuration`, `proxy/prod_configuration` and `standalone/vault/tent/configuration`. A data provider runs every case against each tree's `probes.php`. That enforces "standalone diverging from prod is a bug" and catches any change to the `connect_timeout: 1` / `timeout: 2` actually shipped.
+- `BackendFailureTestCase::forward()` gains an optional `string $query = ''` parameter (it currently hardcodes `'query' => ''`), used for the `?x=1` match case and for picking the stub's behaviour. Existing callers are unchanged.
+
+- `proxy_tests` gets three read-only mounts: `proxy/dev_configuration`, `proxy/prod_configuration` and `standalone/vault/tent/configuration`. The CircleCI `proxy_extension_tests` job does not use docker-compose: it copies only `proxy/extension/` into the image, so it must also copy the three trees to the same paths the compose mounts use. The test finds the trees at those fixed paths. A data provider runs every case against each tree's `probes.php`. That enforces "standalone diverging from prod is a bug" and catches any change to the `connect_timeout: 1` / `timeout: 2` actually shipped.
 - The test sets `$backendHost` (pointed at the stub, or at a free port with nothing listening) and then `require`s the file. **Constraint:** `probes.php` reads no other global than `$backendHost`, so it stays loadable on its own (no `locals.php`, no other rules).
-- A new router, `support/upstream/probe_router.php`, picks its behaviour from the request: `200` with the marker, `503`, `404`, `500`, or `sleep(4)`.
+- A new router, `support/upstream/probe_router.php`, picks its behaviour from a `stub=` query parameter (forwarded by the proxy): `200` with the marker (default), `503`, `404`, `500`, or `hang` (`sleep(4)`). #617's `hang_router.php` is not reused: it selects its delay from the path (`/hang/<ms>.json`), and the probe paths are fixed. As with `hang_router.php`, `php -S` is single-threaded, so each hang case gets its own `StubUpstreamServer`.
 - Cases:
   - **Unreachable** (free port): `GET` on both probes gives `502` and the pinned body.
   - **Hanging** (router sleeps 4s): `504` and the pinned body, and the call returns in **under 3s**. This locks in the "probe `timeout` below diagnose's `--max-time`" invariant on every Tent upgrade.
   - **Passthrough**: `200`, `503`, `404` and `500` from the stub reach the client unchanged.
   - **Matching**: `HEAD` (backend unreachable) gives `502` with the rewritten headers. `?x=1` matches. `POST /health.json` and `/HEALTH.json` don't hit the probe rule.
-- The existing `BackendSetCookieForwardingTest` and `ClientIpForwardingTest` keep mirroring `backend.php`. Moving them to the real files is #619.
+- The existing tests that mirror `backend.php` keep doing so: `BackendSetCookieForwardingTest` and `ClientIpForwardingTest` (inline copies) and #617's `BackendDownTest` and `BackendHungTest` (through `BackendRuleFactory`). Moving them to the real files is #619.
 
 **3. Client: `standalone/test/diagnose.bats`**
 
