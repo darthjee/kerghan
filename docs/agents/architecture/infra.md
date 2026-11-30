@@ -16,7 +16,9 @@ equivalents — Kerghan doesn't warm the Navi cache from CI yet, see `docs/agent
   `release-kerghan` (production image + Render deploy), `release-kerghan-standalone`,
   `release-kerghan-assets` and `release`, all gated by the shared `tags_only` filter.
 - **Base-image publishes** — the `release-image` jobs run on every push but are no-ops unless
-  the push is a tag and the base Dockerfiles changed.
+  the push is a tag and the base Dockerfiles, `bin/image.sh` or the base image pins changed.
+- **Weekly scheduled pipeline** — only the `image-drift` workflow, which reports the external
+  image pins whose tag has moved.
 
 ## Pages
 
@@ -28,5 +30,5 @@ equivalents — Kerghan doesn't warm the Navi cache from CI yet, see `docs/agent
   `release-kerghan-standalone`, `release-kerghan-assets`, production Dockerfile base selection
   and the shared base Dockerfile.
 - [infra/ci-setup.md](infra/ci-setup.md) — read for the backend/frontend CI setup pattern,
-  validating the CircleCI config locally, scripts, the Tent pin (`bump_tent.sh`), migrations on
-  production boot, and the missing Navi warm-up job.
+  validating the CircleCI config locally, scripts, the external image pins (`images`,
+  `bump_image.sh`, `bump_tent.sh`), migrations on production boot, and the missing Navi warm-up job.

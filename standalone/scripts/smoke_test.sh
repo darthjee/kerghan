@@ -12,6 +12,14 @@
 # baked into /vault/.env when that tag is a release version (so an inner image
 # released before the marker fails).
 #
+# /vault/.env must hold only KERGHAN_VERSION and the four *_IMAGE variables, each
+# equal to its pin in the `images` file of this checkout: the full
+# <repo>:<tag>@sha256:<digest> reference in the online image, and <repo>:<tag>
+# alone in the offline one (SMOKE_EXPECT_OFFLINE=true). In the online image it
+# also checks, after the first boot, that the inner mysql, tent and logs
+# containers run images holding the pinned digest in their RepoDigests, and that
+# the MYSQL_LEGACY_IMAGE was not pulled.
+#
 # Env inputs (all optional):
 #   IMAGE            tag to test           (default darthjee/kerghan-standalone:dev)
 #   KERGHAN_VERSION  build arg             (default latest)
@@ -20,11 +28,14 @@
 #   SMOKE_TIMEOUT    seconds to wait for /health.json (default 300)
 #   SMOKE_PRELOAD_DIR  host folder of `docker save` tarballs mounted at
 #                    /vault/images (Vault loads them before compose up), e.g.
-#                    to test before the inner images are published
-#   SMOKE_EXPECT_OFFLINE  true to also assert, after the first boot, that
-#                    COMPOSE_UP_ARGS holds `--pull never` and that the inner
-#                    daemon has darthjee/kerghan:$KERGHAN_VERSION, mysql:8.4.11
-#                    and the TENT_IMAGE from /vault/.env, i.e. that the stack
+#                    to test before the inner images are published. In the
+#                    online image the digest references are still pulled, so
+#                    this only stands in for darthjee/kerghan
+#   SMOKE_EXPECT_OFFLINE  true when testing the offline image: /vault/.env is
+#                    expected to be tag only and, after the first boot,
+#                    COMPOSE_UP_ARGS must hold `--pull never` and the inner
+#                    daemon must have darthjee/kerghan:$KERGHAN_VERSION and the
+#                    MYSQL_IMAGE and TENT_IMAGE from /vault/.env, i.e. the stack
 #                    started from the preloaded tarballs, plus the logs
 #                    collector's LOGS_IMAGE (default false)
 #
@@ -33,6 +44,12 @@
 # mode 600, owned by the current user, directory mode 700), a request path is
 # logged, a killed collector comes back and keeps appending, and the files are
 # appended to (not truncated) across a container restart.
+#
+# It also checks that the access log, in tent.log and in
+# `docker compose logs tent`, records a request's path but no query string,
+# Referer or HTTP Basic password (plain or base64-encoded), and that
+# kerghan.log records a backend request's path but not its query string.
+# Apache error-log lines are excluded from these checks until #622.
 set -euo pipefail
 
 IMAGE="${IMAGE:-darthjee/kerghan-standalone:dev}"
@@ -47,6 +64,8 @@ RUN_ID="$$-$(date +%s)"
 CONTAINER="kerghan-standalone-smoke-$RUN_ID"
 VOLUME="kerghan-standalone-smoke-data-$RUN_ID"
 BASE_URL="http://127.0.0.1:$SMOKE_PORT"
+# HTTP Basic credentials sent by the access-log probe; never a real secret.
+PROBE_CREDENTIALS="smoke:SMOKE_PASS_$RUN_ID"
 SUCCESS=false
 LOG_DIR=""
 
@@ -71,7 +90,7 @@ cleanup() {
 trap cleanup EXIT
 
 generate_secret() {
-  docker run --rm alpine:3 sh -c 'head -c 32 /dev/urandom | base64'
+  docker run --rm alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf sh -c 'head -c 32 /dev/urandom | base64'
 }
 
 # Polls a URL until it answers 200 or the timeout elapses.
@@ -105,12 +124,64 @@ check_identity() {
   version=$(printf '%s' "$stripped" \
     | sed -n 's/.*"version":"\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p')
   [ -n "$version" ] || fail "$url has no semver \"version\": $body"
-  # vault_env is the image's /vault/.env: its KERGHAN_VERSION is the inner tag.
-  expected=$(printf '%s\n' "$vault_env" | sed -n 's/^KERGHAN_VERSION=//p')
+  # The KERGHAN_VERSION of the image's /vault/.env is the inner tag.
+  expected=$(vault_env_value KERGHAN_VERSION)
   if printf '%s\n' "$expected" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
     [ "$version" = "$expected" ] \
       || fail "$url reports version $version, expected $expected: $body"
   fi
+}
+
+# vault_env_value <name> - the value of <name> in the image's /vault/.env (read
+# into vault_env).
+vault_env_value() {
+  printf '%s\n' "$vault_env" | sed -n "s/^$1=//p"
+}
+
+# pinned_ref <key> - the <repo>:<tag>@sha256:<digest> reference of <key> in the
+# root `images` file.
+pinned_ref() {
+  local value
+  value=$(sed -n "s/^$1=//p" images)
+  [ -n "$value" ] || fail "the images file has no $1= entry"
+  printf '%s\n' "$value"
+}
+
+# digest_ref <repo:tag@sha256:digest> - the <repo>@sha256:<digest> form, which is
+# how a daemon names a pulled digest.
+digest_ref() {
+  local name=${1%@*}
+  printf '%s@%s\n' "${name%:*}" "${1#*@}"
+}
+
+# check_env_image <variable> <images key> - the /vault/.env <variable> is the pin
+# of <key>: with its digest in the online image, tag only in the offline one.
+check_env_image() {
+  local name="$1" key="$2" value expected shape
+  value=$(vault_env_value "$name")
+  expected=$(pinned_ref "$key")
+  shape='^[^@ ]+:[^@ ]+@sha256:[0-9a-f]{64}$'
+  if [ "$SMOKE_EXPECT_OFFLINE" = "true" ]; then
+    expected=${expected%@*}
+    shape='^[^@ ]+:[^@ ]+$'
+  fi
+  grep -qE "$shape" <<<"$value" \
+    || fail "/vault/.env $name has the wrong shape: '$value' (expected to match $shape)"
+  [ "$value" = "$expected" ] \
+    || fail "/vault/.env $name is '$value', expected '$expected' (the $key= line of images)"
+}
+
+# Asserts /vault/.env holds the allowed entries only, with the pinned images.
+check_vault_env() {
+  local unexpected
+  unexpected=$(printf '%s\n' "$vault_env" \
+    | grep -vE '^(TENT_IMAGE|KERGHAN_VERSION|LOGS_IMAGE|MYSQL_IMAGE|MYSQL_LEGACY_IMAGE)=' || true)
+  [ -z "$unexpected" ] || fail "/vault/.env holds unexpected entries: $unexpected"
+  [ -n "$(vault_env_value KERGHAN_VERSION)" ] || fail "/vault/.env has no KERGHAN_VERSION"
+  check_env_image TENT_IMAGE tent
+  check_env_image LOGS_IMAGE docker-cli
+  check_env_image MYSQL_IMAGE mysql
+  check_env_image MYSQL_LEGACY_IMAGE mysql-legacy
 }
 
 inner_mysql() {
@@ -122,20 +193,57 @@ inner_mysql() {
 # Asserts the offline image started from its preloaded tarballs: compose runs
 # with --pull never and every inner image is already in the inner daemon.
 check_offline() {
-  local compose_args tent_image logs_image image
+  local compose_args image
   log "checking the offline preload"
   compose_args=$(docker exec "$CONTAINER" printenv COMPOSE_UP_ARGS || true)
   case " $compose_args " in
     *" --pull never "*) ;;
     *) fail "COMPOSE_UP_ARGS is '${compose_args}', expected it to contain '--pull never'" ;;
   esac
-  tent_image=$(docker exec "$CONTAINER" sh -c 'sed -n "s/^TENT_IMAGE=//p" /vault/.env' || true)
-  [ -n "$tent_image" ] || fail "could not read TENT_IMAGE from /vault/.env"
-  logs_image=$(docker exec "$CONTAINER" sh -c 'sed -n "s/^LOGS_IMAGE=//p" /vault/.env' || true)
-  [ -n "$logs_image" ] || fail "could not read LOGS_IMAGE from /vault/.env"
-  for image in "darthjee/kerghan:$KERGHAN_VERSION" "mysql:8.4.11" "$tent_image" "$logs_image"; do
+  # check_vault_env made sure these hold the plain tags of the tarballs.
+  for image in "darthjee/kerghan:$KERGHAN_VERSION" "$(vault_env_value MYSQL_IMAGE)" \
+    "$(vault_env_value TENT_IMAGE)" "$(vault_env_value LOGS_IMAGE)"; do
     docker exec "$CONTAINER" docker image inspect "$image" >/dev/null 2>&1 \
       || fail "inner image $image is missing from the inner daemon (not preloaded)"
+  done
+}
+
+# check_repo_digest <service> <images key> - the image the running inner
+# <service> container uses holds <repo>@<pinned digest> in its RepoDigests.
+check_repo_digest() {
+  local service="$1" key="$2" pinned expected id image_id digests
+  pinned=$(pinned_ref "$key")
+  expected=$(digest_ref "$pinned")
+  id=$(docker exec -w /vault "$CONTAINER" docker compose ps -q "$service") \
+    || fail "docker compose ps -q $service failed"
+  [ -n "$id" ] || fail "the inner $service service has no running container"
+  image_id=$(docker exec "$CONTAINER" docker inspect -f '{{.Image}}' "$id") \
+    || fail "could not inspect the inner $service container"
+  digests=$(docker exec "$CONTAINER" docker image inspect \
+    -f '{{range .RepoDigests}}{{println .}}{{end}}' "$image_id") \
+    || fail "could not inspect the image of the inner $service container"
+  grep -qxF -- "$expected" <<<"$digests" \
+    || fail "the inner $service container does not run $expected (RepoDigests: ${digests:-none})"
+}
+
+# Asserts the online image's inner containers run the pinned bytes.
+check_repo_digests() {
+  log "checking that the inner containers run the pinned images"
+  check_repo_digest mysql mysql
+  check_repo_digest tent tent
+  check_repo_digest logs docker-cli
+}
+
+# A fresh install never starts mysql-legacy (profile migrate-mysql-9), so the
+# online image must not have pulled it (#469). Both names are tried: a pull by
+# digest leaves no tag behind.
+check_legacy_not_pulled() {
+  local ref image
+  ref=$(vault_env_value MYSQL_LEGACY_IMAGE)
+  for image in "$(digest_ref "$ref")" "${ref%@*}"; do
+    if docker exec "$CONTAINER" docker image inspect "$image" >/dev/null 2>&1; then
+      fail "$image was pulled on a fresh install; mysql-legacy must stay off"
+    fi
   done
 }
 
@@ -149,16 +257,114 @@ file_owner() {
   stat -c '%u' "$1" 2>/dev/null || stat -f '%u' "$1"
 }
 
-# wait_for_log_line <file> <fixed string> - polls up to ~10 s for the string.
-wait_for_log_line() {
-  local file="$1" text="$2" i
-  for i in 1 2 3 4 5 6 7 8 9 10; do
-    if [ -f "$file" ] && grep -qF -- "$text" "$file"; then
+# poll_until <command> [args...] - runs it every second, up to ~10 s, until it
+# succeeds. Returns 1 when it never does.
+poll_until() {
+  local _
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if "$@"; then
       return 0
     fi
     sleep 1
   done
-  fail "$file did not get a line containing '$text' within 10s"
+  return 1
+}
+
+# has_log_line <file> <fixed string> - whether the file holds the string.
+has_log_line() {
+  [ -f "$1" ] && grep -qF -- "$2" "$1"
+}
+
+# wait_for_log_line <file> <fixed string> - polls up to ~10 s for the string.
+wait_for_log_line() {
+  poll_until has_log_line "$1" "$2" \
+    || fail "$1 did not get a line containing '$2' within 10s"
+}
+
+# access_lines - filters stdin down to the access-log lines of the tent output,
+# which also carries Apache error-log lines (excluded until #622). The filter
+# relies on Apache's default ErrorLogFormat, which tags every error line with
+# [<module>:<level>] (e.g. [php:notice], [core:error]). #622 changes that format,
+# so it must re-check this filter.
+access_lines() {
+  grep -vE '\[[a-z_0-9]+:[a-z]+\]' || true
+}
+
+# has_backend_probe <lines> - whether one line is the access line of the
+# /health.json probe, identified by its User-Agent.
+has_backend_probe() {
+  local matches
+  matches=$(grep -F -- "smoke-be-$RUN_ID" <<<"$1" || true)
+  case "$matches" in
+    *'"GET /health.json HTTP/'*) return 0 ;;
+  esac
+  return 1
+}
+
+# log_has_backend_probe <file> - whether the file holds that access line.
+log_has_backend_probe() {
+  has_backend_probe "$(access_lines < "$1")"
+}
+
+# check_access_lines <source> <tent output> <query probe path> <backend probe path>
+# - the access lines hold the three probe requests (so the checks are not vacuous)
+# and none of the values sent only in a query string, a Referer or a Basic
+# password. Here-strings, not pipes: with pipefail, an early `grep -q` exit could
+# hide a match.
+check_access_lines() {
+  local source="$1" path="$3" be_path="$4" lines basic probe marker
+  lines=$(access_lines <<<"$2")
+  for probe in "$path" "$be_path"; do
+    grep -qF -- "\"GET $probe HTTP/" <<<"$lines" \
+      || fail "$source has no access line for $probe"
+  done
+  has_backend_probe "$lines" \
+    || fail "$source has no access line for the smoke-be-$RUN_ID /health.json request"
+  # On the wire the Basic password only exists base64-encoded in the
+  # Authorization header, so that is the form a format logging it would leak.
+  basic=$(printf '%s' "$PROBE_CREDENTIALS" | base64 | tr -d '\r\n')
+  [ -n "$basic" ] || fail "could not base64-encode the probe credentials"
+  for marker in "SMOKE_QUERY_$RUN_ID" "SMOKE_REF_$RUN_ID" "SMOKE_PASS_$RUN_ID" \
+    "$basic" "SMOKE_BE_$RUN_ID" "smoke.test"; do
+    if grep -qF -- "$marker" <<<"$lines"; then
+      fail "$source access log leaked '$marker'"
+    fi
+  done
+}
+
+# Asserts a request's query string, Referer and Basic password reach neither the
+# Tent access log nor the backend log, while its path is still logged.
+check_access_log_redaction() {
+  local path="/smoke-logs-query-$RUN_ID" be_path="/smoke-be-$RUN_ID.json"
+  local tent_log="$LOG_DIR/tent.log" kerghan_log="$LOG_DIR/kerghan.log" compose_logs
+  log "checking that the access logs hold no query string, Referer or Basic password"
+  curl -s -o /dev/null --max-time 10 \
+    -H "Referer: https://smoke.test/secret?token=SMOKE_REF_$RUN_ID" \
+    -u "$PROBE_CREDENTIALS" \
+    "$BASE_URL$path?token=SMOKE_QUERY_$RUN_ID" || true
+  # The User-Agent tells this access line apart from the earlier /health.json polls.
+  curl -s -o /dev/null --max-time 10 -A "smoke-be-$RUN_ID" \
+    "$BASE_URL/health.json?token=SMOKE_BE_$RUN_ID" || true
+  # A .json path nothing else requests: Tent forwards it to the backend (which
+  # answers 404 and logs it), so its backend log line can only be this request's.
+  curl -s -o /dev/null --max-time 10 "$BASE_URL$be_path?token=SMOKE_BE_$RUN_ID" || true
+
+  wait_for_log_line "$tent_log" "\"GET $path HTTP/"
+  poll_until log_has_backend_probe "$tent_log" \
+    || fail "$tent_log did not get the access line of the smoke-be-$RUN_ID /health.json request within 10s"
+  wait_for_log_line "$tent_log" "\"GET $be_path HTTP/"
+  check_access_lines "tent.log" "$(cat "$tent_log")" "$path" "$be_path"
+
+  # Wait for the probe's own line before looking for its query string.
+  wait_for_log_line "$kerghan_log" "$be_path"
+  if grep -qF -- "SMOKE_BE_$RUN_ID" "$kerghan_log"; then
+    fail "kerghan.log leaked 'SMOKE_BE_$RUN_ID'"
+  fi
+
+  # The path `kerghan compose logs tent` reads.
+  compose_logs=$(docker exec -w /vault "$CONTAINER" docker compose logs --no-color tent 2>&1) \
+    || fail "docker compose logs tent failed: $compose_logs"
+  check_access_lines "docker compose logs tent" "$compose_logs" "$path" "$be_path"
 }
 
 # Asserts the collector wrote both files with the expected shape and rights.
@@ -185,12 +391,7 @@ fi
 
 log "checking that no env file or secret is baked into $IMAGE"
 vault_env=$(docker run --rm --entrypoint sh "$IMAGE" -c 'cat /vault/.env')
-unexpected=$(printf '%s\n' "$vault_env" | grep -vE '^(TENT_IMAGE|KERGHAN_VERSION|LOGS_IMAGE)=' || true)
-[ -z "$unexpected" ] || fail "/vault/.env holds unexpected entries: $unexpected"
-printf '%s\n' "$vault_env" | grep -qE '^TENT_IMAGE=darthjee/tent:[0-9]+\.[0-9]+\.[0-9]+$' \
-  || fail "/vault/.env TENT_IMAGE must be darthjee/tent with a plain multi-arch X.Y.Z tag"
-printf '%s\n' "$vault_env" | grep -q "^KERGHAN_VERSION=" || fail "/vault/.env has no KERGHAN_VERSION"
-printf '%s\n' "$vault_env" | grep -q '^LOGS_IMAGE=docker:' || fail "/vault/.env has no LOGS_IMAGE"
+check_vault_env
 stray=$(docker run --rm --entrypoint sh "$IMAGE" -c \
   'find / -xdev \( -name ".env" -o -name ".env.*" -o -name "*.env" \) ! -path /vault/.env 2>/dev/null' || true)
 [ -z "$stray" ] || fail "env files found in the image: $stray"
@@ -227,10 +428,11 @@ check_identity
 
 if [ "$SMOKE_EXPECT_OFFLINE" = "true" ]; then
   check_offline
-elif docker exec "$CONTAINER" docker image inspect mysql:9.3.0 >/dev/null 2>&1; then
-  # A fresh install never starts mysql-legacy (profile migrate-mysql-9), so
-  # the online image must not have pulled MySQL 9.3.0 (#469).
-  fail "mysql:9.3.0 was pulled on a fresh install; mysql-legacy must stay off"
+else
+  # Skipped offline: a `docker load`ed image does not hold the pinned index
+  # digest (no RepoDigests at all, or only the platform manifest digest).
+  check_repo_digests
+  check_legacy_not_pulled
 fi
 
 log "checking the frontend at $BASE_URL/"
@@ -243,6 +445,7 @@ log_path="/smoke-logs-$RUN_ID"
 curl -s -o /dev/null "$BASE_URL$log_path" || true
 wait_for_log_line "$LOG_DIR/tent.log" "$log_path"
 check_log_files
+check_access_log_redaction
 
 log "killing the collector; it must come back and keep appending"
 docker exec -w /vault "$CONTAINER" docker compose exec -T logs pkill -f collect.sh >/dev/null 2>&1 || true
@@ -266,4 +469,4 @@ wait_for_log_line "$LOG_DIR/tent.log" "$log_path"
 wait_for_log_line "$LOG_DIR/tent.log" "$log_path2"
 
 SUCCESS=true
-log "OK: $IMAGE boots, identifies as Kerghan on /health.json, serves /, and keeps data across a restart"
+log "OK: $IMAGE boots, identifies as Kerghan on /health.json, serves /, keeps query strings, Referer and Basic passwords out of the access logs, and keeps data across a restart"

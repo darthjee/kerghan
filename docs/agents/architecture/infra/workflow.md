@@ -4,13 +4,19 @@ The CircleCI workflow graph, its filters and ordering. Part of the [infra archit
 
 ## Workflow
 
+There are two workflows, selected by `pipeline.trigger_source`: `test`, for every pipeline except
+scheduled ones, and `image-drift` (the single `image_drift` job), for scheduled pipelines only —
+see [Drift and security patches](ci-setup.md#drift-and-security-patches). Everything below is about
+`test`.
+
 All test/lint jobs run on every push. The release chain (`build-and-release`, `release-kerghan`,
 `release-kerghan-standalone`, `release-kerghan-assets`, the `upload_*` jobs, and `release`) is gated to **semver tag pushes only**, via the shared `tags_only` filter
 (`tags: { only: /\d+\.\d+\.\d+/ }`, `branches: { ignore: /.*/ }`). The `release-image` jobs
 (the 4 base-image publishes) have no branch filter at all — CircleCI schedules them on every
 push, but `bin/image.sh`'s `skip_if_not_tag` guard makes them a fast no-op unless the push is a
-tag, and `skip_if_unchanged` makes even tag builds a no-op when neither `dockerfiles/base/` nor
-`bin/image.sh` has changed since the last release (see "Shared base Dockerfile" below).
+tag, and `skip_if_unchanged` makes even tag builds a no-op when neither `dockerfiles/base/`,
+`bin/image.sh` nor the base image pins have changed since the last release (see "Shared base
+Dockerfile" in [releases.md](releases.md#shared-base-dockerfile)).
 
 ```
 release-circleci_kerghan-base(-arm64) ─┬─ backend_tests ──┐

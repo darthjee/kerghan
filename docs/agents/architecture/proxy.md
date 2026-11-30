@@ -13,9 +13,10 @@ this page only covers how Kerghan configures it.
 
 1. `rules/frontend.php` — dev: proxies to Vite (HMR); prod: serves static `dist/` output
 2. `rules/backend.php` — routes every `*.json`-suffixed URL to the NestJS backend, with
-   `CanonicalHostHeaderMiddleware` in `prependMiddlewares` (it must run before Tent's own `Host`
-   rename) and `SetClientIpMiddleware`, `CacheCleanupMiddleware`, `CacheStalenessMiddleware` in
-   `middlewares`
+   `CanonicalHostHeaderMiddleware` and `SetClientIpMiddleware` in `prependMiddlewares` (the
+   first must run before Tent's own `Host` rename, the second before its built-in cache) and
+   `CacheCleanupMiddleware`, `CacheStalenessMiddleware` in `middlewares`, and explicit
+   `connect_timeout`/`timeout` on its handler (see [Backend timeouts](#backend-timeouts))
 3. `rules/redirects.php` — catch-all: `GET /path → /#/path` (302) — **must stay last**
 
 There is no `rules/admin.php` — Kerghan has no admin UI (see `docs/agents/product.md`).
@@ -70,8 +71,8 @@ through its cache classes (`public`, `user-scoped`, `never`), declared with `@Ca
 
 The same rule also carries the freshness and invalidation middlewares:
 
-- `CacheStalenessMiddleware` (`maxAgeSeconds => 10`) is meant to serve entries older than 10s
-  while refreshing them in the background, but on current Tent a cache hit never reaches it (see
+- `CacheStalenessMiddleware` (`maxAgeSeconds => 10`) serves entries older than 10s as they
+  are and refreshes them from the backend, before the response is sent (see
   [Freshness](./caching.md#freshness)). The backend's `PUBLIC_MAX_AGE_SECONDS` mirrors this
   value.
 - `CacheCleanupMiddleware` (`clear => ['collection','entity']`) clears the matching collection
@@ -79,5 +80,24 @@ The same rule also carries the freshness and invalidation middlewares:
 
 The full strategy — classes, header table, freshness, invalidation, and Navi — lives in
 [API Caching](./caching.md). Don't restate it here.
+
+## Backend timeouts
+
+The backend rule's `default_proxy` handler sets `'connect_timeout' => 2` and `'timeout' => 10`
+(integer seconds; Tent 1.4.0 rejects anything else) in dev, prod and standalone, instead of
+relying on Tent's `5`/`30` defaults.
+
+- **Why:** each proxied request holds one Apache/PHP worker until the backend answers. The worker
+  pool is shared with the static frontend rule, so with a 30s timeout a modest request rate
+  against a hung backend could use up every worker and take the frontend down too, even though
+  the frontend does not need the backend.
+- **Behaviour on failure (Tent 1.4.0):** when the backend is down or unreachable (connection
+  refused, DNS failure, connect timeout), Tent answers an empty `502`. When it hangs past
+  `timeout`, Tent answers an empty `504`. Neither is ever an empty `200`, and neither is cached
+  (the rule only caches `2xx`).
+- **Caveat:** `CacheStalenessMiddleware`'s refresh of a stale entry builds its own HTTP client
+  with Tent's defaults (5s/30s), and the rule cannot override that.
+- The health probes (`/health.json`, `/ready.json`) get their own, shorter timeouts in #613.
+- `proxy/extension/tests/proxy/BackendDownTest.php` and `BackendHungTest.php` cover the `502`/`504` behaviour.
 
 See `.claude/agents/proxy.md` for the full rule-structure reference and local dev commands.

@@ -189,7 +189,8 @@ VAULT_URL="https://raw.githubusercontent.com/darthjee/vault/0.4.0/install.sh"
   fi
   local pinned image_tag
   pinned="$(stamped VAULT_VERSION "$INSTALLER")"
-  image_tag="$(sed -n 's/^FROM darthjee\/vault:\([0-9.]*\) .*$/\1/p' "$STANDALONE_DOCKERFILE")"
+  # The FROM line is digest pinned (<tag>@sha256:<digest>); the tag ends at the @.
+  image_tag="$(sed -n 's/^FROM darthjee\/vault:\([0-9.]*\)[@ ].*$/\1/p' "$STANDALONE_DOCKERFILE")"
   [ -n "$pinned" ]
   [ "$pinned" = "$image_tag" ]
 }

@@ -9,6 +9,7 @@ use Tent\Log\NullLoggerInstance;
 use Tent\Models\Request;
 use Tent\Service\RequestProcessor;
 use Tent\Service\ResponseSender;
+use Tent\Tests\Support\BackendRuleFactory;
 use Tent\Tests\Support\StubUpstreamServer;
 
 /**
@@ -20,21 +21,23 @@ use Tent\Tests\Support\StubUpstreamServer;
  * logged_in) and logoff clears all three, each as its own `Set-Cookie`
  * line. Tent before 1.0.0 emitted response headers with PHP's default
  * `header($line)` (replace = true), so only the last cookie survived; later
- * releases (still so in 1.3.0) send them through `ResponseSender` with
+ * releases (still so in 1.4.0) send them through `ResponseSender` with
  * replace = false.
  *
  * The request goes through the same path as Tent's `index.php`:
  * `RequestProcessor` picks the rule, the `default_proxy` handler forwards it
  * over real curl to a stub upstream (`php -S`, see
  * support/upstream/session_cookies_router.php), the rule's middlewares run,
- * and `ResponseSender` emits the result. Only `ResponseSender`'s header
- * emitter is swapped for a recorder, since PHP's `header()` has no visible
- * effect under the CLI.
+ * and `ResponseSender` emits the result. `ResponseSender`'s header emitter is
+ * swapped for a recorder, since PHP's `header()` has no visible effect under
+ * the CLI, its status emitter for a no-op, and its headers-sent checker for one
+ * reporting nothing sent, since PHPUnit's own output counts as sent headers.
  *
- * The rule below mirrors proxy/dev_configuration/rules/backend.php, its prod
- * twin and standalone/vault/tent/configuration/rules/backend.php, with the
- * upstream host pointed at the stub. The configuration folders aren't mounted
- * into proxy_tests, so none of those files is loaded here: keep them in sync.
+ * The rule comes from support/BackendRuleFactory.php, the single test mirror
+ * of proxy/dev_configuration/rules/backend.php, its prod twin and
+ * standalone/vault/tent/configuration/rules/backend.php, with the upstream
+ * host pointed at the stub. The configuration folders aren't mounted into
+ * proxy_tests, so none of those files is loaded here: keep them in sync.
  *
  * Run via docker-compose:
  *   docker-compose run proxy_tests
@@ -76,7 +79,7 @@ class BackendSetCookieForwardingTest extends TestCase
         chdir($this->workDir);
 
         Configuration::reset();
-        $this->buildBackendRule(self::$upstream->url(), './cache');
+        (new BackendRuleFactory())->build(self::$upstream->url(), './cache');
     }
 
     protected function tearDown(): void
@@ -136,44 +139,6 @@ class BackendSetCookieForwardingTest extends TestCase
     }
 
     /**
-     * Mirror of proxy/dev_configuration/rules/backend.php.
-     */
-    private function buildBackendRule(string $backendHost, string $cacheFolder): void
-    {
-        Configuration::buildRule([
-            'handler' => [
-                'type' => 'default_proxy',
-                'host' => $backendHost,
-                'skip_cache_header' => 'X-Skip-Cache'
-            ],
-            'matchers' => [
-                ['uri' => '.json', 'type' => 'ends_with']
-            ],
-            'prependMiddlewares' => [
-                [
-                    'class' => 'Tent\\Middlewares\\CanonicalHostHeaderMiddleware'
-                ]
-            ],
-            'middlewares' => [
-                [
-                    'class' => 'Tent\\Middlewares\\SetClientIpMiddleware'
-                ],
-                [
-                    'class'    => 'Tent\\Middlewares\\CacheCleanupMiddleware',
-                    'location' => $cacheFolder,
-                    'clear'    => ['collection', 'entity']
-                ],
-                [
-                    'class' => 'Tent\\Middlewares\\CacheStalenessMiddleware',
-                    'location' => $cacheFolder,
-                    'host' => $backendHost,
-                    'maxAgeSeconds' => 10
-                ]
-            ]
-        ]);
-    }
-
-    /**
      * Processes a request through the configured rules and sends the
      * response, recording every emitted header line.
      */
@@ -201,7 +166,10 @@ class BackendSetCookieForwardingTest extends TestCase
             function (int $code): void {
                 // Status is irrelevant here; http_response_code() would fail
                 // once PHPUnit has produced output.
-            }
+            },
+            // That output also makes headers_sent() true, which would make the
+            // sender drop every header.
+            static fn(): array => [false, '', 0]
         );
 
         ob_start();

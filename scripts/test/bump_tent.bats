@@ -1,75 +1,72 @@
 #!/usr/bin/env bats
-# scripts/bump_tent.sh: writes the Tent pin to `version` and syncs / checks every copy.
+# scripts/bump_tent.sh: bumps the tent and tent-test pins of `images` in lockstep
+# through scripts/bump_image.sh. docker is stubbed: no test touches the network.
 
 bats_require_minimum_version 1.5.0
-# Reuses teardown (removes TEST_ROOT) and assert_output_contains.
+# Reuses teardown (removes TEST_ROOT) and the assert_ / refute_ helpers.
 load helpers/setup
 
 BUMP="$BATS_TEST_DIRNAME/../bump_tent.sh"
+D1=sha256:1111111111111111111111111111111111111111111111111111111111111111
+D2=sha256:2222222222222222222222222222222222222222222222222222222222222222
+D3=sha256:3333333333333333333333333333333333333333333333333333333333333333
+D4=sha256:4444444444444444444444444444444444444444444444444444444444444444
 
 setup() {
   TEST_ROOT="$(mktemp -d "$BATS_TMPDIR/bump-tent-test.XXXXXX")"
+  STUB_BIN="$TEST_ROOT/bin"
+  mkdir -p "$STUB_BIN" "$TEST_ROOT/manifests"
+  cp "$BATS_TEST_DIRNAME/stubs/docker" "$STUB_BIN/"
+  chmod +x "$STUB_BIN"/*
+  export PATH="$STUB_BIN:$PATH"
+  export STUB_LOG="$TEST_ROOT/stub.log"
+  : >"$STUB_LOG"
+  export STUB_MANIFESTS_DIR="$TEST_ROOT/manifests"
   export ROOT="$TEST_ROOT/repo"
-  write_tree "$ROOT" 9.1.0
+  write_tree "$ROOT" 9.1.0 "$D1" "$D2"
+  manifest darthjee_tent_9.4.0 "$D3"
+  manifest darthjee_tent-test_9.4.0 "$D4"
 }
 
-# write_tree <dir> <version> [stale] - a fixture repository whose synced copies pin
-# <version> (<stale> instead in the agent definitions, when given). The `latest`
-# and suffixed tags and security.md never change with <version>.
+# manifest <fixture name> <digest> - a multi-arch index fixture.
+manifest() {
+  printf '{"digest":"%s","manifests":[%s,%s]}\n' "$2" \
+    '{"platform":{"os":"linux","architecture":"amd64"}}' \
+    '{"platform":{"os":"linux","architecture":"arm64"}}' >"$STUB_MANIFESTS_DIR/$1.json"
+}
+
+# write_tree <dir> <version> <tent digest> <tent-test digest> - a fixture
+# repository pinning that Tent version. security.md never changes with it.
 write_tree() {
   local dir=$1
   local v=$2
-  local agents=${3:-$2}
+  local tent="darthjee/tent:$v@$3"
+  local tent_test="darthjee/tent-test:$v@$4"
 
-  mkdir -p "$dir/.circleci" "$dir/.claude/agents" "$dir/docs/agents/architecture/infra"
+  mkdir -p "$dir/.circleci" "$dir/.claude/agents" "$dir/docs/agents/architecture"
 
-  printf '%s\n' "kerghan-base=0.1.2" "tent=$v" >"$dir/version"
+  printf '%s\n' "tent=$tent" "tent-test=$tent_test" >"$dir/images"
 
   cat >"$dir/docker-compose.yml" <<EOF
 services:
   kerghan_proxy:
-    image: darthjee/tent:$v
+    image: $tent
   proxy_tests:
-    image: darthjee/tent-test:$v
-  proxy_lint:
-    image: darthjee/tent-test:$v
-  other:
-    image: darthjee/tent:latest
-  legacy:
-    image: darthjee/tent:9.9.9-arm64
+    image: $tent_test
 EOF
 
   cat >"$dir/.circleci/config.yml" <<EOF
 jobs:
   proxy_extension_tests:
     docker:
-      - image: darthjee/tent-test:$v
+      - image: $tent_test
   upload_proxy_files:
     docker:
-      - image: darthjee/tent:$v
-  untouched:
-    docker:
-      - image: darthjee/tent-test:latest
-EOF
-
-  cat >"$dir/docs/agents/architecture/infra/ci-jobs.md" <<EOF
-| Job | Image |
-|-----|-------|
-| \`proxy_extension_tests\` | \`darthjee/tent-test:$v\` |
-| \`upload_proxy_files\` | \`darthjee/tent:$v\` |
-| both | \`darthjee/tent:$v\` and \`darthjee/tent-test:$v\` |
+      - image: $tent
 EOF
 
   cat >"$dir/.claude/agents/proxy.md" <<EOF
-docker run --rm darthjee/tent:$agents sh -c 'php -l file.php'
-two on one line: darthjee/tent:$agents darthjee/tent-test:$agents
-image \`darthjee/tent-test:$agents\`, at end of line: darthjee/tent:$agents
-a legacy \`darthjee/tent:9.9.9-arm64\` tag
-EOF
-
-  cat >"$dir/.claude/agents/infra.md" <<EOF
-| \`kerghan_proxy\` | \`darthjee/tent:$agents\` | 3000 |
-| \`proxy_lint\` | \`darthjee/tent-test:$agents\` | - |
+two on one line: darthjee/tent:$v darthjee/tent-test:$v
 EOF
 
   cat >"$dir/docs/agents/architecture/security.md" <<EOF
@@ -86,52 +83,38 @@ assert_unchanged() {
   diff -r "$TEST_ROOT/snapshot" "$ROOT"
 }
 
-# drift <file> <sed-expression> - edits a copy by hand, bypassing the script.
-drift() {
-  sed -e "$2" "$ROOT/$1" >"$TEST_ROOT/edit"
-  cat "$TEST_ROOT/edit" >"$ROOT/$1"
-}
-
-@test "bump writes tent= and rewrites every tent and tent-test copy, nothing else" {
-  rm -rf "$ROOT"
-  write_tree "$ROOT" 9.1.0 8.10.1
-  write_tree "$TEST_ROOT/expected" 9.4.0
+@test "bump moves tent and tent-test together, with every copy, nothing else" {
+  write_tree "$TEST_ROOT/expected" 9.4.0 "$D3" "$D4"
   run bash "$BUMP" 9.4.0
   [ "$status" -eq 0 ]
   diff -r "$TEST_ROOT/expected" "$ROOT"
-  grep -qx 'tent=9.4.0' "$ROOT/version"
+  assert_logged "docker buildx imagetools inspect darthjee/tent:9.4.0 --format {{json .Manifest}}"
+  assert_logged "docker buildx imagetools inspect darthjee/tent-test:9.4.0 --format {{json .Manifest}}"
 }
 
-@test "bump leaves latest, suffixed tags and security.md untouched" {
-  run bash "$BUMP" 9.4.0
-  [ "$status" -eq 0 ]
-  grep -qF 'image: darthjee/tent:latest' "$ROOT/docker-compose.yml"
-  grep -qF 'image: darthjee/tent:9.9.9-arm64' "$ROOT/docker-compose.yml"
-  grep -qF 'image: darthjee/tent-test:latest' "$ROOT/.circleci/config.yml"
-  grep -qF 'darthjee/tent:9.9.9-arm64' "$ROOT/.claude/agents/proxy.md"
-  grep -qF 'darthjee/tent:9.1.0' "$ROOT/docs/agents/architecture/security.md"
-}
-
-@test "bumping to the pinned version is idempotent" {
+@test "nothing is written when tent-test cannot be resolved" {
+  rm "$STUB_MANIFESTS_DIR/darthjee_tent-test_9.4.0.json"
   snapshot
-  run bash "$BUMP" 9.1.0
-  [ "$status" -eq 0 ]
+  run bash "$BUMP" 9.4.0
+  [ "$status" -ne 0 ]
+  assert_output_contains "cannot inspect darthjee/tent-test:9.4.0"
   assert_unchanged
 }
 
-@test "downgrades are accepted" {
-  write_tree "$TEST_ROOT/expected" 9.0.2
-  run bash "$BUMP" 9.0.2
-  [ "$status" -eq 0 ]
-  diff -r "$TEST_ROOT/expected" "$ROOT"
+@test "nothing is written when tent is not multi-arch" {
+  printf '{"digest":"%s"}\n' "$D3" >"$STUB_MANIFESTS_DIR/darthjee_tent_9.4.0.json"
+  snapshot
+  run bash "$BUMP" 9.4.0
+  [ "$status" -ne 0 ]
+  assert_output_contains "must be a multi-arch tag"
+  assert_unchanged
 }
 
-@test "bump keeps the file mode and leaves no temp file" {
-  chmod 755 "$ROOT/docker-compose.yml"
+@test "tent-test may be a single-platform manifest" {
+  printf '{"digest":"%s"}\n' "$D4" >"$STUB_MANIFESTS_DIR/darthjee_tent-test_9.4.0.json"
   run bash "$BUMP" 9.4.0
   [ "$status" -eq 0 ]
-  [ -x "$ROOT/docker-compose.yml" ]
-  [ -z "$(find "$ROOT" -name '*.tmp')" ]
+  grep -qx "tent-test=darthjee/tent-test:9.4.0@$D4" "$ROOT/images"
 }
 
 @test "no argument is refused with a format error, touching nothing" {
@@ -158,6 +141,7 @@ drift() {
     assert_output_contains "version must be in X.Y.Z format"
   done
   assert_unchanged
+  refute_logged_prefix "docker"
 }
 
 @test "two arguments are refused, touching nothing" {
@@ -167,79 +151,18 @@ drift() {
   assert_unchanged
 }
 
-@test "bump fails on a version file without a tent= line, touching nothing" {
-  printf 'kerghan-base=0.1.2\n' >"$ROOT/version"
-  snapshot
-  run bash "$BUMP" 9.4.0
-  [ "$status" -ne 0 ]
-  assert_output_contains "version file has no tent= entry"
-  assert_unchanged
-}
-
-@test "bump fails on a missing listed file, touching nothing" {
-  rm "$ROOT/.claude/agents/infra.md"
-  snapshot
-  run bash "$BUMP" 9.4.0
-  [ "$status" -ne 0 ]
-  assert_output_contains ".claude/agents/infra.md not found"
-  assert_unchanged
-}
-
-@test "--check passes on a consistent tree and rewrites nothing" {
+@test "--check delegates to the generic check, without docker" {
   snapshot
   run bash "$BUMP" --check
   [ "$status" -eq 0 ]
-  assert_output_contains "Every Tent copy matches tent=9.1.0."
+  assert_output_contains "Every pin in images is well-formed and every copy matches."
   assert_unchanged
+  refute_logged_prefix "docker"
 }
 
-@test "--check passes after a bump" {
-  run bash "$BUMP" 9.4.0
-  [ "$status" -eq 0 ]
-  run bash "$BUMP" --check
-  [ "$status" -eq 0 ]
-}
-
-@test "--check names the file and line of a drifted copy, rewriting nothing" {
-  drift docker-compose.yml 's|tent-test:9.1.0|tent-test:9.4.0|'
-  snapshot
+@test "--check fails with the generic check on a drifted copy" {
+  printf '%s\n' 'old darthjee/tent-test:9.0.0' >>"$ROOT/.claude/agents/proxy.md"
   run bash "$BUMP" --check
   [ "$status" -eq 1 ]
-  assert_output_contains "docker-compose.yml:5: darthjee/tent-test:9.4.0 differs from tent=9.1.0"
-  assert_output_contains "docker-compose.yml:7: darthjee/tent-test:9.4.0 differs from tent=9.1.0"
-  assert_unchanged
-}
-
-@test "--check lists every drifted copy, including two on one line" {
-  printf '%s\n' "tent=9.4.0" >"$ROOT/version"
-  run bash "$BUMP" --check
-  [ "$status" -eq 1 ]
-  assert_output_contains ".circleci/config.yml:4: darthjee/tent-test:9.1.0"
-  assert_output_contains "docs/agents/architecture/infra/ci-jobs.md:5: darthjee/tent:9.1.0"
-  assert_output_contains "docs/agents/architecture/infra/ci-jobs.md:5: darthjee/tent-test:9.1.0"
-  assert_output_contains ".claude/agents/proxy.md:3: darthjee/tent:9.1.0"
-  assert_output_contains ".claude/agents/infra.md:2: darthjee/tent-test:9.1.0"
-  [[ "$output" != *"security.md"* ]]
-  [[ "$output" != *"arm64"* ]]
-}
-
-@test "--check fails on a version file without a tent= line" {
-  printf 'kerghan-base=0.1.2\n' >"$ROOT/version"
-  run bash "$BUMP" --check
-  [ "$status" -ne 0 ]
-  assert_output_contains "version file has no tent= entry"
-}
-
-@test "--check fails on an empty tent= entry" {
-  printf 'tent=\n' >"$ROOT/version"
-  run bash "$BUMP" --check
-  [ "$status" -ne 0 ]
-  assert_output_contains "tent= entry must be in X.Y.Z format"
-}
-
-@test "--check fails on a missing listed file" {
-  rm "$ROOT/docker-compose.yml"
-  run bash "$BUMP" --check
-  [ "$status" -ne 0 ]
-  assert_output_contains "docker-compose.yml not found"
+  assert_output_contains ".claude/agents/proxy.md:2: prose copy darthjee/tent-test:9.0.0 differs"
 }

@@ -7,9 +7,32 @@ function image_version() {
   cat version | grep "^${image}=" | sed -e "s/${image}=//g"
 }
 
+# The pinned reference (repo:tag@sha256:digest) of an external image, read from
+# the root `images` file. Any other shape is refused: these images are built on,
+# or run privileged.
+function pinned_image() {
+  local key=$1
+  local shape='^[a-z0-9._/-]+:[A-Za-z0-9_][A-Za-z0-9_.-]*@sha256:[0-9a-f]{64}$'
+  local value
+  value=$(grep "^${key}=" images | sed -e "s/^${key}=//")
+
+  if [ -z "$value" ]; then
+    echo "No ${key}= entry in the images file." >&2
+    exit 1
+  fi
+  if ! [[ "$value" =~ $shape ]]; then
+    echo "The ${key}= entry of the images file is not a" \
+      "<repo>:<tag>@sha256:<digest> reference: $value" >&2
+    exit 1
+  fi
+
+  echo "$value"
+}
+
 # Fills the BUILD_ARGS array with the --build-arg set for the given image.
-# The darthjee/scripts and darthjee/node version pins are NOT defined here:
-# they live only as ARG defaults in dockerfiles/base/Dockerfile.
+# The darthjee/scripts and darthjee/node (or darthjee/circleci_node) pins are
+# NOT defined here: they are the scripts, node and circleci-node keys of the root
+# `images` file.
 function build_args() {
   local image=$1
 
@@ -17,12 +40,18 @@ function build_args() {
   local node_home=/home/node
   local node_yarn_cache=/usr/local/share/.cache/yarn/v6
 
+  local scripts_image node_image circleci_node_image
+  scripts_image=$(pinned_image scripts) || exit 1
+  node_image=$(pinned_image node) || exit 1
+  circleci_node_image=$(pinned_image circleci-node) || exit 1
+
   BUILD_ARGS=()
 
   case "$image" in
     "kerghan-base")
       BUILD_ARGS=(
-        --build-arg "BASE_IMAGE=darthjee/node"
+        --build-arg "SCRIPTS_IMAGE=$scripts_image"
+        --build-arg "NODE_IMAGE=$node_image"
         --build-arg "USER_NAME=$node_user"
         --build-arg "BUILDER_USER=root"
         --build-arg "HOME_DIR=$node_home"
@@ -34,7 +63,8 @@ function build_args() {
       ;;
     "vite_kerghan-base")
       BUILD_ARGS=(
-        --build-arg "BASE_IMAGE=darthjee/node"
+        --build-arg "SCRIPTS_IMAGE=$scripts_image"
+        --build-arg "NODE_IMAGE=$node_image"
         --build-arg "USER_NAME=$node_user"
         --build-arg "BUILDER_USER=root"
         --build-arg "HOME_DIR=$node_home"
@@ -46,7 +76,8 @@ function build_args() {
       ;;
     "production_kerghan-base")
       BUILD_ARGS=(
-        --build-arg "BASE_IMAGE=darthjee/node"
+        --build-arg "SCRIPTS_IMAGE=$scripts_image"
+        --build-arg "NODE_IMAGE=$node_image"
         --build-arg "USER_NAME=$node_user"
         --build-arg "BUILDER_USER=$node_user"
         --build-arg "HOME_DIR=$node_home"
@@ -58,7 +89,8 @@ function build_args() {
       ;;
     "circleci_kerghan-base")
       BUILD_ARGS=(
-        --build-arg "BASE_IMAGE=darthjee/circleci_node"
+        --build-arg "SCRIPTS_IMAGE=$scripts_image"
+        --build-arg "NODE_IMAGE=$circleci_node_image"
         --build-arg "USER_NAME=circleci"
         --build-arg "BUILDER_USER=root"
         --build-arg "HOME_DIR=/home/circleci"
@@ -104,12 +136,24 @@ function skip_if_unchanged() {
     return 0
   fi
 
-  # All images share dockerfiles/base/Dockerfile and their per-image args live
-  # in this script, so a change to either one rebuilds every image.
-  if git diff --quiet "$prev_tag"..HEAD -- dockerfiles/base/ bin/image.sh; then
-    echo "No changes in dockerfiles/base/ or bin/image.sh since ${prev_tag}, skipping ${image}."
+  # All images share dockerfiles/base/Dockerfile, their per-image args live in
+  # this script and their parent images in `images`, so a change to any of them
+  # rebuilds every image.
+  if git diff --quiet "$prev_tag"..HEAD -- dockerfiles/base/ bin/image.sh \
+    && ! base_pins_changed "$prev_tag"; then
+    echo "No changes in dockerfiles/base/, bin/image.sh or the base image pins" \
+      "since ${prev_tag}, skipping ${image}."
     exit 0
   fi
+}
+
+# Whether the `images` pins the base images are built from differ from the ones
+# of <tag> (circleci-node has no copy in dockerfiles/base/ to reveal a bump).
+function base_pins_changed() {
+  local tag=$1
+  local keys='^(scripts|node|circleci-node)='
+
+  [ "$(git show "$tag:images" 2>/dev/null | grep -E "$keys")" != "$(grep -E "$keys" images)" ]
 }
 
 function setup_qemu() {
@@ -119,7 +163,10 @@ function setup_qemu() {
 
   skip_if_unchanged "$image"
 
-  docker run --privileged --rm tonistiigi/binfmt --install all
+  local binfmt_image
+  binfmt_image=$(pinned_image binfmt) || exit 1
+
+  docker run --privileged --rm "$binfmt_image" --install all
 }
 
 function build() {

@@ -8,9 +8,14 @@
 # (stack and environment-variable contract).
 #
 # /vault/.env (written by the image build, no secrets) provides:
-#   TENT_IMAGE      - darthjee/tent multi-arch tag (from the root version file)
-#   KERGHAN_VERSION - darthjee/kerghan tag baked into this image
-#   LOGS_IMAGE      - docker CLI image for the logs collector service
+#   TENT_IMAGE          - darthjee/tent image of the tent service
+#   KERGHAN_VERSION     - darthjee/kerghan tag baked into this image
+#   LOGS_IMAGE          - docker CLI image for the logs collector service
+#   MYSQL_IMAGE         - image of the mysql service
+#   MYSQL_LEGACY_IMAGE  - image of the mysql-legacy service
+# The *_IMAGE values come from the root `images` pins file: the online image
+# holds <repo>:<tag>@sha256:<index digest> references, the offline image plain
+# <repo>:<tag> references matching its preloaded tarballs.
 #
 # Environment allowlist rule: the `kerghan` service only receives the
 # variables listed in its `environment:` below. Fixed values are literals, so
@@ -18,6 +23,12 @@
 # variables are listed by name only, so each reaches the backend only when it
 # is set on the Vault container. A backend variable not listed here never
 # reaches the backend; add it here when the backend gains a new one.
+#
+# The image variables are the documented exception to the literals: compose
+# prefers the environment over /vault/.env, so a *_IMAGE set in kerghan.env
+# (which reaches the Vault container through --env-file) replaces the pinned
+# reference. It is an escape hatch: overriding one means running an unpinned
+# image, at the user's own responsibility.
 #
 # KERGHAN_FILE_LOGS, KERGHAN_HOST_UID and KERGHAN_HOST_GID (passed with -e by
 # the client) go only to the `logs` service, never to `kerghan`'s allowlist.
@@ -30,7 +41,7 @@ x-logging: &bounded-logging
 
 services:
   mysql:
-    image: mysql:8.4.11
+    image: ${MYSQL_IMAGE}
     restart: unless-stopped
     logging: *bounded-logging
     environment:
@@ -54,7 +65,7 @@ services:
   # mysql-data) into mysql above. Profile-gated: a normal `compose up` never
   # starts it. The kerghan client starts it on demand. Removed in a later release.
   mysql-legacy:
-    image: mysql:9.3.0
+    image: ${MYSQL_LEGACY_IMAGE}
     profiles: [migrate-mysql-9]
     logging: *bounded-logging
     environment:

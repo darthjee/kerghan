@@ -4,17 +4,18 @@
 # Each image is selected with `docker build --target <image>` and the per-image
 # build args are supplied by bin/image.sh (see the `build_args` function there).
 #
-# The version pins below are the single place where the darthjee/scripts and
-# darthjee/node (or darthjee/circleci_node) versions are defined.
+# The darthjee/scripts and darthjee/node (or darthjee/circleci_node) images are
+# pinned by digest in the root `images` file (keys scripts, node and
+# circleci-node).
 
-# Only visible to the FROM lines below
-ARG SCRIPTS_IMAGE=darthjee/scripts:0.15.0
-ARG NODE_IMAGE_VERSION=0.3.0
-# bin/image.sh always passes it; the default only keeps the FROM line valid
-ARG BASE_IMAGE=darthjee/node
+# Only visible to the FROM lines below. bin/image.sh always passes both from
+# `images`; the defaults, synced by scripts/bump_image.sh, only keep a plain
+# `docker build` valid.
+ARG SCRIPTS_IMAGE=darthjee/scripts:0.15.0@sha256:42429bbe742fd82e8e9a076d2de4e625188dada5145a1c4e62e7ffdab555ba38
+ARG NODE_IMAGE=darthjee/node:0.3.0@sha256:edf1608883deb67ea8d5f45af0fed69d9f9139253687a378366937c7a8c3cdaa
 
 FROM ${SCRIPTS_IMAGE} AS scripts
-FROM ${BASE_IMAGE}:${NODE_IMAGE_VERSION} AS base
+FROM ${NODE_IMAGE} AS base
 
 ARG USER_NAME
 # Empty RSYNC_VERSION means rsync is not installed

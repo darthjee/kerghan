@@ -2,12 +2,16 @@
 
 namespace Tent\Tests\Proxy;
 
+use FilesystemIterator;
 use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use Tent\Configuration;
 use Tent\Log\Logger;
 use Tent\Log\NullLoggerInstance;
 use Tent\Models\Request;
 use Tent\Service\RequestProcessor;
+use Tent\Tests\Support\BackendRuleFactory;
 use Tent\Tests\Support\StubUpstreamServer;
 
 /**
@@ -23,14 +27,17 @@ use Tent\Tests\Support\StubUpstreamServer;
  * `SetClientIpMiddlewareTest` covers the middleware in isolation.
  *
  * The request goes through the same path as Tent's `index.php`:
- * `RequestProcessor` picks the rule, the `default_proxy` handler runs its own
- * middlewares and the rule's ones, and forwards the request over real curl to
- * a stub upstream (`php -S`, see support/upstream/echo_headers_router.php)
- * which echoes the headers it received.
+ * `RequestProcessor` picks the rule, the `default_proxy` handler runs the
+ * rule's prepended middlewares, its own ones and the rule's others, and
+ * forwards the request over real curl to a stub upstream (`php -S`, see
+ * support/upstream/echo_headers_router.php) which echoes the headers it
+ * received. A cache refresh is checked too: it only carries what the
+ * middlewares ahead of the built-in cache did.
  *
- * The rule below mirrors proxy/dev_configuration/rules/backend.php, its prod
- * twin and standalone/vault/tent/configuration/rules/backend.php (the one
- * automatic login depends on), with the upstream host pointed at the stub. The
+ * The rule comes from support/BackendRuleFactory.php, the single test mirror
+ * of proxy/dev_configuration/rules/backend.php, its prod twin and
+ * standalone/vault/tent/configuration/rules/backend.php (the one automatic
+ * login depends on), with the upstream host pointed at the stub. The
  * configuration folders aren't mounted into proxy_tests, so none of those
  * files is loaded here: keep them in sync.
  *
@@ -78,7 +85,7 @@ class ClientIpForwardingTest extends TestCase
         chdir($this->workDir);
 
         Configuration::reset();
-        $this->buildBackendRule(self::$upstream->url(), './cache');
+        (new BackendRuleFactory())->build(self::$upstream->url(), './cache');
     }
 
     protected function tearDown(): void
@@ -134,41 +141,28 @@ class ClientIpForwardingTest extends TestCase
     }
 
     /**
-     * Mirror of proxy/dev_configuration/rules/backend.php.
+     * A stale cache hit makes `CacheStalenessMiddleware` replay the request to
+     * the upstream as it stood at the hit, which ends the request chain: only
+     * the prepended and built-in middlewares have run by then. The replay must
+     * carry the same trustworthy headers as a forwarded request.
      */
-    private function buildBackendRule(string $backendHost, string $cacheFolder): void
+    public function testCacheRefreshSendsOnlyTheRemoteAddress(): void
     {
-        Configuration::buildRule([
-            'handler' => [
-                'type' => 'default_proxy',
-                'host' => $backendHost,
-                'skip_cache_header' => 'X-Skip-Cache'
-            ],
-            'matchers' => [
-                ['uri' => '.json', 'type' => 'ends_with']
-            ],
-            'prependMiddlewares' => [
-                [
-                    'class' => 'Tent\\Middlewares\\CanonicalHostHeaderMiddleware'
-                ]
-            ],
-            'middlewares' => [
-                [
-                    'class' => 'Tent\\Middlewares\\SetClientIpMiddleware'
-                ],
-                [
-                    'class'    => 'Tent\\Middlewares\\CacheCleanupMiddleware',
-                    'location' => $cacheFolder,
-                    'clear'    => ['collection', 'entity']
-                ],
-                [
-                    'class' => 'Tent\\Middlewares\\CacheStalenessMiddleware',
-                    'location' => $cacheFolder,
-                    'host' => $backendHost,
-                    'maxAgeSeconds' => 10
-                ]
-            ]
+        $this->forward('GET', '/public.json', []);
+        $this->ageCachedEntries('./cache');
+
+        // Served from the stale entry; the refresh runs before this returns.
+        $this->forward('GET', '/public.json', [
+            'x-forwarded-for' => '203.0.113.9',
+            'X-Probe' => 'refresh',
         ]);
+
+        // Served from the entry the refresh stored: what the refresh sent.
+        $refreshed = $this->forward('GET', '/public.json', []);
+
+        $this->assertSame('refresh', $refreshed['headers']['X-Probe'] ?? null);
+        $this->assertSame(self::REMOTE_ADDR, $refreshed['forwardedFor']);
+        $this->assertSame(substr(self::$upstream->url(), strlen('http://')), $refreshed['host']);
     }
 
     /**
@@ -195,6 +189,31 @@ class ClientIpForwardingTest extends TestCase
         $this->assertSame(200, $response->httpCode());
 
         return json_decode($response->body(), true);
+    }
+
+    /**
+     * Backdates every cache entry under the folder, making it stale.
+     */
+    private function ageCachedEntries(string $cacheFolder): void
+    {
+        $files = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($cacheFolder, FilesystemIterator::SKIP_DOTS)
+        );
+        $aged = 0;
+
+        foreach ($files as $file) {
+            $meta = json_decode(file_get_contents($file->getPathname()), true);
+
+            if (!isset($meta['timestamp'])) {
+                continue;
+            }
+
+            $meta['timestamp'] -= 3600;
+            file_put_contents($file->getPathname(), json_encode($meta));
+            $aged++;
+        }
+
+        $this->assertSame(1, $aged, 'Expected exactly one cache entry');
     }
 
     private function removeDir(string $dir): void
