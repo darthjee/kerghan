@@ -7,11 +7,24 @@ describe('AddErrorMessages', () => {
       .toEqual({ message: 'Repository not found on GitHub.' });
   });
 
-  [502, 503].forEach((status) => {
-    it(`maps a ${status}`, () => {
-      expect(AddErrorMessages.describe(new ApiError(status, 'x')).message)
+  ['GITHUB_UNAVAILABLE', 'BAD_GATEWAY'].forEach((code) => {
+    it(`maps a 502 carrying the ${code} code to the GitHub message`, () => {
+      expect(AddErrorMessages.describe(new ApiError(502, 'x', code)).message)
         .toBe('GitHub is unavailable or rate limited — try again later.');
     });
+  });
+
+  it('falls back to the error message on a 502 without a code (backend unreachable)', () => {
+    const message = 'Kerghan is temporarily unavailable. Please try again in a moment.';
+
+    expect(AddErrorMessages.describe(new ApiError(502, message))).toEqual({ message });
+  });
+
+  it('maps a 503 with or without a code to the GitHub message', () => {
+    expect(AddErrorMessages.describe(new ApiError(503, 'x')).message)
+      .toBe('GitHub is unavailable or rate limited — try again later.');
+    expect(AddErrorMessages.describe(new ApiError(503, 'x', 'GITHUB_UNAVAILABLE')).message)
+      .toBe('GitHub is unavailable or rate limited — try again later.');
   });
 
   it('maps a 409 REPOSITORY_SOURCE_UNUSABLE with the Integrations link', () => {
