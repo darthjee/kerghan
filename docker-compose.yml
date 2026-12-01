@@ -152,6 +152,11 @@ services:
     image: darthjee/tent-test:1.4.0@sha256:ff0d2bcd6787508a86bf9a0fca0a1fab74c3f293d8d8d1ba84d2e5dbf4bd76c4
     volumes:
       - ./proxy/extension:/var/www/html/extension
+      # ProbeFallbackTest loads the real rules/probes.php from each tree (#613), under
+      # $KERGHAN_REPO_ROOT, left unset here so the test default (/kerghan) applies
+      - ./proxy/dev_configuration:/kerghan/proxy/dev_configuration:ro
+      - ./proxy/prod_configuration:/kerghan/proxy/prod_configuration:ro
+      - ./standalone/vault/tent/configuration:/kerghan/standalone/vault/tent/configuration:ro
     command: vendor/bin/phpunit --bootstrap /var/www/html/extension/tests/bootstrap.php /var/www/html/extension/tests
 
   # bats suite for the standalone client CLI (standalone/bin/kerghan); image entrypoint is `bats`
