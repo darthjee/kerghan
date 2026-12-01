@@ -8,6 +8,8 @@ function errorBody(statusCode, code, message, details) {
   return { error: { code, message, details }, statusCode, timestamp: '2026-09-28T12:00:00.000Z' };
 }
 
+const UNAVAILABLE = 'Kerghan is temporarily unavailable. Please try again in a moment.';
+
 describe('ApiClient', () => {
   let originalFetch;
 
@@ -67,22 +69,22 @@ describe('ApiClient', () => {
         ));
     });
 
-    it('falls back to the status text when the error body is empty', async () => {
+    it('gives the unavailable message when a 502 error body is empty', async () => {
       globalThis.fetch = fetchSequence([{ ok: false, status: 502, statusText: 'Bad Gateway' }]);
 
       await expectAsync(ApiClient.postJson('/accounts/register.json', {}))
         .toBeRejectedWith(jasmine.objectContaining(
-          { status: 502, message: 'Bad Gateway', code: undefined, details: undefined },
+          { status: 502, message: UNAVAILABLE, code: undefined, details: undefined },
         ));
     });
 
-    it('falls back to the status text when the error body is not JSON', async () => {
+    it('gives the unavailable message when a 502 error body is not JSON', async () => {
       globalThis.fetch = jasmine.createSpy('fetch').and.returnValue(Promise.resolve({
         ok: false, status: 502, statusText: 'Bad Gateway', text: () => Promise.resolve('<html>Bad Gateway</html>'),
       }));
 
       await expectAsync(ApiClient.postJson('/accounts/register.json', {}))
-        .toBeRejectedWith(jasmine.objectContaining({ status: 502, message: 'Bad Gateway' }));
+        .toBeRejectedWith(jasmine.objectContaining({ status: 502, message: UNAVAILABLE }));
     });
 
     it('falls back to a generic message when there is neither an error message nor a status text', async () => {
