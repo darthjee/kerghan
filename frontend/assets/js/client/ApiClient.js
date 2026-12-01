@@ -4,6 +4,8 @@ import LoginModalEvents from './LoginModalEvents.js';
 
 const REFRESH_PATH = '/auth/refresh.json';
 const FALLBACK_ERROR_MESSAGE = 'Request failed';
+const UNAVAILABLE_STATUSES = new Set([502, 504]);
+const UNAVAILABLE_MESSAGE = 'Kerghan is temporarily unavailable. Please try again in a moment.';
 
 /**
  * Parse a response's JSON body, without attempting to parse an empty body (e.g. a
@@ -72,13 +74,31 @@ function parseMeta(error) {
 }
 
 /**
+ * Pick the message for a failed response whose body carries no `error.message`.
+ *
+ * @description `502`/`504` get the fixed unavailable message; any other status gets the
+ * response's `statusText`, then a generic message.
+ * @param {Response} response - The raw `fetch` response.
+ * @returns {string} The fallback message.
+ */
+function fallbackMessage(response) {
+  if (UNAVAILABLE_STATUSES.has(response.status)) {
+    return UNAVAILABLE_MESSAGE;
+  }
+
+  return response.statusText || FALLBACK_ERROR_MESSAGE;
+}
+
+/**
  * Build the {@link ApiError} for a failed response.
  *
  * @description Reads the backend's standard error body
- * (`{ error: { code, message, details? }, statusCode, timestamp }`). Falls back to the
- * response's `statusText`, then to a generic message, when the body carries no
- * `error.message` (e.g. a proxy-generated or empty error response), so the resulting error's
- * `message` is never `undefined`. Carries the `Retry-After` header (integer seconds), when
+ * (`{ error: { code, message, details? }, statusCode, timestamp }`). When the body carries no
+ * `error.message` (e.g. a proxy-generated, empty or non-JSON error response), a `502`/`504`
+ * (the proxy's "backend unreachable"/"backend timeout") gets the fixed "Kerghan is temporarily
+ * unavailable" message; any other status falls back to the response's `statusText`, then to a
+ * generic message, so the resulting error's `message` is never `undefined`. A non-empty
+ * `error.message` always wins, and `status` is kept unchanged. Carries the `Retry-After` header (integer seconds), when
  * present and valid, as the error's `retryAfter`; `retryAfterSeconds` prefers the body's
  * `error.retryAfterSeconds` (a non-negative integer) over that header. Carries the body's
  * `error.meta` object (`undefined` when absent).
@@ -88,7 +108,7 @@ function parseMeta(error) {
  */
 function buildApiError(response, data) {
   const error = data?.error ?? {};
-  const message = error.message || response.statusText || FALLBACK_ERROR_MESSAGE;
+  const message = error.message || fallbackMessage(response);
 
   const retryAfter = parseRetryAfter(response);
   const bodySeconds = Number.isInteger(error.retryAfterSeconds) && error.retryAfterSeconds >= 0

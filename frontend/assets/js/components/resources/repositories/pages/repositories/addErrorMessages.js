@@ -1,4 +1,29 @@
 const INTEGRATIONS_LINK = { href: '#/account/integrations', text: 'Integrations' };
+const GITHUB_UNAVAILABLE = 'GitHub is unavailable or rate limited — try again later.';
+
+/**
+ * Describe an Add error with no specific mapping.
+ *
+ * @param {{message: (string|undefined)}|undefined} error - The error.
+ * @returns {{message: string}} The error's own message, or a generic one.
+ */
+function fallback(error) {
+  return { message: error?.message || 'Request failed' };
+}
+
+/**
+ * Describe a `502` Add error.
+ *
+ * @description The backend's `502` always carries a `code` (`GITHUB_UNAVAILABLE` /
+ * `BAD_GATEWAY`), so only that one maps to the GitHub message. A `502` without a `code` is the
+ * proxy's "backend unreachable" answer, which falls back to the error's own message (the
+ * "Kerghan is temporarily unavailable" text built by `ApiClient`).
+ * @param {{code: (string|undefined), message: (string|undefined)}} error - The error.
+ * @returns {{message: string}} The inline error.
+ */
+function badGateway(error) {
+  return error.code ? { message: GITHUB_UNAVAILABLE } : fallback(error);
+}
 
 /**
  * Describe a `429` Add error.
@@ -23,8 +48,8 @@ function rateLimited(error) {
  */
 const BY_STATUS = new Map([
   [404, () => ({ message: 'Repository not found on GitHub.' })],
-  [502, () => ({ message: 'GitHub is unavailable or rate limited — try again later.' })],
-  [503, () => ({ message: 'GitHub is unavailable or rate limited — try again later.' })],
+  [502, badGateway],
+  [503, () => ({ message: GITHUB_UNAVAILABLE })],
   [429, rateLimited],
 ]);
 
@@ -50,7 +75,7 @@ const AddErrorMessages = {
 
     const build = BY_STATUS.get(error?.status);
 
-    return build ? build(error) : { message: error?.message || 'Request failed' };
+    return build ? build(error) : fallback(error);
   },
 };
 

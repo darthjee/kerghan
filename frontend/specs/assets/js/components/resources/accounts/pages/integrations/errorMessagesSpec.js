@@ -69,6 +69,13 @@ describe('IntegrationErrors', () => {
       expect(IntegrationErrors.messageFor(new ApiError(404, 'Not found', 'NOT_FOUND'))).toBe('Not found');
     });
 
+    it('passes the backend unavailable message through for an error without a code', () => {
+      const message = 'Kerghan is temporarily unavailable. Please try again in a moment.';
+
+      expect(IntegrationErrors.messageFor(new ApiError(502, message))).toBe(message);
+      expect(IntegrationErrors.messageFor(new ApiError(504, message), 'github_app')).toBe(message);
+    });
+
     it('falls back to a generic message without a message', () => {
       expect(IntegrationErrors.messageFor(new Error(''))).toBe('Request failed');
       expect(IntegrationErrors.messageFor(undefined)).toBe('Request failed');

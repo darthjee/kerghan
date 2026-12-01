@@ -54,7 +54,7 @@ describe('RepositoriesController add', () => {
 
   [
     [new ApiError(404, 'x', 'NOT_FOUND'), 'Repository not found on GitHub.'],
-    [new ApiError(502, 'x'), 'GitHub is unavailable or rate limited — try again later.'],
+    [new ApiError(502, 'x', 'GITHUB_UNAVAILABLE'), 'GitHub is unavailable or rate limited — try again later.'],
     [new ApiError(503, 'x'), 'GitHub is unavailable or rate limited — try again later.'],
     [new ApiError(429, 'x', 'C', undefined, undefined, 9), 'Too many repositories added — try again in 9 s.'],
   ].forEach(([error, message]) => {
