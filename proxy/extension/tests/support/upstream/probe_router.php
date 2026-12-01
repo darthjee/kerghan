@@ -12,7 +12,12 @@
  * - `not_ready`: `503` with a not-ready body;
  * - `not_found`: `404`;
  * - `crash`: `500 {"statusCode":500}`;
- * - `hang`: sleeps 4 seconds, then `200`.
+ * - `hang`: sleeps 4 seconds, then `200`;
+ * - `echo`: `200` with the request headers it received, as JSON: `headers`
+ *   (`getallheaders()`, by the name they arrived with), `forwardedFor`
+ *   (`$_SERVER['HTTP_X_FORWARDED_FOR']`) and `host` (`$_SERVER['HTTP_HOST']`).
+ *   PHP's built-in server joins repeated lines of one header, whatever their
+ *   casing, with `, `, so an extra line can't hide behind another one.
  *
  * Every answer carries a `Set-Cookie` and an `X-Powered-By` header, so a
  * header leaking through a rewrite would show. `php -S` is single-threaded:
@@ -34,6 +39,14 @@ $routes = [
 
 if ($stub === 'hang') {
     sleep(4);
+}
+
+if ($stub === 'echo') {
+    $routes['echo'] = [200, json_encode([
+        'headers' => getallheaders(),
+        'forwardedFor' => $_SERVER['HTTP_X_FORWARDED_FOR'] ?? null,
+        'host' => $_SERVER['HTTP_HOST'] ?? null,
+    ])];
 }
 
 [$status, $body] = $routes[$stub] ?? $routes['ok'];

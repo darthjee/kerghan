@@ -26,7 +26,9 @@ use Tent\Tests\Support\StubUpstreamServer;
  * docker-compose's proxy_tests mounts them). A missing file fails the test.
  *
  * The upstream is a stub (`php -S`, see support/upstream/probe_router.php)
- * whose behaviour comes from the `stub=` query parameter.
+ * whose behaviour comes from the `stub=` query parameter; `stub=echo` echoes
+ * the request headers, so the test also checks what a forwarded probe sends
+ * as `Host` and `X-Forwarded-For`.
  *
  * Run via docker-compose:
  *   docker-compose run proxy_tests
@@ -42,6 +44,12 @@ class ProbeFallbackTest extends BackendFailureTestCase
     private const HEALTH_BODY = '{"app":"kerghan","status":"down"}';
     private const READY_BODY =
         '{"app":"kerghan","status":"down","checks":{"database":"unknown","workers":"unknown"}}';
+
+    /**
+     * The connecting peer's address. Deliberately not the loopback address the
+     * stub upstream is reached through, so the two can't be confused.
+     */
+    private const REMOTE_ADDR = '192.0.2.44';
 
     private ?StubUpstreamServer $upstream = null;
 
@@ -251,6 +259,86 @@ class ProbeFallbackTest extends BackendFailureTestCase
 
         $this->assertSame(200, $response->httpCode());
         $this->assertSame(0, $this->cachedFileCount('./cache'));
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: array<string, string>}> `[tree, client headers]`.
+     */
+    public static function forwardedHeadersProvider(): array
+    {
+        $cases = [
+            'forged chain' => ['Host' => 'client.example', 'X-Forwarded-For' => '203.0.113.9, 198.51.100.7'],
+            'forged entries under two casings' => [
+                'host' => 'client.example',
+                'HOST' => 'other.example',
+                'X-Forwarded-For' => '203.0.113.9',
+                'x-forwarded-for' => '198.51.100.7',
+            ],
+            'no client header' => [],
+        ];
+        $data = [];
+
+        foreach (array_keys(self::TREES) as $tree) {
+            foreach ($cases as $name => $headers) {
+                $data["$tree $name"] = [$tree, $headers];
+            }
+        }
+
+        return $data;
+    }
+
+    /**
+     * A forwarded probe reaches the backend with a single `Host` naming the
+     * backend itself, and a single `X-Forwarded-For` holding only the
+     * request's `REMOTE_ADDR`: whatever the client sent is replaced, as on
+     * the backend (`*.json`) rule.
+     *
+     * @dataProvider forwardedHeadersProvider
+     *
+     * @param array<string, string> $clientHeaders Headers sent by the client.
+     */
+    public function testForwardedProbeCarriesOnlyTrustworthyHeaders(string $tree, array $clientHeaders): void
+    {
+        $upstreamUrl = $this->startUpstream();
+        $upstreamHost = substr($upstreamUrl, strlen('http://'));
+        $this->loadProbeRule($tree, $upstreamUrl);
+
+        $previousRemoteAddr = $_SERVER['REMOTE_ADDR'] ?? null;
+        $_SERVER['REMOTE_ADDR'] = self::REMOTE_ADDR;
+
+        try {
+            $response = $this->forward('GET', '/health.json', 'stub=echo', $clientHeaders);
+        } finally {
+            if ($previousRemoteAddr === null) {
+                unset($_SERVER['REMOTE_ADDR']);
+            } else {
+                $_SERVER['REMOTE_ADDR'] = $previousRemoteAddr;
+            }
+        }
+
+        $this->assertSame(200, $response->httpCode());
+        $received = json_decode($response->body(), true);
+
+        $this->assertSame(['Host' => $upstreamHost], $this->headersNamed($received, 'Host'));
+        $this->assertSame($upstreamHost, $received['host']);
+        $this->assertSame(
+            ['X-Forwarded-For' => self::REMOTE_ADDR],
+            $this->headersNamed($received, 'X-Forwarded-For')
+        );
+        $this->assertSame(self::REMOTE_ADDR, $received['forwardedFor']);
+    }
+
+    /**
+     * @param array{headers: array<string, string>} $received What the upstream received.
+     * @return array<string, string> The received headers with that name, whatever their casing.
+     */
+    private function headersNamed(array $received, string $name): array
+    {
+        return array_filter(
+            $received['headers'],
+            static fn(string $header): bool => strcasecmp($header, $name) === 0,
+            ARRAY_FILTER_USE_KEY
+        );
     }
 
     /**

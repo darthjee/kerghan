@@ -70,18 +70,20 @@ abstract class BackendFailureTestCase extends TestCase
      * @param string $method HTTP method.
      * @param string $path   Request path, without the query string.
      * @param string $query  Query string, without the leading `?` (none by default).
+     * @param array<string, string> $headers Client headers, replacing the default
+     *                                       `Host` and `Content-Type` (null keeps them).
      *
      * @SuppressWarnings(PHPMD.StaticAccess) RequestProcessor::handleRequest()
      *     is the static entry point Tent's own index.php uses.
      */
-    protected function forward(string $method, string $path, string $query = ''): Response
+    protected function forward(string $method, string $path, string $query = '', ?array $headers = null): Response
     {
         $request = new Request([
             'requestMethod' => $method,
             'requestPath' => $path,
             'query' => $query,
             'body' => in_array($method, ['GET', 'HEAD'], true) ? '' : '{}',
-            'headers' => [
+            'headers' => $headers ?? [
                 'Host' => 'localhost:3000',
                 'Content-Type' => 'application/json',
             ],
