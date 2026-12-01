@@ -60,7 +60,22 @@ Both bodies are built by `health/health.service.ts` (`HealthService#liveness` an
 - Keys are additive only: `app`, `status` and `version` keep their names and meanings, and a new
   component is a new `checks` key.
 - `status: "down"` and the check state `"unknown"` are reserved for the Tent fallback for an
-  unreachable backend (#613). The backend never emits them.
+  unreachable backend (#613). The backend never emits them: its own values are
+  `ok | degraded | error` for `status` and `up | down` for `checks.*`.
+
+When the backend is unreachable or hung, Tent's probe rule (`rules/probes.php`, see
+[Proxy — Health probes](../proxy.md#health-probes)) answers in its place:
+
+| Route | Backend state | HTTP | Body |
+|---|---|---|---|
+| `GET /health.json` | unreachable | `502` | `{"app":"kerghan","status":"down"}` |
+| `GET /health.json` | no answer within 2s | `504` | `{"app":"kerghan","status":"down"}` |
+| `GET /ready.json` | unreachable | `502` | `{"app":"kerghan","status":"down","checks":{"database":"unknown","workers":"unknown"}}` |
+| `GET /ready.json` | no answer within 2s | `504` | `{"app":"kerghan","status":"down","checks":{"database":"unknown","workers":"unknown"}}` |
+
+The bodies are fixed bytes, served with `Cache-Control: no-store`. `version` is never
+synthesized: the proxy doesn't know it. Any answer the backend does give, `500` included, reaches
+the client unchanged.
 
 No body carries error messages, hosts, stack traces or credentials; a failed check is logged
 through `LoggerService` instead (the `workers` warning once per transition to `down`). The `503`

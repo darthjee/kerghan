@@ -52,8 +52,10 @@ covers how Kerghan configures it.
 Both dev and prod configurations follow the same order (defined in `configure.php`):
 
 1. `rules/frontend.php` — serves the React SPA (Vite in dev, static files in prod)
-2. `rules/backend.php` — routes `*.json` requests to the NestJS backend
-3. `rules/redirects.php` — catch-all: `GET /path → /#/path` (302) — **always last**
+2. `rules/probes.php` — `GET`/`HEAD` on `/health.json` and `/ready.json`, short timeouts, no
+   cache, `ProbeFallbackMiddleware`; before `backend.php`, which matches every `*.json`
+3. `rules/backend.php` — routes `*.json` requests to the NestJS backend
+4. `rules/redirects.php` — catch-all: `GET /path → /#/path` (302) — **always last**
 
 There is no `rules/admin.php` — Kerghan has no admin UI (see `docs/agents/product.md`). Do not
 add one without a corresponding product decision.

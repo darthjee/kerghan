@@ -35,7 +35,10 @@ How to pick one:
 - Auth, token, and admin endpoints are always `never`.
 - Operational endpoints (`health.json`, `ready.json`) are always `never`: they must always reach
   the backend, or a cached health/readiness check could report ok while the backend (or its
-  database) is down.
+  database) is down. Tent routes `GET`/`HEAD` on them through `rules/probes.php`, which sets
+  `'cache' => false` and has no cache middleware. Its fallback for an unreachable or hung
+  backend is sent with `Cache-Control: no-store` (see
+  [Proxy — Health probes](./proxy.md#health-probes)).
 - `user-scoped` stays uncached until Tent supports a per-user cache (see [Future](#future)).
 - When in doubt, choose `never`.
 

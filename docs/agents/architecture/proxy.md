@@ -12,12 +12,15 @@ this page only covers how Kerghan configures it.
 `configure.php` requires rule files in order — order matters, later rules act as catch-alls:
 
 1. `rules/frontend.php` — dev: proxies to Vite (HMR); prod: serves static `dist/` output
-2. `rules/backend.php` — routes every `*.json`-suffixed URL to the NestJS backend, with
+2. `rules/probes.php` — routes `GET`/`HEAD` on exactly `/health.json` and `/ready.json` to the
+   backend with short timeouts and no cache (see [Health probes](#health-probes)). It must come
+   before `backend.php`, which matches every `*.json`.
+3. `rules/backend.php` — routes every `*.json`-suffixed URL to the NestJS backend, with
    `CanonicalHostHeaderMiddleware` and `SetClientIpMiddleware` in `prependMiddlewares` (the
    first must run before Tent's own `Host` rename, the second before its built-in cache) and
    `CacheCleanupMiddleware`, `CacheStalenessMiddleware` in `middlewares`, and explicit
    `connect_timeout`/`timeout` on its handler (see [Backend timeouts](#backend-timeouts))
-3. `rules/redirects.php` — catch-all: `GET /path → /#/path` (302) — **must stay last**
+4. `rules/redirects.php` — catch-all: `GET /path → /#/path` (302) — **must stay last**
 
 There is no `rules/admin.php` — Kerghan has no admin UI (see `docs/agents/product.md`).
 
@@ -26,8 +29,9 @@ There is no `rules/admin.php` — Kerghan has no admin UI (see `docs/agents/prod
 `proxy/dev_configuration/` and `proxy/prod_configuration/` mirror the same rule shape, but
 differ in where hosts/paths come from:
 
-- **Dev** (`locals.php`): `$cacheFolder` only — hosts are hardcoded container link aliases
-  (`http://backend:8080`, `http://frontend:8080`).
+- **Dev** (`locals.php`): `$cacheFolder` and `$backendHost` (`http://backend:8080`, the
+  container link alias). The frontend host (`http://frontend:8080`) is still hardcoded in
+  `rules/frontend.php`.
 - **Prod** (`locals.php.sample`, real `locals.php` gitignored on the actual host):
   `$backendHost`, `$staticRoot`, `$cacheFolder` — since production isn't a docker-compose
   network, the backend (Render) and static assets (SSH host) live at real URLs/paths, not
@@ -43,6 +47,9 @@ differ in where hosts/paths come from:
 - `CanonicalHostHeaderMiddleware` — turns every casing of the client's `Host` header into
   `Host`, so Tent's case-sensitive rename can't be bypassed (see
   [Tent behaviours](./security.md#tent-behaviours-the-security-model-relies-on), item 2).
+- `ProbeFallbackMiddleware` — rewrites Tent's empty `502`/`504` on `/health.json` and
+  `/ready.json` into a fixed `app: "kerghan"`, `status: "down"` body (see
+  [Health probes](#health-probes)).
 - `SetClientIpMiddleware` — overwrites `X-Forwarded-For` with Tent's own view of the client IP,
   so the backend can trust it.
 - `TestHeaderMiddleware` — sample middleware demonstrating the extension pattern.
@@ -97,7 +104,36 @@ relying on Tent's `5`/`30` defaults.
   (the rule only caches `2xx`).
 - **Caveat:** `CacheStalenessMiddleware`'s refresh of a stale entry builds its own HTTP client
   with Tent's defaults (5s/30s), and the rule cannot override that.
-- The health probes (`/health.json`, `/ready.json`) get their own, shorter timeouts in #613.
+- The health probes (`/health.json`, `/ready.json`) get their own, shorter timeouts (see
+  [Health probes](#health-probes)).
 - `proxy/extension/tests/proxy/BackendDownTest.php` and `BackendHungTest.php` cover the `502`/`504` behaviour.
+
+## Health probes
+
+`rules/probes.php` keeps the Kerghan identity marker on the probes when the backend is down, so
+`kerghan diagnose` can report "Kerghan, backend down" instead of "not Kerghan" (#613).
+
+- **Matchers:** `GET` and `HEAD` on exactly `/health.json` and `/ready.json` (`exact`, so the
+  query string is ignored and `/HEALTH.json` does not match). Any other method falls through to
+  `backend.php`. Tent 1.4.0's curl client cannot forward `HEAD`: Tent answers `500`, as it
+  already did under `backend.php`.
+- **Handler:** `default_proxy` to `$backendHost` with `'cache' => false` (`default_proxy`
+  caches `2xx` by default) and no cache middleware: probes are never cached.
+  `CanonicalHostHeaderMiddleware` is in `prependMiddlewares`; `SetClientIpMiddleware` and
+  `ProbeFallbackMiddleware` are in `middlewares`.
+- **Timeouts:** `connect_timeout => 1`, `timeout => 2`. **Invariant:** `timeout` must stay
+  strictly below the `--max-time` (3s) of `probe_http` in `standalone/bin/kerghan`, so a hung
+  backend gets Tent's `504` and the marker before curl gives up. Change both together.
+- **Fallback:** `ProbeFallbackMiddleware` turns Tent's empty `502` (unreachable) or `504` (timed
+  out) on a probe path into a pinned body, keeps the status, and replaces every header with
+  exactly `Content-Type: application/json`, `Cache-Control: no-store` and `Content-Length`. Any
+  other status (including a backend `500` or `503`) passes through unchanged. The bodies are in
+  [Health probes](./backend/request-pipeline.md#health-probes).
+- **Three copies:** `proxy/dev_configuration/rules/probes.php`,
+  `proxy/prod_configuration/rules/probes.php` and
+  `standalone/vault/tent/configuration/rules/probes.php` must stay byte-identical. The file
+  reads no global other than `$backendHost`.
+- `proxy/extension/tests/proxy/ProbeFallbackTest.php` loads the real file from all three trees
+  (under `$KERGHAN_REPO_ROOT`, default `/kerghan`), and asserts the copies match.
 
 See `.claude/agents/proxy.md` for the full rule-structure reference and local dev commands.
