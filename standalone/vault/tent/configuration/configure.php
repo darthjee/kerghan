@@ -9,8 +9,8 @@
  *
  * The custom middlewares used by the rules (CanonicalHostHeaderMiddleware,
  * SetClientIpMiddleware, CacheControlMiddleware, SetResponseHeadersMiddleware,
- * ProbeFallbackMiddleware) come from proxy/extension/, copied into the image at build time (see
- * dockerfiles/kerghan_standalone/Dockerfile).
+ * ProbeFallbackMiddleware) come from proxy/extension/, copied into the image
+ * at build time (see dockerfiles/kerghan_standalone/Dockerfile).
  */
 
 require_once __DIR__ . '/locals.php';
