@@ -29,14 +29,22 @@
  * backend must not tie workers up for long. Tent answers an empty 502 when the
  * backend is unreachable and an empty 504 when it times out.
  *
+ * This file reads only $backendHost and $cacheFolder (both required, set by
+ * locals.php), plus the optional $backendTimeout (default 10). $backendTimeout
+ * is test-only: never set it in locals.php. Only call Configuration::buildRule()
+ * here (no functions, classes or constants), so the tests can load this file
+ * on its own, more than once.
+ *
+ * The three copies of this file must stay byte-identical:
+ * proxy/dev_configuration/rules/backend.php,
+ * proxy/prod_configuration/rules/backend.php and
+ * standalone/vault/tent/configuration/rules/backend.php. BackendRuleTest
+ * asserts it.
+ *
  * Full strategy: docs/agents/architecture/caching.md
  */
 
 use Tent\Configuration;
-use Tent\Models\Rule;
-use Tent\Handlers\ProxyRequestHandler;
-use Tent\Models\Server;
-use Tent\Models\RequestMatcher;
 
 Configuration::buildRule([
     'handler' => [
@@ -44,7 +52,7 @@ Configuration::buildRule([
         'host' => $backendHost,
         'skip_cache_header' => 'X-Skip-Cache',
         'connect_timeout' => 2,
-        'timeout' => 10
+        'timeout' => $backendTimeout ?? 10
     ],
     'matchers' => [
         ['uri' => '.json', 'type' => 'ends_with']

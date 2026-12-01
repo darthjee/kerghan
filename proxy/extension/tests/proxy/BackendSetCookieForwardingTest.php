@@ -9,7 +9,7 @@ use Tent\Log\NullLoggerInstance;
 use Tent\Models\Request;
 use Tent\Service\RequestProcessor;
 use Tent\Service\ResponseSender;
-use Tent\Tests\Support\BackendRuleFactory;
+use Tent\Tests\Support\RuleLoader;
 use Tent\Tests\Support\StubUpstreamServer;
 
 /**
@@ -33,14 +33,16 @@ use Tent\Tests\Support\StubUpstreamServer;
  * the CLI, its status emitter for a no-op, and its headers-sent checker for one
  * reporting nothing sent, since PHPUnit's own output counts as sent headers.
  *
- * The rule comes from support/BackendRuleFactory.php, the single test mirror
- * of proxy/dev_configuration/rules/backend.php, its prod twin and
- * standalone/vault/tent/configuration/rules/backend.php, with the upstream
- * host pointed at the stub. The configuration folders aren't mounted into
- * proxy_tests, so none of those files is loaded here: keep them in sync.
+ * Every case runs against the real rules/backend.php of each configuration
+ * tree (proxy/dev_configuration, proxy/prod_configuration and
+ * standalone/vault/tent/configuration), loaded through support/RuleLoader.php
+ * with the upstream host pointed at the stub, so a drifted copy fails for its
+ * own tree.
  *
  * Run via docker-compose:
  *   docker-compose run proxy_tests
+ *
+ * @SuppressWarnings(PHPMD.StaticAccess) RuleLoader is a static helper.
  */
 class BackendSetCookieForwardingTest extends TestCase
 {
@@ -79,7 +81,6 @@ class BackendSetCookieForwardingTest extends TestCase
         chdir($this->workDir);
 
         Configuration::reset();
-        (new BackendRuleFactory())->build(self::$upstream->url(), './cache');
     }
 
     protected function tearDown(): void
@@ -91,9 +92,13 @@ class BackendSetCookieForwardingTest extends TestCase
 
     /**
      * Login: access_token, refresh_token and logged_in all reach the client.
+     *
+     * @dataProvider \Tent\Tests\Support\RuleLoader::treeProvider
      */
-    public function testLoginForwardsAllThreeSessionCookies(): void
+    public function testLoginForwardsAllThreeSessionCookies(string $tree): void
     {
+        $this->loadRule($tree);
+
         $this->send('POST', '/auth/login.json', '{"login":"user","password":"secret"}');
 
         $this->assertSame(
@@ -109,9 +114,13 @@ class BackendSetCookieForwardingTest extends TestCase
 
     /**
      * Logoff: the clearing lines for all three cookies reach the client.
+     *
+     * @dataProvider \Tent\Tests\Support\RuleLoader::treeProvider
      */
-    public function testLogoffForwardsAllThreeClearedCookies(): void
+    public function testLogoffForwardsAllThreeClearedCookies(string $tree): void
     {
+        $this->loadRule($tree);
+
         $this->send('DELETE', '/auth/logoff.json');
 
         $this->assertSame(
@@ -129,13 +138,28 @@ class BackendSetCookieForwardingTest extends TestCase
     /**
      * Every header line is emitted without replacing earlier ones; with
      * replace = true PHP would keep only the last `Set-Cookie`.
+     *
+     * @dataProvider \Tent\Tests\Support\RuleLoader::treeProvider
      */
-    public function testHeadersAreEmittedWithoutReplacing(): void
+    public function testHeadersAreEmittedWithoutReplacing(string $tree): void
     {
+        $this->loadRule($tree);
+
         $this->send('POST', '/auth/login.json', '{}');
 
         $this->assertNotEmpty($this->emitted);
         $this->assertSame([false], array_values(array_unique(array_column($this->emitted, 1))));
+    }
+
+    /**
+     * Registers the tree's real rules/backend.php, pointed at the stub upstream.
+     */
+    private function loadRule(string $tree): void
+    {
+        RuleLoader::load($tree, 'backend.php', [
+            'backendHost' => self::$upstream->url(),
+            'cacheFolder' => './cache',
+        ]);
     }
 
     /**

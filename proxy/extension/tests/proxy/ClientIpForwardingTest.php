@@ -11,7 +11,7 @@ use Tent\Log\Logger;
 use Tent\Log\NullLoggerInstance;
 use Tent\Models\Request;
 use Tent\Service\RequestProcessor;
-use Tent\Tests\Support\BackendRuleFactory;
+use Tent\Tests\Support\RuleLoader;
 use Tent\Tests\Support\StubUpstreamServer;
 
 /**
@@ -34,15 +34,16 @@ use Tent\Tests\Support\StubUpstreamServer;
  * received. A cache refresh is checked too: it only carries what the
  * middlewares ahead of the built-in cache did.
  *
- * The rule comes from support/BackendRuleFactory.php, the single test mirror
- * of proxy/dev_configuration/rules/backend.php, its prod twin and
- * standalone/vault/tent/configuration/rules/backend.php (the one automatic
- * login depends on), with the upstream host pointed at the stub. The
- * configuration folders aren't mounted into proxy_tests, so none of those
- * files is loaded here: keep them in sync.
+ * Every case runs against the real rules/backend.php of each configuration
+ * tree (proxy/dev_configuration, proxy/prod_configuration and
+ * standalone/vault/tent/configuration, the one automatic login depends on),
+ * loaded through support/RuleLoader.php with the upstream host pointed at the
+ * stub, so a drifted copy fails for its own tree.
  *
  * Run via docker-compose:
  *   docker-compose run proxy_tests
+ *
+ * @SuppressWarnings(PHPMD.StaticAccess) RuleLoader is a static helper.
  */
 class ClientIpForwardingTest extends TestCase
 {
@@ -85,7 +86,6 @@ class ClientIpForwardingTest extends TestCase
         chdir($this->workDir);
 
         Configuration::reset();
-        (new BackendRuleFactory())->build(self::$upstream->url(), './cache');
     }
 
     protected function tearDown(): void
@@ -103,11 +103,12 @@ class ClientIpForwardingTest extends TestCase
     }
 
     /**
-     * @return array<string, array{0: string, 1: array<string, string>}> `[method, client headers]`.
+     * @return array<string, array{0: string, 1: string, 2: array<string, string>}>
+     *     `[tree, method, client headers]`.
      */
     public static function clientHeadersProvider(): array
     {
-        return [
+        return RuleLoader::withTrees([
             'forged chain' => ['POST', ['X-Forwarded-For' => '203.0.113.9, 198.51.100.7']],
             'forged chain, lower-case name' => ['POST', ['x-forwarded-for' => '203.0.113.9, 198.51.100.7']],
             'forged chain on a cacheable method' => ['GET', ['X-Forwarded-For' => '203.0.113.9, 198.51.100.7']],
@@ -116,7 +117,7 @@ class ClientIpForwardingTest extends TestCase
                 ['X-Forwarded-For' => '203.0.113.9', 'x-forwarded-for' => '198.51.100.7'],
             ],
             'no client header' => ['POST', []],
-        ];
+        ]);
     }
 
     /**
@@ -127,8 +128,10 @@ class ClientIpForwardingTest extends TestCase
      *
      * @param array<string, string> $clientHeaders Extra headers sent by the client.
      */
-    public function testUpstreamReceivesOnlyTheRemoteAddress(string $method, array $clientHeaders): void
+    public function testUpstreamReceivesOnlyTheRemoteAddress(string $tree, string $method, array $clientHeaders): void
     {
+        $this->loadRule($tree);
+
         $received = $this->forward($method, '/auth/status.json', $clientHeaders);
 
         $names = array_filter(
@@ -145,9 +148,13 @@ class ClientIpForwardingTest extends TestCase
      * the upstream as it stood at the hit, which ends the request chain: only
      * the prepended and built-in middlewares have run by then. The replay must
      * carry the same trustworthy headers as a forwarded request.
+     *
+     * @dataProvider \Tent\Tests\Support\RuleLoader::treeProvider
      */
-    public function testCacheRefreshSendsOnlyTheRemoteAddress(): void
+    public function testCacheRefreshSendsOnlyTheRemoteAddress(string $tree): void
     {
+        $this->loadRule($tree);
+
         $this->forward('GET', '/public.json', []);
         $this->ageCachedEntries('./cache');
 
@@ -163,6 +170,17 @@ class ClientIpForwardingTest extends TestCase
         $this->assertSame('refresh', $refreshed['headers']['X-Probe'] ?? null);
         $this->assertSame(self::REMOTE_ADDR, $refreshed['forwardedFor']);
         $this->assertSame(substr(self::$upstream->url(), strlen('http://')), $refreshed['host']);
+    }
+
+    /**
+     * Registers the tree's real rules/backend.php, pointed at the stub upstream.
+     */
+    private function loadRule(string $tree): void
+    {
+        RuleLoader::load($tree, 'backend.php', [
+            'backendHost' => self::$upstream->url(),
+            'cacheFolder' => './cache',
+        ]);
     }
 
     /**

@@ -174,8 +174,8 @@ live check against the dev stack), then move the version in this file by hand:
      production and standalone): `rules/backend.php` and the probe rule `rules/probes.php`.
      With several casings the first occurrence wins; the image's Apache already answers such a
      request with `400`. The redirect rules also use `default_proxy` but never contact the
-     upstream. `proxy/extension/tests/proxy/HostHeaderForwardingTest.php` checks the chain on a
-     mirror of the backend rule (see item 3). Recheck it on a Tent upgrade, and remove it once
+     upstream. `proxy/extension/tests/proxy/HostHeaderForwardingTest.php` checks the chain and
+     loads the real `rules/backend.php` from all three trees. Recheck it on a Tent upgrade, and remove it once
      Tent matches the name case-insensitively.
 3. **Single-entry `X-Forwarded-For`**: Kerghan's `SetClientIpMiddleware` replaces it with
    `REMOTE_ADDR` and nothing later in Tent's chain appends to it (the image doesn't enable
@@ -185,9 +185,8 @@ live check against the dev stack), then move the version in this file by hand:
    rule in all three trees (`rules/backend.php` and `rules/probes.php`), even where caching is
    off: under `middlewares` it runs after the built-in cache, so a cache refresh (item 4) would
    send the client's own header. `proxy/extension/tests/proxy/ClientIpForwardingTest.php` checks
-   both a forwarded request and a refresh on a mirror of the backend rule: it doesn't load the dev,
-   production or standalone rule files, so a change to any of them must be copied into the test
-   and reviewed by hand.
+   both a forwarded request and a refresh, and loads the real `rules/backend.php` from all three
+   trees.
 4. **Shared cache and `skip_cache_header`**: every 2xx `*.json` response is shared-cached by path
    and query string, never separated by caller or request body, unless it carries `X-Skip-Cache`.
    That header keeps `user-scoped` and `never` responses out of the shared cache. Don't rely on the
