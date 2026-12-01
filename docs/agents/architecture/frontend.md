@@ -166,8 +166,11 @@ status-to-code mapping):
 
 - `status` — the HTTP status of the response.
 - `message` — `error.message`, human-readable and safe to show in the UI. When the body carries
-  none (empty or non-JSON body, e.g. a proxy-generated error page), it falls back to the
-  response's `statusText`, then to `'Request failed'`, so it is never `undefined`.
+  none (empty or non-JSON body, e.g. a proxy-generated error page), a `502`/`504` (the proxy's
+  "backend unreachable"/"backend timeout") gets the fixed "Kerghan is temporarily unavailable.
+  Please try again in a moment." message; any other status falls back to the response's
+  `statusText`, then to `'Request failed'`, so it is never `undefined`. A non-empty
+  `error.message` always wins, and `status` is unchanged, so callers can still branch on it.
 - `code` — `error.code` (e.g. `USERNAME_TAKEN`, `EMAIL_TAKEN`, `VALIDATION_FAILED`, `NOT_FOUND`);
   prefer branching on it over matching `message` text. `undefined` when the body carries none.
 - `details` — `error.details`, the full list of validation messages; only present on validation
