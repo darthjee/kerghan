@@ -128,7 +128,9 @@ attack.
   the only `GET` routes are the public `/health.json` and `/ready.json` probes.
 - **The probes expose only `app`, `status`, `version` and per-check `up`/`down` states**
   ([Health probes](./backend/request-pipeline.md#health-probes)): never a host, an error message,
-  a stack trace or a credential. Publishing the release semver on an unauthenticated route is by
+  a stack trace or a credential. When the backend is down, Tent's probe rule answers a fixed,
+  pinned body instead (`status: "down"`, `checks.*: "unknown"`, `Cache-Control: no-store`, every
+  upstream header dropped), never built from request input or curl error detail. Publishing the release semver on an unauthenticated route is by
   design: the repository is open source and the release is already public (README, image tags,
   installer). Hardening Tent's `Server` / `X-Powered-By` headers is out of scope here.
 - **Don't relax the cookies**: `access_token` and `refresh_token` stay `httpOnly` + `Secure` +
@@ -167,7 +169,8 @@ live check against the dev stack), then move the version in this file by hand:
      without `X-Skip-Cache` would then be cached and served to everyone.
    - **Workaround**: Kerghan's `CanonicalHostHeaderMiddleware` turns every casing into a single
      `Host`, which closes this. It belongs in `prependMiddlewares` (under `middlewares` it would
-     run after the rename) of all three backend (`*.json`) rules: dev, production and standalone.
+     run after the rename) of every upstream-contacting `*.json` rule in all three trees (dev,
+     production and standalone): `rules/backend.php` and the probe rule `rules/probes.php`.
      With several casings the first occurrence wins; the image's Apache already answers such a
      request with `400`. The redirect rules also use `default_proxy` but never contact the
      upstream. `proxy/extension/tests/proxy/HostHeaderForwardingTest.php` checks the chain on a
@@ -177,9 +180,10 @@ live check against the dev stack), then move the version in this file by hand:
    `REMOTE_ADDR` and nothing later in Tent's chain appends to it (the image doesn't enable
    `mod_remoteip`). Standalone automatic login through the IP allowlist, with
    `KERGHAN_TRUSTED_PROXY_HOPS=1`, depends on it: a client-controlled entry would be an
-   authentication bypass. It belongs in `prependMiddlewares` of all three backend rules: under
-   `middlewares` it runs after the built-in cache, so a cache refresh (item 4) would send the
-   client's own header. `proxy/extension/tests/proxy/ClientIpForwardingTest.php` checks both a
+   authentication bypass. It belongs in `prependMiddlewares` of every upstream-contacting `*.json`
+   rule in all three trees (`rules/backend.php` and `rules/probes.php`), even where caching is
+   off: under `middlewares` it runs after the built-in cache, so a cache refresh (item 4) would
+   send the client's own header. `proxy/extension/tests/proxy/ClientIpForwardingTest.php` checks both a
    forwarded request and a refresh on a mirror of the backend rule: it doesn't load the dev,
    production or standalone rule files, so a change to any of them must be copied into the test
    and reviewed by hand.
