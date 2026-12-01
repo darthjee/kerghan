@@ -90,9 +90,11 @@ The full strategy â€” classes, header table, freshness, invalidation, and Navi â
 
 ## Backend timeouts
 
-The backend rule's `default_proxy` handler sets `'connect_timeout' => 2` and `'timeout' => 10`
-(integer seconds; Tent 1.4.0 rejects anything else) in dev, prod and standalone, instead of
-relying on Tent's `5`/`30` defaults.
+The backend rule's `default_proxy` handler sets `'connect_timeout' => 2` and
+`'timeout' => $backendTimeout ?? 10` (integer seconds; Tent 1.4.0 rejects anything else) in dev,
+prod and standalone, instead of relying on Tent's `5`/`30` defaults. `$backendTimeout` is
+optional and test-only (`BackendHungTest` lowers it to 1s): never set it in `locals.php`, so the
+shipped timeout is always 10s.
 
 - **Why:** each proxied request holds one Apache/PHP worker until the backend answers. The worker
   pool is shared with the static frontend rule, so with a 30s timeout a modest request rate
@@ -107,6 +109,14 @@ relying on Tent's `5`/`30` defaults.
 - The health probes (`/health.json`, `/ready.json`) get their own, shorter timeouts (see
   [Health probes](#health-probes)).
 - `proxy/extension/tests/proxy/BackendDownTest.php` and `BackendHungTest.php` cover the `502`/`504` behaviour.
+- **Three copies:** `proxy/dev_configuration/rules/backend.php`,
+  `proxy/prod_configuration/rules/backend.php` and
+  `standalone/vault/tent/configuration/rules/backend.php` must stay byte-identical. The file
+  reads only `$backendHost` and `$cacheFolder` (required, set by `locals.php`), plus the
+  optional, test-only `$backendTimeout` (default 10), and only calls `Configuration::buildRule()`
+  (no functions, classes or constants), so the tests can load it on its own, more than once.
+  `proxy/extension/tests/proxy/BackendRuleTest.php` asserts the copies match and that each tree
+  ships `timeout` 10 and `connect_timeout` 2.
 
 ## Health probes
 
@@ -136,6 +146,17 @@ relying on Tent's `5`/`30` defaults.
   `standalone/vault/tent/configuration/rules/probes.php` must stay byte-identical. The file
   reads no global other than `$backendHost`.
 - `proxy/extension/tests/proxy/ProbeFallbackTest.php` loads the real file from all three trees
-  (under `$KERGHAN_REPO_ROOT`, default `/kerghan`), and asserts the copies match.
+  and asserts the copies match.
+
+## Proxy end-to-end tests
+
+The end-to-end tests under `proxy/extension/tests/proxy/` load the real rule files
+(`rules/backend.php`, `rules/probes.php`) from all three trees through
+`proxy/extension/tests/support/RuleLoader.php`, and run every case once per tree, so a drifted
+copy fails for its own tree. There is no test mirror of a rule. The trees are read under
+`$KERGHAN_REPO_ROOT` (default `/kerghan`, where `proxy_tests` mounts them read-only).
+`RuleLoader` extracts exactly the globals the test passes and turns a warning raised by the rule
+file (such as reading an undeclared global) into an exception, so the globals contract above is
+enforced.
 
 See `.claude/agents/proxy.md` for the full rule-structure reference and local dev commands.
