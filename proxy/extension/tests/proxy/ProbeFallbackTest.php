@@ -6,6 +6,7 @@ use InvalidArgumentException;
 use Tent\Models\Response;
 use Tent\Service\ResponseSender;
 use Tent\Tests\Support\BackendFailureTestCase;
+use Tent\Tests\Support\RuleLoader;
 use Tent\Tests\Support\StubUpstreamServer;
 
 /**
@@ -16,11 +17,11 @@ use Tent\Tests\Support\StubUpstreamServer;
  * marker, so `kerghan diagnose` can report "Kerghan, backend down". Any other
  * answer from the backend reaches the client unchanged, and nothing is cached.
  *
- * Unlike the other end-to-end tests, this one **loads the real rule file**
- * from each of the three configuration trees instead of mirroring it: it
- * locks the shipped timeouts (a hung backend must give a `504` before
- * diagnose's 3s `--max-time`) and the requirement that the three copies stay
- * byte-identical. #619 moves the other end-to-end tests to the same approach.
+ * It **loads the real rule file** from each of the three configuration trees
+ * through support/RuleLoader.php (which also fails on any undeclared global
+ * the rule reads): it locks the shipped timeouts (a hung backend must give a
+ * `504` before diagnose's 3s `--max-time`) and the requirement that the three
+ * copies stay byte-identical.
  *
  * The trees are read under `$KERGHAN_REPO_ROOT` (default `/kerghan`, where
  * docker-compose's proxy_tests mounts them). A missing file fails the test.
@@ -32,15 +33,11 @@ use Tent\Tests\Support\StubUpstreamServer;
  *
  * Run via docker-compose:
  *   docker-compose run proxy_tests
+ *
+ * @SuppressWarnings(PHPMD.StaticAccess) RuleLoader is a static helper.
  */
 class ProbeFallbackTest extends BackendFailureTestCase
 {
-    private const TREES = [
-        'dev' => 'proxy/dev_configuration',
-        'prod' => 'proxy/prod_configuration',
-        'standalone' => 'standalone/vault/tent/configuration',
-    ];
-
     private const HEALTH_BODY = '{"app":"kerghan","status":"down"}';
     private const READY_BODY =
         '{"app":"kerghan","status":"down","checks":{"database":"unknown","workers":"unknown"}}';
@@ -63,25 +60,14 @@ class ProbeFallbackTest extends BackendFailureTestCase
     }
 
     /**
-     * @return array<string, array{0: string}> `[tree]`.
-     */
-    public static function treeProvider(): array
-    {
-        return array_map(fn (string $tree): array => [$tree], array_combine(
-            array_keys(self::TREES),
-            array_keys(self::TREES)
-        ));
-    }
-
-    /**
      * The three copies of rules/probes.php are byte-identical.
      */
     public function testProbeRuleCopiesAreByteIdentical(): void
     {
         $hashes = [];
 
-        foreach (array_keys(self::TREES) as $tree) {
-            $file = $this->probesFile($tree);
+        foreach (array_keys(RuleLoader::TREES) as $tree) {
+            $file = RuleLoader::path($tree, 'probes.php');
             $this->assertFileExists($file);
             $hashes[$tree] = hash_file('sha256', $file);
         }
@@ -93,11 +79,11 @@ class ProbeFallbackTest extends BackendFailureTestCase
      * An unreachable backend gives `502` and the pinned body on both probes,
      * with exactly the three fallback headers.
      *
-     * @dataProvider treeProvider
+     * @dataProvider \Tent\Tests\Support\RuleLoader::treeProvider
      */
     public function testUnreachableBackendGivesPinnedBodies(string $tree): void
     {
-        $this->loadProbeRule($tree, $this->unreachableHost());
+        RuleLoader::load($tree, 'probes.php', ['backendHost' => $this->unreachableHost()]);
 
         foreach (['/health.json' => self::HEALTH_BODY, '/ready.json' => self::READY_BODY] as $path => $body) {
             $response = $this->forward('GET', $path);
@@ -112,11 +98,11 @@ class ProbeFallbackTest extends BackendFailureTestCase
      * A hung backend gives `504` and the pinned body before diagnose's 3s
      * `--max-time` runs out.
      *
-     * @dataProvider treeProvider
+     * @dataProvider \Tent\Tests\Support\RuleLoader::treeProvider
      */
     public function testHungBackendGivesPinnedBodyInTime(string $tree): void
     {
-        $this->loadProbeRule($tree, $this->startUpstream());
+        RuleLoader::load($tree, 'probes.php', ['backendHost' => $this->startUpstream()]);
 
         $start = microtime(true);
         $response = $this->forward('GET', '/health.json', 'stub=hang');
@@ -147,7 +133,7 @@ class ProbeFallbackTest extends BackendFailureTestCase
         ];
         $data = [];
 
-        foreach (array_keys(self::TREES) as $tree) {
+        foreach (array_keys(RuleLoader::TREES) as $tree) {
             foreach ($cases as $name => $case) {
                 $data["$tree $name"] = array_merge([$tree], $case);
             }
@@ -168,7 +154,7 @@ class ProbeFallbackTest extends BackendFailureTestCase
         int $status,
         string $body
     ): void {
-        $this->loadProbeRule($tree, $this->startUpstream());
+        RuleLoader::load($tree, 'probes.php', ['backendHost' => $this->startUpstream()]);
 
         $response = $this->forward('GET', $path, 'stub=' . $stub);
 
@@ -187,11 +173,11 @@ class ProbeFallbackTest extends BackendFailureTestCase
      * Tent release adds HEAD, this test fails: replace it with a `502` plus
      * rewritten-headers assertion.
      *
-     * @dataProvider treeProvider
+     * @dataProvider \Tent\Tests\Support\RuleLoader::treeProvider
      */
     public function testHeadIsMatchedButUnsupportedByTent(string $tree): void
     {
-        $this->loadProbeRule($tree, $this->unreachableHost());
+        RuleLoader::load($tree, 'probes.php', ['backendHost' => $this->unreachableHost()]);
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Unsupported HTTP method: HEAD');
@@ -202,11 +188,11 @@ class ProbeFallbackTest extends BackendFailureTestCase
     /**
      * A query string doesn't stop the rewrite, and isn't echoed.
      *
-     * @dataProvider treeProvider
+     * @dataProvider \Tent\Tests\Support\RuleLoader::treeProvider
      */
     public function testQueryStringStillGivesPinnedBody(string $tree): void
     {
-        $this->loadProbeRule($tree, $this->unreachableHost());
+        RuleLoader::load($tree, 'probes.php', ['backendHost' => $this->unreachableHost()]);
 
         $response = $this->forward('GET', '/health.json', 'x=1');
 
@@ -221,7 +207,7 @@ class ProbeFallbackTest extends BackendFailureTestCase
     {
         $data = [];
 
-        foreach (array_keys(self::TREES) as $tree) {
+        foreach (array_keys(RuleLoader::TREES) as $tree) {
             $data["$tree POST /health.json"] = [$tree, 'POST', '/health.json'];
             $data["$tree GET /HEALTH.json"] = [$tree, 'GET', '/HEALTH.json'];
         }
@@ -237,7 +223,7 @@ class ProbeFallbackTest extends BackendFailureTestCase
      */
     public function testOtherRequestsAreNotMatched(string $tree, string $method, string $path): void
     {
-        $this->loadProbeRule($tree, $this->unreachableHost());
+        RuleLoader::load($tree, 'probes.php', ['backendHost' => $this->unreachableHost()]);
 
         $response = $this->forward($method, $path);
 
@@ -249,11 +235,11 @@ class ProbeFallbackTest extends BackendFailureTestCase
     /**
      * A successful probe is never written to the cache.
      *
-     * @dataProvider treeProvider
+     * @dataProvider \Tent\Tests\Support\RuleLoader::treeProvider
      */
     public function testSuccessfulProbeIsNotCached(string $tree): void
     {
-        $this->loadProbeRule($tree, $this->startUpstream());
+        RuleLoader::load($tree, 'probes.php', ['backendHost' => $this->startUpstream()]);
 
         $response = $this->forward('GET', '/health.json', 'stub=ok');
 
@@ -278,7 +264,7 @@ class ProbeFallbackTest extends BackendFailureTestCase
         ];
         $data = [];
 
-        foreach (array_keys(self::TREES) as $tree) {
+        foreach (array_keys(RuleLoader::TREES) as $tree) {
             foreach ($cases as $name => $headers) {
                 $data["$tree $name"] = [$tree, $headers];
             }
@@ -301,7 +287,7 @@ class ProbeFallbackTest extends BackendFailureTestCase
     {
         $upstreamUrl = $this->startUpstream();
         $upstreamHost = substr($upstreamUrl, strlen('http://'));
-        $this->loadProbeRule($tree, $upstreamUrl);
+        RuleLoader::load($tree, 'probes.php', ['backendHost' => $upstreamUrl]);
 
         $previousRemoteAddr = $_SERVER['REMOTE_ADDR'] ?? null;
         $_SERVER['REMOTE_ADDR'] = self::REMOTE_ADDR;
@@ -339,28 +325,6 @@ class ProbeFallbackTest extends BackendFailureTestCase
             static fn(string $header): bool => strcasecmp($header, $name) === 0,
             ARRAY_FILTER_USE_KEY
         );
-    }
-
-    /**
-     * Registers the tree's real rules/probes.php with `$backendHost` set.
-     * The file reads no other global.
-     *
-     * @SuppressWarnings(PHPMD.UnusedLocalVariable) $backendHost is read by
-     *     the required rule file.
-     */
-    private function loadProbeRule(string $tree, string $backendHost): void
-    {
-        $file = $this->probesFile($tree);
-        $this->assertFileExists($file, "missing probe rule for the $tree tree");
-
-        require $file;
-    }
-
-    private function probesFile(string $tree): string
-    {
-        $root = rtrim(getenv('KERGHAN_REPO_ROOT') ?: '/kerghan', '/');
-
-        return $root . '/' . self::TREES[$tree] . '/rules/probes.php';
     }
 
     /**
