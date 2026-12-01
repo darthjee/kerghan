@@ -119,8 +119,10 @@ relying on Tent's `5`/`30` defaults.
   already did under `backend.php`.
 - **Handler:** `default_proxy` to `$backendHost` with `'cache' => false` (`default_proxy`
   caches `2xx` by default) and no cache middleware: probes are never cached.
-  `CanonicalHostHeaderMiddleware` is in `prependMiddlewares`; `SetClientIpMiddleware` and
-  `ProbeFallbackMiddleware` are in `middlewares`.
+  `CanonicalHostHeaderMiddleware` then `SetClientIpMiddleware` are in `prependMiddlewares`, as
+  in `backend.php`, so a later edit that enables caching can't let a cache refresh replay the
+  client's own `X-Forwarded-For` (see [security.md](./security.md)). `ProbeFallbackMiddleware`
+  is the only entry in `middlewares`.
 - **Timeouts:** `connect_timeout => 1`, `timeout => 2`. **Invariant:** `timeout` must stay
   strictly below the `--max-time` (3s) of `probe_http` in `standalone/bin/kerghan`, so a hung
   backend gets Tent's `504` and the marker before curl gives up. Change both together.

@@ -17,6 +17,12 @@
  * Probes are never cached: there are no cache middlewares, and the handler
  * sets cache => false because default_proxy caches 2xx responses by default.
  *
+ * CanonicalHostHeaderMiddleware and SetClientIpMiddleware stay in
+ * prependMiddlewares, in that order, as in rules/backend.php: the first must
+ * run before default_proxy renames the client's Host header, and the second
+ * keeps the client's own X-Forwarded-For out of any cache refresh replay
+ * should this rule ever be cached (docs/agents/architecture/security.md).
+ *
  * ProbeFallbackMiddleware rewrites Tent's empty 502 (backend unreachable)
  * and 504 (backend timed out) into a fixed body carrying the Kerghan marker
  * ("app":"kerghan", "status":"down"), so `kerghan diagnose` can tell
@@ -54,10 +60,10 @@ Configuration::buildRule([
         ['method' => 'HEAD', 'uri' => '/ready.json',  'type' => 'exact']
     ],
     'prependMiddlewares' => [
-        ['class' => 'Tent\\Middlewares\\CanonicalHostHeaderMiddleware']
+        ['class' => 'Tent\\Middlewares\\CanonicalHostHeaderMiddleware'],
+        ['class' => 'Tent\\Middlewares\\SetClientIpMiddleware']
     ],
     'middlewares' => [
-        ['class' => 'Tent\\Middlewares\\SetClientIpMiddleware'],
         ['class' => 'Tent\\Middlewares\\ProbeFallbackMiddleware']
     ]
 ]);
