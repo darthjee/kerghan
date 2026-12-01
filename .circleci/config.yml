@@ -283,6 +283,10 @@ jobs:
           command: cp -r /tmp/checkout/proxy/extension/. /var/www/html/extension/
       - run:
           name: Tests
+          # ProbeFallbackTest loads the real rules/probes.php of the three Tent configuration
+          # trees straight from the checkout (#613)
+          environment:
+            KERGHAN_REPO_ROOT: /tmp/checkout
           command: vendor/bin/phpunit --bootstrap /var/www/html/extension/tests/bootstrap.php /var/www/html/extension/tests
 
   # bats suite for the standalone client CLI (standalone/bin/kerghan). Runs straight on

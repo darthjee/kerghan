@@ -37,7 +37,7 @@ use Tent\Configuration;
 Configuration::buildRule([
     'handler' => [
         'type' => 'default_proxy',
-        'host' => 'http://backend:8080',
+        'host' => $backendHost,
         'skip_cache_header' => 'X-Skip-Cache',
         'connect_timeout' => 2,
         'timeout' => 10
@@ -62,7 +62,7 @@ Configuration::buildRule([
         [
             'class' => 'Tent\\Middlewares\\CacheStalenessMiddleware',
             'location' => $cacheFolder,
-            'host' => 'http://backend:8080',
+            'host' => $backendHost,
             'maxAgeSeconds' => 10
         ]
     ]

@@ -14,9 +14,10 @@ use Tent\Models\Response;
 use Tent\Service\RequestProcessor;
 
 /**
- * Shared setup for the end-to-end checks of what Kerghan's backend (`*.json`)
- * rule answers when the backend fails (issue #617): BackendDownTest (`502`)
- * and BackendHungTest (`504`).
+ * Shared setup for the end-to-end checks of what Kerghan's rules answer when
+ * the backend fails: BackendDownTest (`502`) and BackendHungTest (`504`) for
+ * the backend (`*.json`) rule (issue #617), and ProbeFallbackTest for the
+ * probe rule (issue #613).
  *
  * Each test runs inside a scratch folder so the rule's relative './cache'
  * never touches the image's own working directory, and the request goes
@@ -66,17 +67,23 @@ abstract class BackendFailureTestCase extends TestCase
     /**
      * Processes a client request through the configured rules.
      *
+     * @param string $method HTTP method.
+     * @param string $path   Request path, without the query string.
+     * @param string $query  Query string, without the leading `?` (none by default).
+     * @param array<string, string> $headers Client headers, replacing the default
+     *                                       `Host` and `Content-Type` (null keeps them).
+     *
      * @SuppressWarnings(PHPMD.StaticAccess) RequestProcessor::handleRequest()
      *     is the static entry point Tent's own index.php uses.
      */
-    protected function forward(string $method, string $path): Response
+    protected function forward(string $method, string $path, string $query = '', ?array $headers = null): Response
     {
         $request = new Request([
             'requestMethod' => $method,
             'requestPath' => $path,
-            'query' => '',
-            'body' => $method === 'GET' ? '' : '{}',
-            'headers' => [
+            'query' => $query,
+            'body' => in_array($method, ['GET', 'HEAD'], true) ? '' : '{}',
+            'headers' => $headers ?? [
                 'Host' => 'localhost:3000',
                 'Content-Type' => 'application/json',
             ],

@@ -53,7 +53,7 @@ another service. The `Server` header is printed, never used to decide.
 | `/health.json` answer | Report line | Effect |
 |---|---|---|
 | marker with `2xx` | `[ok] ... Kerghan <version> (Server: ...)` | `/ready.json` is probed |
-| marker with `5xx` | `[FAIL] ... Kerghan proxy answered <code>, backend down (Server: ...)` | exit 4, `/ready.json` is not probed |
+| marker with `5xx` (the proxy's `502` for an unreachable backend or `504` for a hung one) | `[FAIL] ... Kerghan proxy answered <code>, backend down (Server: ...)` | exit 4, `/ready.json` is not probed |
 | marker with any other code | `[ok] ... Kerghan <version> answered <code> (Server: ...)` | `/ready.json` is probed |
 | legacy `200 {"status":"ok"}` | `[ok] ... Kerghan (Server: ...)` | `/ready.json` is probed |
 | anything else | `[FAIL] ... <code> from another service (Server: ...)` | exit 5 |
@@ -61,9 +61,22 @@ another service. The `Server` header is printed, never used to decide.
 `<version>` is the `version` field of the body, shown only when it has the form `<n>.<n>.<n>`;
 otherwise (absent, as it may be, or anything else) nothing is shown.
 
-The `5xx` case becomes reachable once #613 ships the Tent fallback for a backend that does not
-answer. Until then a down backend still shows up as an empty `200`, which is reported as another
-service (exit 5, unless a failed service already set exit 4).
+The `5xx` case comes from the Tent fallback (#613): the probe rule `rules/probes.php` (identical in
+the dev, prod and standalone configuration trees) proxies `GET`/`HEAD` on `/health.json` and
+`/ready.json` to the backend with a 1s connect timeout, a 2s total timeout and no cache, and
+`ProbeFallbackMiddleware` rewrites Tent's empty `502` (backend unreachable) or `504` (backend hung)
+into a fixed, `no-store` body carrying the marker:
+
+- `/health.json`: `{"app":"kerghan","status":"down"}`
+- `/ready.json`: `{"app":"kerghan","status":"down","checks":{"database":"unknown","workers":"unknown"}}`
+
+`status: "down"` and `checks.*: "unknown"` are values only the proxy emits; the backend never
+returns them.
+
+**Timeout invariant:** `probe_http`'s `--max-time 3` must stay strictly above the probe rule's
+`timeout` (2s), so a hung backend gets Tent's `504` with the marker before curl gives up (which
+would read as `timeout`, another service or nothing). Both sides carry a comment pointing at the
+other; change them together.
 
 ### Readiness
 
