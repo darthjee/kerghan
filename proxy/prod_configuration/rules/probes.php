@@ -10,7 +10,9 @@
  * every *.json, so a rule loaded after it never sees the probes.
  *
  * Only GET and HEAD match. Any other method on a probe path falls through
- * to rules/backend.php, as before.
+ * to rules/backend.php, as before. Tent 1.4.0 cannot forward HEAD (its curl
+ * client throws, and Tent answers 500), as was already the case under
+ * rules/backend.php; ProbeFallbackTest flags the Tent release that adds it.
  *
  * Probes are never cached: there are no cache middlewares, and the handler
  * sets cache => false because default_proxy caches 2xx responses by default.
