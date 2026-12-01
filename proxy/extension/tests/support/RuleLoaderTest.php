@@ -46,6 +46,21 @@ class RuleLoaderTest extends TestCase
         );
     }
 
+    public function testWithTreesCrossesCasesWithEveryTree(): void
+    {
+        $this->assertSame(
+            [
+                'dev / a' => ['dev', 'GET', 1],
+                'dev / b' => ['dev', 'POST', 2],
+                'prod / a' => ['prod', 'GET', 1],
+                'prod / b' => ['prod', 'POST', 2],
+                'standalone / a' => ['standalone', 'GET', 1],
+                'standalone / b' => ['standalone', 'POST', 2],
+            ],
+            RuleLoader::withTrees(['a' => ['GET', 1], 'b' => ['POST', 2]])
+        );
+    }
+
     public function testPathResolvesUnderTheRepositoryRoot(): void
     {
         putenv('KERGHAN_REPO_ROOT=/some/root/');

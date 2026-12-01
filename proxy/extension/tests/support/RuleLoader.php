@@ -57,6 +57,26 @@ class RuleLoader
     }
 
     /**
+     * Crosses a PHPUnit data provider's cases with the trees: each data set
+     * becomes `"<tree> / <case>"`, with the tree prepended to its arguments.
+     *
+     * @param array<string, array<int, mixed>> $cases Named data sets.
+     * @return array<string, array<int, mixed>> `[tree, ...case]`.
+     */
+    public static function withTrees(array $cases): array
+    {
+        $data = [];
+
+        foreach (array_keys(self::TREES) as $tree) {
+            foreach ($cases as $name => $case) {
+                $data["$tree / $name"] = array_merge([$tree], $case);
+            }
+        }
+
+        return $data;
+    }
+
+    /**
      * @param string $tree A key of TREES.
      * @param string $rule A bare file name under the tree's rules/ folder, e.g. `backend.php`.
      * @return string The rule file's path (whether it exists or not).

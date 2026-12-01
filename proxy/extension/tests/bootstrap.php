@@ -15,5 +15,4 @@ require_once '/var/www/html/loader.php';
 require_once __DIR__ . '/support/DomainHashTestRequest.php';
 require_once __DIR__ . '/support/StubUpstreamServer.php';
 require_once __DIR__ . '/support/RuleLoader.php';
-require_once __DIR__ . '/support/BackendRuleFactory.php';
 require_once __DIR__ . '/support/BackendFailureTestCase.php';
