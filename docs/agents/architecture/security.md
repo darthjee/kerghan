@@ -130,8 +130,8 @@ attack.
   ([Health probes](./backend/request-pipeline.md#health-probes)): never a host, an error message,
   a stack trace or a credential. When the backend is down, Tent's probe rule answers a fixed,
   pinned body instead (`status: "down"`, `checks.*: "unknown"`, `Cache-Control: no-store`, every
-  upstream header dropped), never built from request input or curl error detail. Publishing the release semver on an unauthenticated route is by
-  design: the repository is open source and the release is already public (README, image tags,
+  upstream header dropped), never built from request input or curl error detail. Publishing the
+  release semver on an unauthenticated route is by design: the repository is open source and the release is already public (README, image tags,
   installer). Hardening Tent's `Server` / `X-Powered-By` headers is out of scope here.
 - **Don't relax the cookies**: `access_token` and `refresh_token` stay `httpOnly` + `Secure` +
   `SameSite=Strict`, except the one documented opt-out of `Secure` above
