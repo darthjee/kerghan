@@ -180,6 +180,16 @@ refute_logged_substring() {
   refute_logged_substring "ready.json"
 }
 
+@test "a 504 with app kerghan: backend down, exit 4, /ready.json not probed" {
+  export STUB_PROBE_127_0_0_1_HEALTH='504|{"app":"kerghan","status":"down"}|Apache'
+  run "$KERGHAN" diagnose
+  [ "$status" -eq 4 ]
+  assert_output_contains "[FAIL] http://127.0.0.1:3000/health.json   Kerghan proxy answered 504, backend down (Server: Apache)"
+  assert_output_contains "Verdict: Kerghan answers but the backend is down; see 'kerghan logs' or ~/.kerghan/logs"
+  refute_output_contains "another service"
+  refute_logged_substring "ready.json"
+}
+
 @test "another code with app kerghan is still Kerghan, with the code shown" {
   export STUB_PROBE_127_0_0_1_HEALTH='418|{"app":"kerghan","status":"ok","version":"0.11.0"}|Apache'
   run "$KERGHAN" diagnose
