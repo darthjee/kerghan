@@ -183,8 +183,8 @@ live check against the dev stack), then move the version in this file by hand:
    authentication bypass. It belongs in `prependMiddlewares` of every upstream-contacting `*.json`
    rule in all three trees (`rules/backend.php` and `rules/probes.php`), even where caching is
    off: under `middlewares` it runs after the built-in cache, so a cache refresh (item 4) would
-   send the client's own header. `proxy/extension/tests/proxy/ClientIpForwardingTest.php` checks both a
-   forwarded request and a refresh on a mirror of the backend rule: it doesn't load the dev,
+   send the client's own header. `proxy/extension/tests/proxy/ClientIpForwardingTest.php` checks
+   both a forwarded request and a refresh on a mirror of the backend rule: it doesn't load the dev,
    production or standalone rule files, so a change to any of them must be copied into the test
    and reviewed by hand.
 4. **Shared cache and `skip_cache_header`**: every 2xx `*.json` response is shared-cached by path
