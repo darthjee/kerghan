@@ -23,6 +23,6 @@ Main plan: [plan.md](plan.md)
 
 ## Notes
 
-- Blocked on #617: Tent must be `>= 1.4.0`. On `1.3.0` the handler never yields `502`/`504` (empty `200`), so step 03 fails. Confirm `grep '^tent=' version` before starting.
+- #617 is merged: Tent is `1.4.0` (`grep '^tent=' images`), so the handler yields empty `502`/`504` on backend failure. Step 03 builds on #617's `BackendFailureTestCase`.
 - `default_proxy` caches `2xx` into `./cache` by default (`DefaultProxyRequestHandler::build`), so `'cache' => false` is required, not cosmetic.
 - PHP is not on the host: run `php -l` and the tests only through docker-compose or `docker run`.

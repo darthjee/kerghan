@@ -12,7 +12,12 @@ The docblock (the same in every copy) covers:
 
 Add a one-line comment next to the new `require_once` in each `configure.php`: "probes before backend: backend.php matches every *.json".
 
+Give the dev tree a `$backendHost` (plan.md contract 2): add `$backendHost = 'http://backend:8080';` to `proxy/dev_configuration/locals.php`, and replace both hardcoded `'http://backend:8080'` values in dev `rules/backend.php` (the handler's `host` and `CacheStalenessMiddleware`'s `host`) with `$backendHost`. Dev behaviour is unchanged. After this, dev and prod `backend.php` differ only in the `use` lines.
+
 ## Files to Change
+
+- `proxy/dev_configuration/locals.php`: add `$backendHost`.
+- `proxy/dev_configuration/rules/backend.php`: use `$backendHost` for both hosts.
 
 - `proxy/dev_configuration/rules/probes.php`: new.
 - `proxy/prod_configuration/rules/probes.php`: new, byte-identical to dev.

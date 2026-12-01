@@ -6,11 +6,11 @@ Issue: [613-tent-fallback-keep-the-kerghan-identity-marker-on-the-probes-when-th
 
 Add a dedicated Tent rule, `rules/probes.php`, loaded between `frontend.php` and `backend.php` in all three configuration trees. It proxies `GET`/`HEAD` on `/health.json` and `/ready.json` to the backend with its own short timeouts (1s connect, 2s total) and no cache. A new `ProbeFallbackMiddleware` rewrites Tent's empty `502`/`504` into a fixed `app: "kerghan"`, `status: "down"` body (`no-store`, upstream headers dropped). `kerghan diagnose` then reports "Kerghan, backend down" (exit 4) when the backend is unreachable or hung. The change is covered by a unit test, an end-to-end test that loads the **real** `probes.php` from all three trees, and a `diagnose.bats` case for `504`.
 
-**Blocked:** do not start until #617 is merged and the root `version` file has `tent=` `>= 1.4.0` (the first Tent release with darthjee/tent#315). On `1.3.0` Tent answers an empty `200`, so the middleware never sees a `502`/`504` and the end-to-end test fails.
+**Unblocked:** #617 is merged. The root `images` file pins `tent=darthjee/tent:1.4.0@sha256:…` (the first Tent release with darthjee/tent#315), and `backend.php` carries `connect_timeout: 2` / `timeout: 10`. #617 also added `proxy/extension/tests/support/BackendFailureTestCase.php`, which the end-to-end test builds on.
 
 ## Agents involved
 
-- [proxy](proxy.md): middleware, dev and prod `probes.php`, unit and end-to-end tests, proxy docs.
+- [proxy](proxy.md): middleware, dev and prod `probes.php`, `$backendHost` in the dev tree (`locals.php` and `backend.php`), `BackendFailureTestCase::forward()` query parameter, unit and end-to-end tests, proxy docs.
 - [standalone](standalone.md): standalone `probes.php`, `diagnose.bats` `504` case, the invariant comment in `standalone/bin/kerghan`, `client-diagnose.md`.
 - [infra](infra.md): config-tree mounts for `proxy_tests` in `docker-compose.yml`, plus `KERGHAN_REPO_ROOT` in the CircleCI `proxy_extension_tests` job.
 
@@ -61,6 +61,7 @@ Configuration::buildRule([
 ```
 
 - The file reads **no global other than `$backendHost`**, so a test can set it and `require` the file on its own.
+- **Every tree defines `$backendHost` in its `locals.php`.** Prod (`locals.php.sample`) and standalone already do. The dev tree does not: dev `rules/backend.php` hardcodes `'http://backend:8080'`. Add `$backendHost = 'http://backend:8080';` to `proxy/dev_configuration/locals.php`, and switch both `host` entries in dev `rules/backend.php` (handler and `CacheStalenessMiddleware`) to `$backendHost`. Without this, the byte-identical dev `probes.php` would proxy to an undefined host in docker-compose dev.
 - Each tree's `configure.php` requires it between `rules/frontend.php` and `rules/backend.php`.
 - The docblock says: the three copies must stay byte-identical; there are no cache middlewares and `cache => false` because probes are never cached; and the `timeout` < `--max-time` invariant, naming `standalone/bin/kerghan`'s `probe_http`.
 

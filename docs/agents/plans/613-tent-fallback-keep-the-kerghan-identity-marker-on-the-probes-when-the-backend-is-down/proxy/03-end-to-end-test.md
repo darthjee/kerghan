@@ -1,10 +1,12 @@
 # End-to-end test against the real probes.php
 
-Add `ProbeFallbackTest`, following `ClientIpForwardingTest` and `BackendSetCookieForwardingTest`: requests go through `RequestProcessor`, out over real curl, to `StubUpstreamServer`, and `ResponseSender` runs with a recording header emitter where the response headers need checking. Unlike those tests, it **loads the real rule file** instead of mirroring it.
+Add `ProbeFallbackTest`, extending #617's `Tent\Tests\Support\BackendFailureTestCase` (the base of `BackendDownTest` and `BackendHungTest`). The base already gives a scratch working dir per test (so `./cache` is isolated), `Configuration::reset()` in `setUp`/`tearDown`, a silenced logger, `forward($method, $path)` through `RequestProcessor` over real curl, and `cachedFileCount()`. Where the response headers need checking, run `ResponseSender` with a recording header emitter, as `ClientIpForwardingTest` does. Unlike every existing end-to-end test, it **loads the real rule file** instead of mirroring it (no `BackendRuleFactory`-style copy).
 
-- Resolve the root as `getenv('KERGHAN_REPO_ROOT') ?: '/kerghan'` (plan.md contract 3). A data provider yields the three trees: `dev` gives `proxy/dev_configuration`, `prod` gives `proxy/prod_configuration`, and `standalone` gives `standalone/vault/tent/configuration`. For each, reset Tent's `Configuration` rules (as the existing tests do in `setUp`/`tearDown`), set `$backendHost`, and `require` `<tree>/rules/probes.php` (not `require_once`, since it's loaded once per tree). A missing file is a test failure, not a skip.
+- Extend `BackendFailureTestCase::forward()` with an optional third parameter, `string $query = ''`, passed as the request's `'query'` (it is hardcoded to `''` today). Existing callers (`BackendDownTest`, `BackendHungTest`) stay unchanged. Update the base class docblock, which today names only #617's two tests.
+- Resolve the root as `getenv('KERGHAN_REPO_ROOT') ?: '/kerghan'` (plan.md contract 3). A data provider yields the three trees: `dev` gives `proxy/dev_configuration`, `prod` gives `proxy/prod_configuration`, and `standalone` gives `standalone/vault/tent/configuration`. For each, set `$backendHost` and `require` `<tree>/rules/probes.php` (not `require_once`, since it's loaded once per tree; the base class has already reset the rules). A missing file is a test failure, not a skip.
 - A separate test asserts that the three `probes.php` files are byte-identical (`hash_file('sha256', ...)` equal).
-- New router `proxy/extension/tests/support/upstream/probe_router.php`, which takes its behaviour from a request header (e.g. `X-Probe-Mode`): `ok` returns `200 {"app":"kerghan","status":"ok","version":"0.0.0"}`; `not_ready` returns `503 {"app":"kerghan","status":"error",...}`; `not_found` returns `404`; `crash` returns `500 {"statusCode":500}`; `hang` does `sleep(4)` then `200`. It also sets a `Set-Cookie` and an `X-Powered-By` header on every answer, so header leaks would show.
+- For the unreachable case, point `$backendHost` at a loopback port nothing listens on, the same way `BackendDownTest` does.
+- New router `proxy/extension/tests/support/upstream/probe_router.php`. #617's `hang_router.php` is not reused: it picks its delay from the path (`/hang/<ms>.json`), and the probe paths are fixed. The new router takes its behaviour from a `stub=` query parameter, sent through `forward(..., $query)` and forwarded by the proxy (the default with no `stub=` is `ok`). `ok` returns `200 {"app":"kerghan","status":"ok","version":"0.0.0"}`; `not_ready` returns `503 {"app":"kerghan","status":"error",...}`; `not_found` returns `404`; `crash` returns `500 {"statusCode":500}`; `hang` does `sleep(4)` then `200`. It also sets a `Set-Cookie` and an `X-Powered-By` header on every answer, so header leaks would show. `php -S` is single-threaded, so each `hang` case gets its own `StubUpstreamServer` (as in `BackendHungTest`).
 
 Cases (each run against all three trees):
 
@@ -15,7 +17,7 @@ Cases (each run against all three trees):
   - `HEAD /health.json` with the backend unreachable gives `502` and the rewritten headers.
   - `GET /health.json?x=1` with the backend unreachable gives the pinned body.
   - `POST /health.json` and `GET /HEALTH.json` are **not** handled by this rule: `RequestProcessor` with only the probe rule loaded returns Tent's missing or no-match response, not the pinned body.
-- **No cache:** after an `ok` request, the test's cache folder (or `./cache` under the working dir) has no entry for the probe.
+- **No cache:** after an `ok` request, `cachedFileCount('./cache')` is `0`.
 
 Docblock: explain why this test loads the real file (it locks the shipped timeouts and the byte-identity requirement), and point at #619 for moving the other end-to-end tests to the same approach.
 
@@ -23,3 +25,4 @@ Docblock: explain why this test loads the real file (it locks the shipped timeou
 
 - `proxy/extension/tests/proxy/ProbeFallbackTest.php`: new.
 - `proxy/extension/tests/support/upstream/probe_router.php`: new.
+- `proxy/extension/tests/support/BackendFailureTestCase.php`: optional `$query` on `forward()`, docblock update.
