@@ -1,5 +1,5 @@
-tent=darthjee/tent:1.4.0@sha256:5b8c1c9e479f8a21a3d39b9950cccecf266905a8dea3f403af4fddfafbe6f0bd
-tent-test=darthjee/tent-test:1.4.0@sha256:ff0d2bcd6787508a86bf9a0fca0a1fab74c3f293d8d8d1ba84d2e5dbf4bd76c4
+tent=darthjee/tent:1.5.0@sha256:950c80de62804156a1299fb2aa52256143c77b78b9e4926c38d0dadb518119bc
+tent-test=darthjee/tent-test:1.5.0@sha256:c48fd4265137b65401f9872d7ccd30ef7d594fb30eb3d181a48db0091d2cd066
 mysql=mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
 mysql-legacy=mysql:9.3.0@sha256:b9d8b7ec6e6aced08b1cfe50776f8e323c0a625adf4e10e69f90fc686ea10807
 docker-cli=docker:27.5.1-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
