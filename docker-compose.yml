@@ -131,7 +131,7 @@ services:
     env_file: .env
 
   kerghan_proxy:
-    image: darthjee/tent:1.4.0@sha256:5b8c1c9e479f8a21a3d39b9950cccecf266905a8dea3f403af4fddfafbe6f0bd
+    image: darthjee/tent:1.5.0@sha256:950c80de62804156a1299fb2aa52256143c77b78b9e4926c38d0dadb518119bc
     container_name: kerghan_proxy
     env_file: .env
     volumes:
@@ -149,7 +149,7 @@ services:
       - 0.0.0.0:3000:80
 
   proxy_tests:
-    image: darthjee/tent-test:1.4.0@sha256:ff0d2bcd6787508a86bf9a0fca0a1fab74c3f293d8d8d1ba84d2e5dbf4bd76c4
+    image: darthjee/tent-test:1.5.0@sha256:c48fd4265137b65401f9872d7ccd30ef7d594fb30eb3d181a48db0091d2cd066
     volumes:
       - ./proxy/extension:/var/www/html/extension
       # ProbeFallbackTest loads the real rules/probes.php from each tree (#613), under
@@ -189,7 +189,7 @@ services:
 
   # PSR-12 PHPCS check for proxy/ (ruleset: root phpcs.xml; the same file Codacy reads)
   proxy_lint:
-    image: darthjee/tent-test:1.4.0@sha256:ff0d2bcd6787508a86bf9a0fca0a1fab74c3f293d8d8d1ba84d2e5dbf4bd76c4
+    image: darthjee/tent-test:1.5.0@sha256:c48fd4265137b65401f9872d7ccd30ef7d594fb30eb3d181a48db0091d2cd066
     volumes:
       - ./phpcs.xml:/repo/phpcs.xml:ro
       - ./proxy:/repo/proxy:ro

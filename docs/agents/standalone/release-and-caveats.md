@@ -25,7 +25,7 @@ root `images` file):
 | `darthjee/vault` (base) | `0.4.0` | multi-arch manifest |
 | `mysql` (inner) | `mysql:8.4.11` (`mysql`) | multi-arch manifest |
 | `mysql-legacy` (inner, migration only) | `mysql:9.3.0` (`mysql-legacy`) | multi-arch manifest |
-| `darthjee/tent` (inner) | `darthjee/tent:1.4.0` (`tent`) | multi-arch manifest |
+| `darthjee/tent` (inner) | `darthjee/tent:1.5.0` (`tent`) | multi-arch manifest |
 | `docker` (inner, log collector) | `docker:27.5.1-cli` (`docker-cli`) | multi-arch manifest |
 
 Each one is pinned as `<repo>:<tag>@sha256:<digest of the multi-arch index>`; the tables and prose
