@@ -36,9 +36,11 @@ container. When the backend gains a new variable, add it to the `kerghan` servic
 `environment:` in `standalone/vault/docker-compose.yml` (and to this table) in the same change,
 or standalone users cannot set it.
 
-`TENT_ACCESS_LOG_FORMAT` is a Tent-side variable that standalone deliberately does not expose: it
-is not on the allowlist and is not passed to the `tent` service, because its only use here would be
-to turn the query-string and `Referer` leak back on (see
+`TENT_ACCESS_LOG_FORMAT` and `TENT_ERROR_LOG_FORMAT` are Tent-side variables that standalone
+deliberately does not expose: they are not on the allowlist and are not passed to the `tent`
+service. The only use of `TENT_ACCESS_LOG_FORMAT` here would be to turn the query-string and
+`Referer` leak back on in the access log, and the only non-default value of
+`TENT_ERROR_LOG_FORMAT`, `stock`, would bring the error-log `Referer` leak back (see
 [Access log shape](../standalone/inner-stack.md#access-log-shape)).
 
 ### `FRONTEND_BASE_URL`

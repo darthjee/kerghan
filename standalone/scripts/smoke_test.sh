@@ -48,8 +48,10 @@
 # It also checks that the access log, in tent.log and in
 # `docker compose logs tent`, records a request's path but no query string,
 # Referer or HTTP Basic password (plain or base64-encoded), and that
-# kerghan.log records a backend request's path but not its query string.
-# Apache error-log lines are excluded from these checks until #622.
+# kerghan.log records a backend request's path but not its query string. It also
+# checks that Apache error-log lines (Tent's own messages included), in tent.log
+# and in `docker compose logs tent`, hold neither a request's Referer nor its
+# query string.
 set -euo pipefail
 
 IMAGE="${IMAGE:-darthjee/kerghan-standalone:dev}"
@@ -282,10 +284,10 @@ wait_for_log_line() {
 }
 
 # access_lines - filters stdin down to the access-log lines of the tent output,
-# which also carries Apache error-log lines (excluded until #622). The filter
-# relies on Apache's default ErrorLogFormat, which tags every error line with
-# [<module>:<level>] (e.g. [php:notice], [core:error]). #622 changes that format,
-# so it must re-check this filter.
+# which also carries Apache error-log lines. The filter relies on the
+# [<module>:<level>] tag of every error line (e.g. [php:notice], [core:error]),
+# which both Apache's stock format and Tent's safe error-log format (Tent 1.5.0+)
+# keep. Error lines are checked separately by check_error_log_redaction.
 access_lines() {
   grep -vE '\[[a-z_0-9]+:[a-z]+\]' || true
 }
@@ -367,6 +369,56 @@ check_access_log_redaction() {
   check_access_lines "docker compose logs tent" "$compose_logs" "$path" "$be_path"
 }
 
+# has_debug_line <lines> <path> - whether one line is a Tent [DEBUG] message
+# naming <path>. Here-strings, not pipes (see check_access_lines).
+has_debug_line() {
+  local matches
+  matches=$(grep -F -- "$2" <<<"$1" || true)
+  grep -qF -- '[DEBUG]' <<<"$matches"
+}
+
+# log_has_debug_line <file> <path> - whether the file holds that line.
+log_has_debug_line() {
+  [ -f "$1" ] && has_debug_line "$(cat "$1")" "$2"
+}
+
+# check_error_lines <source> <tent output> <probe path> - the output holds the
+# probe's [DEBUG] error line (so the check is not vacuous) and no line, error
+# lines included, holds a value sent only in the Referer or the query string.
+check_error_lines() {
+  local source="$1" output="$2" path="$3" marker
+  has_debug_line "$output" "$path" \
+    || fail "$source has no [DEBUG] error line for $path"
+  for marker in "SMOKE_ERR_REF_$RUN_ID" "SMOKE_ERR_Q_$RUN_ID" "smoke.test"; do
+    if grep -qF -- "$marker" <<<"$output"; then
+      fail "$source leaked '$marker': $(grep -F -- "$marker" <<<"$output" | head -n 1)"
+    fi
+  done
+}
+
+# Asserts a request's Referer and query string reach no line of the tent output,
+# Apache error-log lines included. The probe is a request no standalone rule
+# matches, so Tent's MissingRequestHandler logs it at LOG_LEVEL=debug (the
+# default). Fragile: it stops producing a line if standalone ever sets Tent's
+# LOG_LEVEL above debug, or if a Kerghan rule starts matching non-GET requests to
+# arbitrary paths. TENT_ERROR_LOG_FORMAT=stock (the Referer suffix) makes this
+# check fail, which is how it was shown to bite.
+check_error_log_redaction() {
+  local path="/smoke-err-$RUN_ID" tent_log="$LOG_DIR/tent.log" compose_logs
+  log "checking that the error log holds no Referer or query string"
+  curl -s -o /dev/null --max-time 10 -X POST \
+    -H "Referer: https://smoke.test/secret?token=SMOKE_ERR_REF_$RUN_ID" \
+    "$BASE_URL$path?token=SMOKE_ERR_Q_$RUN_ID" || true
+
+  poll_until log_has_debug_line "$tent_log" "$path" \
+    || fail "$tent_log did not get the [DEBUG] error line for $path within 10s"
+  check_error_lines "tent.log" "$(cat "$tent_log")" "$path"
+
+  compose_logs=$(docker exec -w /vault "$CONTAINER" docker compose logs --no-color tent 2>&1) \
+    || fail "docker compose logs tent failed: $compose_logs"
+  check_error_lines "docker compose logs tent" "$compose_logs" "$path"
+}
+
 # Asserts the collector wrote both files with the expected shape and rights.
 check_log_files() {
   local name file bad
@@ -446,6 +498,7 @@ curl -s -o /dev/null "$BASE_URL$log_path" || true
 wait_for_log_line "$LOG_DIR/tent.log" "$log_path"
 check_log_files
 check_access_log_redaction
+check_error_log_redaction
 
 log "killing the collector; it must come back and keep appending"
 docker exec -w /vault "$CONTAINER" docker compose exec -T logs pkill -f collect.sh >/dev/null 2>&1 || true
@@ -469,4 +522,4 @@ wait_for_log_line "$LOG_DIR/tent.log" "$log_path"
 wait_for_log_line "$LOG_DIR/tent.log" "$log_path2"
 
 SUCCESS=true
-log "OK: $IMAGE boots, identifies as Kerghan on /health.json, serves /, keeps query strings, Referer and Basic passwords out of the access logs, and keeps data across a restart"
+log "OK: $IMAGE boots, identifies as Kerghan on /health.json, serves /, keeps query strings, Referer and Basic passwords out of the access logs, and Referer and query strings out of the error log, and keeps data across a restart"
