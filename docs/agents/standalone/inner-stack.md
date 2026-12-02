@@ -66,31 +66,44 @@ In `tent.log` each line starts with the collector's timestamp:
 ```
 
 - The request field holds the method, path and protocol. The query string and the `Referer` are
-  not logged in the access line (for error-log lines, see the known gap below), and the HTTP Basic
-  password never is. `%D` is the request duration in microseconds. `kerghan logs` and
-  `kerghan compose logs tent` show the same shape.
+  not logged in the access line, and the HTTP Basic password never is. `%D` is the request
+  duration in microseconds. `kerghan logs` and `kerghan compose logs tent` show the same shape.
 - `safe` is the only access-log format in standalone, by design: the `tent` service passes no
   `TENT_ACCESS_LOG_FORMAT` and mounts no `/etc/apache2/tent.d/` drop-in. Kerghan ships no Apache
   configuration of its own.
-- **Known gap:** Apache **error**-log lines (the `[<module>:<level>]` ones, for example
-  `[php:notice]`), which reach the same output and so `tent.log`, can still end with
-  `referer: <value>`, query string included, until
-  [#622](https://github.com/darthjee/kerghan/issues/622)
-  ([darthjee/tent#356](https://github.com/darthjee/tent/issues/356)). #622 removes this note.
-- **Accepted residuals:** the HTTP Basic user name is logged (`%u`; Kerghan never uses Basic
-  auth), so are tokens placed in the path (no Kerghan route carries one), and `%h` is the client
-  address, which is personal data.
+- **Error log:** since Tent 1.5.0, the `tent` service's Apache error lines (the
+  `[<module>:<level>]` ones, for example `[php:notice]`), which reach the same output and so
+  `tent.log`, use Tent's `safe`
+  [error-log format](../external/tent/reference.md#error-log): no `, referer: <value>` suffix,
+  and every other field kept in Apache's order. The format is
+  `[%{u}t] [%-m:%l] [pid %P:tid %{g}T] %7F: %E: [client\ %a] %M`. Standalone passes no
+  `TENT_ERROR_LOG_FORMAT` and mounts no drop-in, so `safe` is the only error-log format, by
+  design.
+- **Accepted residuals:** in access lines, the HTTP Basic user name is logged (`%u`; Kerghan
+  never uses Basic auth), so are tokens placed in the path (no Kerghan route carries one), and
+  `%h` is the client address, which is personal data. Error lines can still hold:
+  - the `[client ip:port]` field (personal data, like `%h`);
+  - secrets placed in the path;
+  - request data inside Apache's own messages (for example `AH00126: Invalid URI in request …`
+    for a malformed request, query string included);
+  - free text Tent does not control (PHP diagnostics, `OutputGuard failure message:`,
+    cache-refresh exception reasons).
 - **Lines logged before the upgrade** keep their old format. An instance upgraded from a Tent
   older than 1.4.0 still has `combined` lines, query strings and `Referer` included, in
-  `tent.log` and `tent.log.1` to `tent.log.5` until rotation ages them out. Operators who had the
-  OAuth App or GitHub App integrations enabled can delete the old `tent.log*` files by hand.
+  `tent.log` and `tent.log.1` to `tent.log.5` until rotation ages them out. Likewise, error lines
+  written by a Tent older than 1.5.0 keep their `referer: <value>` suffix, query string included,
+  in those files until rotation ages them out. Operators who had the OAuth App or GitHub App
+  integrations enabled can delete the old `tent.log*` files by hand.
 - `kerghan.log` does not depend on Tent: the backend's request line holds the path only, never the
   query string.
 - An external `combined` parser pointed at `tent.log` or at `kerghan compose logs tent` must be
   adapted: after the status and bytes, `%D "<user agent>"` replaces
   `"<referer>" "<user agent>"`.
+- An external error-log parser must allow for one change: error lines lost their trailing
+  `, referer: <value>`, and nothing else changed in their shape.
 
-The smoke test checks the access lines (see [Testing](release-and-caveats.md#testing)).
+The smoke test checks the access lines and the error lines (see
+[Testing](release-and-caveats.md#testing)).
 
 ### MySQL 9.3 to 8.4.11 migration
 
