@@ -147,6 +147,21 @@ files:
 docs/agents/plans/<issue_id>_<topic>/<related_files>.md
 ```
 
+### Specs (`docs/agents/specs/`)
+
+Temporary feature specs: the agreed definition of a multi-issue feature that its implementation
+sub-issues build against. Unlike issues and plans, a spec is not tied to one issue. Each feature
+gets its own folder with a `README.md` index plus files split by concern:
+
+```
+docs/agents/specs/<feature>/README.md
+docs/agents/specs/<feature>/<concern>.md
+```
+
+When the feature is done, its lasting content is folded into the permanent docs and the folder is
+deleted. Every spec, active or completed, is listed in [`docs/agents/specs.md`](docs/agents/specs.md),
+the permanent specs hub that defines this lifecycle and its conventions.
+
 ## Specialist agents
 
 See `.claude/agents/` for the full roster (`architect`, `backend`, `infra`, `frontend`, `proxy`,
