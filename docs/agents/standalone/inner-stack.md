@@ -166,10 +166,12 @@ docker exec <vault> docker volume rm <project>_mysql-data
 | `/var/www/html/static` | built at image build time | The built frontend (`yarn build`) |
 | `/var/www/html/extension` | copied from `proxy/extension/` at image build time | Kerghan's Tent middlewares (`loader.php` and `lib/`, no tests) |
 
-- The Tent standalone configuration mirrors `proxy/prod_configuration/` (same rules, middlewares
-  and CSP; `*.json` to the backend, static files otherwise, no Navi, no `/admin`). Only its
-  committed `locals.php` (no secrets) differs. **Keep it in sync** with
-  `proxy/prod_configuration/` when the production rules change.
+- The Tent standalone configuration uses the production rules (same rules, middlewares and CSP;
+  `*.json` to the backend, static files otherwise, no Navi, no `/admin`). No `rules/` folder is
+  committed under `standalone/vault/tent/configuration/`: the image build copies
+  `proxy/prod_configuration/rules/` into `/vault/tent/configuration/rules/`, so change the rules
+  there. The repo tree keeps only `configure.php`, which requires them, and the standalone
+  `locals.php` (no secrets).
 - The backend rule sets `connect_timeout: 2` / `timeout: 10`, as in production (see
   [Backend timeouts](../architecture/proxy.md#backend-timeouts)). When the backend is down or
   restarting, `*.json` routes answer an empty `502`. When it hangs past 10s, they answer `504`.
@@ -241,9 +243,10 @@ file's "fixed values are literals" rule, kept as an escape hatch.
 - **`frontend`** stage: `FROM --platform=$BUILDPLATFORM darthjee/vite_kerghan-base:0.1.2`, runs
   `yarn build`. That base tag is amd64-only, so an arm64 build host runs it under emulation.
 - **`standalone`** (online): `FROM darthjee/vault:0.4.0` (pinned by digest, the `vault` key of
-  `images`); copies `standalone/vault/` to `/vault`, the built frontend to `/vault/tent/static/` and
-  the Tent extension to `/vault/tent/extension/`; writes `/vault/.env` (`KERGHAN_VERSION` is a build
-  arg, default `latest`; the image references come from `images`, see
+  `images`); copies `standalone/vault/` to `/vault`, the Tent rules from
+  `proxy/prod_configuration/rules/` to `/vault/tent/configuration/rules/`, the built frontend to
+  `/vault/tent/static/` and the Tent extension to `/vault/tent/extension/`; writes `/vault/.env`
+  (`KERGHAN_VERSION` is a build arg, default `latest`; the image references come from `images`, see
   [`/vault/.env`](#vaultenv-and-image-pins)). Vault pulls the inner images on the first start.
 - **`standalone-offline`**: `FROM standalone`; copies `standalone/images/<arch>/` (picked by
   `TARGETARCH`, `amd64` when unset) to `/vault/images/`, rewrites `/vault/.env` to plain

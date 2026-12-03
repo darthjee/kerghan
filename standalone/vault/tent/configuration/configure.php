@@ -3,9 +3,11 @@
 /**
  * Tent configuration for the standalone (Vault) stack.
  *
- * Mirrors proxy/prod_configuration/ and must be kept in sync with it: same
- * rules, same middlewares, same CSP. Only locals.php differs (committed here,
- * no secrets). No Navi and no /admin in standalone.
+ * The rules are the production ones: the rules/ folder is not kept here, it is
+ * copied from proxy/prod_configuration/rules/ at image build time (see
+ * dockerfiles/kerghan_standalone/Dockerfile). Only locals.php is specific to
+ * standalone (committed here, no secrets). No Navi and no /admin in
+ * standalone.
  *
  * The custom middlewares used by the rules (CanonicalHostHeaderMiddleware,
  * SetClientIpMiddleware, CacheControlMiddleware, SetResponseHeadersMiddleware,

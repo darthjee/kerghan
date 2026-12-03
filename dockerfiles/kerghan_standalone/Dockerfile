@@ -33,6 +33,8 @@ FROM darthjee/vault:0.4.0@sha256:72621abb568715064f26cc6a11f2cb7e55a4121cf14ff0d
 ARG KERGHAN_VERSION=latest
 
 COPY standalone/vault/ /vault/
+# Tent rules: single source in proxy/prod_configuration/rules/, issue #630.
+COPY proxy/prod_configuration/rules/ /vault/tent/configuration/rules/
 COPY --from=frontend /home/node/app/dist/ /vault/tent/static/
 # Kerghan's custom Tent middlewares (runtime code only, no tests), used by
 # the standalone Tent rules. Mounted into the stock Tent image.
