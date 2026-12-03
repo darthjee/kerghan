@@ -3,11 +3,20 @@
 # Publishes the kerghan client release assets to the GitHub release of
 # <CIRCLE_TAG> on darthjee/kerghan:
 #
-#   kerghan          standalone/bin/kerghan
+#   kerghan          standalone/bin/kerghan, stamped with the image digests
 #   install.sh       standalone/install.sh
 #   config.example   standalone/config.example
 #   SHA256SUMS       sha256sum of the three files above (bare basenames, so
 #                    `sha256sum -c SHA256SUMS` works next to the downloads)
+#
+# The staged copy of the client (never standalone/bin/kerghan itself) gets its
+# empty KERGHAN_IMAGE_DIGEST="" / KERGHAN_IMAGE_DIGEST_OFFLINE="" lines stamped
+# with the multi-arch index digests of darthjee/kerghan-standalone:<CIRCLE_TAG>
+# and :<CIRCLE_TAG>-offline, read from release/standalone-digests (written by
+# bin/release_kerghan_standalone.sh in the release-kerghan-standalone job and
+# handed over through the CircleCI workspace). SHA256SUMS covers the stamped
+# client. A missing or malformed digest fails the release: an unstamped client
+# is never shipped.
 #
 # The release is created when it does not exist yet; assets are uploaded with
 # --clobber so a re-run replaces them. `gh` reads GITHUB_TOKEN directly.
@@ -19,6 +28,9 @@ CLI=standalone/bin/kerghan
 INSTALLER=standalone/install.sh
 CONFIG_EXAMPLE=standalone/config.example
 ASSETS="kerghan install.sh config.example"
+# Index digests of the pushed standalone images (online= / offline= lines).
+DIGESTS_FILE=release/standalone-digests
+DIGEST_PATTERN='^sha256:[0-9a-f]{64}$'
 
 function require_tag() {
   if [ -z "${CIRCLE_TAG:-}" ]; then
@@ -62,14 +74,99 @@ function check_pins() {
   done
 }
 
-# Copies the assets into <dir> under their release basenames and writes
-# SHA256SUMS there.
+# read_digest <online|offline> - prints that digest of DIGESTS_FILE, failing
+# unless the file holds exactly one such line with a sha256:<64 hex> value.
+function read_digest() {
+  local key=$1
+  local count
+  local digest
+
+  if [ ! -f "$DIGESTS_FILE" ]; then
+    echo "$DIGESTS_FILE is missing: the release-kerghan-standalone job" \
+      "writes it and hands it over through the CircleCI workspace." >&2
+    exit 1
+  fi
+
+  count=$(grep -c "^$key=" "$DIGESTS_FILE" || true)
+  if [ "$count" != 1 ]; then
+    echo "$DIGESTS_FILE must hold exactly one $key= line (found $count)." >&2
+    exit 1
+  fi
+
+  digest=$(sed -n "s/^$key=//p" "$DIGESTS_FILE")
+  if ! echo "$digest" | grep -qE "$DIGEST_PATTERN"; then
+    echo "The $key= digest of $DIGESTS_FILE is not sha256:<64 hex>: '$digest'." >&2
+    exit 1
+  fi
+
+  echo "$digest"
+}
+
+# Fails unless <file> holds each empty stamp line exactly once.
+function check_stamp_lines() {
+  local file=$1
+  local line
+  local count
+
+  for line in 'KERGHAN_IMAGE_DIGEST=""' 'KERGHAN_IMAGE_DIGEST_OFFLINE=""'; do
+    count=$(grep -cxF "$line" "$file" || true)
+    if [ "$count" != 1 ]; then
+      echo "$file must hold the line $line exactly once (found $count):" \
+        "cannot stamp the image digests." >&2
+      exit 1
+    fi
+  done
+}
+
+# stamp_digests <file> <online digest> <offline digest> - fills the empty stamp
+# lines of <file> in place. Portable sed (GNU and BusyBox): written to a temp
+# file, then copied back over <file> so its mode is kept.
+function stamp_digests() {
+  local file=$1
+  local online=$2
+  local offline=$3
+
+  sed -e "s/^KERGHAN_IMAGE_DIGEST=\"\"\$/KERGHAN_IMAGE_DIGEST=\"$online\"/" \
+    -e "s/^KERGHAN_IMAGE_DIGEST_OFFLINE=\"\"\$/KERGHAN_IMAGE_DIGEST_OFFLINE=\"$offline\"/" \
+    "$file" > "$file.stamping"
+  cat "$file.stamping" > "$file"
+  rm -f "$file.stamping"
+}
+
+# Fails unless <file> carries both stamp lines exactly once, each with a
+# well-formed digest.
+function check_stamped() {
+  local file=$1
+  local key
+  local count
+
+  for key in KERGHAN_IMAGE_DIGEST KERGHAN_IMAGE_DIGEST_OFFLINE; do
+    count=$(grep -cE "^$key=\"sha256:[0-9a-f]{64}\"\$" "$file" || true)
+    if [ "$count" != 1 ] || [ "$(grep -c "^$key=" "$file" || true)" != 1 ]; then
+      echo "$file does not carry a stamped $key=\"sha256:<64 hex>\" line:" \
+        "refusing to ship an unstamped client." >&2
+      exit 1
+    fi
+  done
+}
+
+# Copies the assets into <dir> under their release basenames, stamps the image
+# digests into the staged client and writes SHA256SUMS there.
 function stage() {
   local dir=$1
+  local online
+  local offline
+
+  online=$(read_digest online) || exit 1
+  offline=$(read_digest offline) || exit 1
+  check_stamp_lines "$CLI"
 
   cp "$CLI" "$dir/kerghan"
   cp "$INSTALLER" "$dir/install.sh"
   cp "$CONFIG_EXAMPLE" "$dir/config.example"
+
+  stamp_digests "$dir/kerghan" "$online" "$offline"
+  check_stamped "$dir/kerghan"
 
   (
     cd "$dir"
@@ -133,12 +230,15 @@ function release() {
   upload "$dir"
 }
 
-ACTION=${1:-}
+# Runs only when executed, not when sourced (the bats tests source it).
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  ACTION=${1:-}
 
-case $ACTION in
-  "release") release ;;
-  *)
-    echo "Usage: $0 release"
-    exit 1
-    ;;
-esac
+  case $ACTION in
+    "release") release ;;
+    *)
+      echo "Usage: $0 release"
+      exit 1
+      ;;
+  esac
+fi
