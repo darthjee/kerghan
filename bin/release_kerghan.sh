@@ -8,7 +8,8 @@
 #
 #   kerghan=sha256:<index digest of darthjee/kerghan:<CIRCLE_TAG>>
 #
-# The release-kerghan-standalone job (bin/release_kerghan_standalone.sh) pins the
+# The build-and-release job (scripts/deploy.sh) deploys that digest to Render, and
+# the release-kerghan-standalone job (bin/release_kerghan_standalone.sh) pins the
 # inner image of the standalone distribution to it. The file is never committed
 # (release/ is ignored).
 

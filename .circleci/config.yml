@@ -66,9 +66,9 @@ workflows:
             - frontend-checks
             - proxy_extension_tests
             - scripts_tests
-            # release-kerghan publishes darthjee/kerghan:<tag>, the image the thin Render
-            # Dockerfile (dockerfiles/production_kerghan/Dockerfile) is FROM; it requires the
-            # production-base jobs itself, so that ordering stays transitive.
+            # release-kerghan publishes darthjee/kerghan:<tag> and records its index digest,
+            # which this job deploys to Render; it requires the production-base jobs itself, so
+            # that ordering stays transitive.
             - release-kerghan
           filters: &tags_only
             tags:
@@ -402,8 +402,8 @@ jobs:
   # manifest under the app's semver tag and `latest` (see the "Standalone distribution" entry in
   # docs/agents/specs.md). Pinned machine image so docker buildx is guaranteed to be available.
   # The multi-arch index digest of the pushed tag is written to release/kerghan-digest and
-  # persisted to the workspace for release-kerghan-standalone, whose online image pins its inner
-  # darthjee/kerghan to it.
+  # persisted to the workspace for build-and-release, which deploys that digest to Render, and
+  # for release-kerghan-standalone, whose online image pins its inner darthjee/kerghan to it.
   release-kerghan:
     machine:
       image: ubuntu-2204:current
@@ -474,18 +474,20 @@ jobs:
             bin/release_kerghan_assets.sh release
 
   # Deploys the backend to Render for the tag that triggered this workflow. The Render service is
-  # Git-backed: scripts/deploy.sh first checks that dockerfiles/production_kerghan/Dockerfile is
-  # `FROM darthjee/kerghan:<tag>` (pinned by scripts/bump_version.sh; the image is published by
-  # release-kerghan), then moves the service branch to the tag, requests a deploy (Render builds
-  # that thin Dockerfile from the tag) and blocks (watch_deployment) until it reaches "live"; a
-  # failed status fails the job. There is no rollback command. Pinned to the ubuntu-2204:current
-  # machine image (curl 7.81, jq preinstalled): scripts/render.sh uses `curl --fail-with-body`,
-  # which needs curl >= 7.76 and is unknown to the legacy default image behind `machine: true`.
+  # image-backed: scripts/deploy.sh reads the index digest release-kerghan pushed
+  # (release/kerghan-digest, from the attached workspace; without a valid one the job fails before
+  # any Render API call), requests a deploy of docker.io/darthjee/kerghan@<digest> and blocks
+  # (watch_deployment) until it reaches "live"; a failed status fails the job. There is no
+  # rollback command. Pinned to the ubuntu-2204:current machine image (curl 7.81, jq
+  # preinstalled): scripts/render.sh uses `curl --fail-with-body`, which needs curl >= 7.76 and is
+  # unknown to the legacy default image behind `machine: true`.
   build-and-release:
     machine:
       image: ubuntu-2204:current
     steps:
       - checkout
+      - attach_workspace:
+          at: .
       - run:
           name: Deploy release tag to Render
           command: scripts/deploy.sh deploy
