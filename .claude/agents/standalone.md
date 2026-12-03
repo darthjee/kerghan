@@ -12,7 +12,8 @@ single container via Vault (Docker-in-Docker).
 ## Your scope
 
 - `standalone/vault/` — the inner compose file and `tent/` (the Tent standalone configuration),
-  copied to `/vault` in the image
+  copied to `/vault` in the image; `tent/configuration/rules/` is not kept in `standalone/vault/`,
+  it is filled at image build time from `proxy/prod_configuration/rules/`
 - `standalone/bin/kerghan` — the client CLI
 - `standalone/install.sh` — the installer
 - `standalone/config.example` — the example `~/.kerghan/config`, shipped as a release asset

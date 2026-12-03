@@ -67,11 +67,12 @@ another service. The `Server` header is printed, never used to decide.
 `<version>` is the `version` field of the body, shown only when it has the form `<n>.<n>.<n>`;
 otherwise (absent, as it may be, or anything else) nothing is shown.
 
-The `5xx` case comes from the Tent fallback (#613): the probe rule `rules/probes.php` (identical in
-the dev, prod and standalone configuration trees) proxies `GET`/`HEAD` on `/health.json` and
-`/ready.json` to the backend with a 1s connect timeout, a 2s total timeout and no cache, and
-`ProbeFallbackMiddleware` rewrites Tent's empty `502` (backend unreachable) or `504` (backend hung)
-into a fixed, `no-store` body carrying the marker:
+The `5xx` case comes from the Tent fallback (#613): the probe rule
+`proxy/prod_configuration/rules/probes.php` (its single source, used by the dev, prod and standalone
+configurations) proxies `GET`/`HEAD` on `/health.json` and `/ready.json` to the backend with a 1s
+connect timeout, a 2s total timeout and no cache, and `ProbeFallbackMiddleware` rewrites Tent's
+empty `502` (backend unreachable) or `504` (backend hung) into a fixed, `no-store` body carrying the
+marker:
 
 - `/health.json`: `{"app":"kerghan","status":"down"}`
 - `/ready.json`: `{"app":"kerghan","status":"down","checks":{"database":"unknown","workers":"unknown"}}`
