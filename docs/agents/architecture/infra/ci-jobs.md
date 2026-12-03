@@ -20,7 +20,7 @@ The CircleCI job table and per-job details. Part of the [infra architecture hub]
 | `standalone_tests` | `bats/bats:1.11.0` | every push | bats suite for the standalone client and installer (`bats standalone/test`) |
 | `scripts_tests` | `bats/bats:1.11.0` | every push | bats suite for the Render deploy scripts, the image bump scripts, `bin/image.sh` and the image release scripts (`bats scripts/test`), then the offline pin check `scripts/bump_image.sh --check` (see [Image pins](ci-setup.md#image-pins)); locally `docker-compose run --rm scripts_tests` |
 | `image_drift` | machine (`ubuntu-2204:current`) | weekly scheduled pipeline only | `scripts/bump_image.sh --drift`, in the `image-drift` workflow: fails listing each pin whose tag now resolves to another digest. Uses no context, no registry login and no credential (CircleCI still injects project-level variables and SSH keys) — see [Drift and security patches](ci-setup.md#drift-and-security-patches) |
-| `build-and-release` | machine (`ubuntu-2204:current`, for `curl --fail-with-body`) | tag only | Requires `release-kerghan`. Checks the thin Render Dockerfile is `FROM darthjee/kerghan:<tag>`, moves the Render service branch to the tag and triggers a deploy (`scripts/deploy.sh deploy`), blocks until it reports "live" — see "Render deploy" |
+| `build-and-release` | machine (`ubuntu-2204:current`, for `curl --fail-with-body`) | tag only | Requires `release-kerghan`. Deploys to Render the image digest that job recorded in the workspace (`scripts/deploy.sh deploy`), blocks until it reports "live" — see "Render deploy" |
 | `upload_proxy_files` | `darthjee/tent:1.5.0` | tag only | Uploads Tent proxy runtime to the SSH deploy host's staging dir |
 | `upload_fe_files` | `darthjee/vite_kerghan-base:0.1.2` | tag only | Builds the Vite frontend, uploads the static output to the staging dir |
 | `upload_extension` | `darthjee/tent:1.5.0` | tag only | Uploads the proxy PHP extension (test files stripped) |
@@ -112,10 +112,9 @@ for which Docker Hub credentials are actually wired up.
 The leaf images keep their `dockerfiles/` folder names but are tagged differently (#339):
 `dockerfiles/kerghan/` builds the local dev image `darthjee/dev_kerghan` (compose `base` /
 `base_build`, `make build`), and `dockerfiles/release_kerghan/` builds the production image
-`darthjee/kerghan` (compose `base_prod` / `base_prod_build`). `dockerfiles/production_kerghan/`
-only holds the thin Dockerfile Render builds (`FROM darthjee/kerghan:<tag>`, see "Render
-deploy"). `darthjee/kerghan` is published to Docker Hub by `release-kerghan` (see below);
-`darthjee/dev_kerghan` is never pushed.
+`darthjee/kerghan` (compose `base_prod` / `base_prod_build`). `darthjee/kerghan` is published to
+Docker Hub by `release-kerghan` (see below) and deployed to Render by digest (see "Render
+deploy"); `darthjee/dev_kerghan` is never pushed.
 
 Before #339 the dev image was tagged `darthjee/kerghan`. A developer who still has that old local
 tag would have `base_prod` run the stale dev image under the production tag, so remove it and

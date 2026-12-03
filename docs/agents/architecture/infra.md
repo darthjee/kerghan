@@ -13,7 +13,7 @@ equivalents — Kerghan doesn't warm the Navi cache from CI yet, see `docs/agent
 - **Every push** — test and lint jobs (`backend_tests`, `backend_db_tests`, `backend_checks`,
   `jasmine`, `frontend-checks`, `proxy_extension_tests`, `standalone_tests`, `scripts_tests`).
 - **Semver tag pushes only** (`\d+\.\d+\.\d+`) — the release chain: `build-and-release`,
-  `release-kerghan` (production image + Render deploy), `release-kerghan-standalone`,
+  `release-kerghan` (production image, deployed to Render by digest), `release-kerghan-standalone`,
   `release-kerghan-assets` and `release`, all gated by the shared `tags_only` filter.
 - **Base-image publishes** — the `release-image` jobs run on every push but are no-ops unless
   the push is a tag and the base Dockerfiles, `bin/image.sh` or the base image pins changed.

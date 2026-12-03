@@ -42,7 +42,7 @@ docker-compose run --rm circleci config process .circleci/config.yml   # expande
 
 | Script | Purpose |
 |--------|---------|
-| `scripts/deploy.sh` | Deploy a release tag to Render.com and wait for `live`: `deploy` (CI, uses `CIRCLE_TAG`), `force_deploy <tag>` (skips the latest-tag check); both check the thin Dockerfile's `FROM` tag, move the service branch to the tag and trigger a deploy. Also `watch`, `service_id` |
+| `scripts/deploy.sh` | Deploy a release to Render.com by image digest and wait for `live`: `deploy` (CI, uses `CIRCLE_TAG` and the digest of `release/kerghan-digest`), `force_deploy <tag> <digest>` (skips the latest-tag check; the digest is mandatory) — see [Render deploy](releases.md#render-deploy). Also `watch`, `service_id` |
 | `scripts/render.sh` | Render.com API helpers (sourced by `deploy.sh`) |
 | `scripts/test/` | bats suite for `deploy.sh`/`render.sh` (stubbed `curl`), and, with a stubbed `docker`, the bump scripts, `bin/image.sh` and both release scripts, run by `scripts_tests` |
 | `scripts/bump_version.sh` | Bump the version string across the repo |
@@ -178,7 +178,8 @@ scripts/bump_tent.sh --check   # same as scripts/bump_image.sh --check
 ## Migrations on production boot
 
 `dockerfiles/release_kerghan/Dockerfile` sets `dockerfiles/release_kerghan/entrypoint.sh`
-as its `ENTRYPOINT` (inherited by the thin Render Dockerfile). On container start, the entrypoint runs `yarn migration:run` first and,
+as its `ENTRYPOINT` (Render runs that image, see [Render deploy](releases.md#render-deploy)). On
+container start, the entrypoint runs `yarn migration:run` first and,
 because it's a `set -e` `/bin/sh` script, any migration failure aborts immediately with a
 non-zero exit — `node dist/main.js` (invoked via `exec`, so it replaces the shell as PID 1) never
 runs against a broken/partial schema. This applies only to the production image; the dev/test
