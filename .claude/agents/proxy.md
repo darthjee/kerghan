@@ -9,8 +9,11 @@ app.
 
 ## Your scope
 
-- `proxy/dev_configuration/` — PHP routing rules for development (mounted into `kerghan_proxy`)
-- `proxy/prod_configuration/` — PHP routing rules for production (uploaded during release)
+- `proxy/dev_configuration/` — PHP routing configuration for development (mounted into
+  `kerghan_proxy`); its only own rule is `rules/frontend.php`
+- `proxy/prod_configuration/` — PHP routing rules for production (uploaded during release). Its
+  `rules/` folder is the single source of the shared rules: dev loads them through the read-only
+  `../shared_rules` mount, and the standalone image copies the folder in at build time
 - `proxy/extension/lib/` — custom PHP middleware/handler/support classes
 - `proxy/extension/tests/` — PHPUnit tests for the extension
 - `phpcs.xml` (repository root) — the PSR-12 PHPCS ruleset for `proxy/`, also read by Codacy
@@ -56,6 +59,10 @@ Both dev and prod configurations follow the same order (defined in `configure.ph
    cache, `ProbeFallbackMiddleware`; before `backend.php`, which matches every `*.json`
 3. `rules/backend.php` — routes `*.json` requests to the NestJS backend
 4. `rules/redirects.php` — catch-all: `GET /path → /#/path` (302) — **always last**
+
+Prod and standalone load all four from `rules/`. Dev loads `rules/frontend.php` from its own tree
+and the other three from `../shared_rules/` (`proxy/prod_configuration/rules/`). Edit a shared
+rule there and never copy it into another tree.
 
 There is no `rules/admin.php` — Kerghan has no admin UI (see `docs/agents/product.md`). Do not
 add one without a corresponding product decision.
