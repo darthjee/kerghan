@@ -54,8 +54,8 @@
 
 | Subdirectory / File | Description |
 |---|---|
-| `dev_configuration/` | Dev routing rules: `configure.php`, `locals.php`, `rules/{frontend,backend,redirects}.php` |
-| `prod_configuration/` | Prod routing rules — same shape, host-specific vars via `locals.php.sample` |
+| `dev_configuration/` | Dev routing config: `configure.php`, `locals.php`, `rules/frontend.php` (the other rules are loaded from `prod_configuration/rules/`) |
+| `prod_configuration/` | Prod routing rules: `configure.php`, host-specific vars via `locals.php.sample`, and the canonical `rules/{frontend,probes,backend,redirects}.php`, shared with dev and standalone |
 | `extension/lib/` | Custom PHP middleware (`CacheControlMiddleware`, `CanonicalHostHeaderMiddleware`, `SetClientIpMiddleware`, `TestHeaderMiddleware`) + `cache/DomainHash.php` — trimmed to backend-agnostic classes only, no upload/admin-staff code |
 | `extension/tests/` | PHPUnit tests, mirrors `extension/lib/` |
 
@@ -66,7 +66,7 @@ Owned by the `standalone` agent. See [standalone.md](standalone.md) for how the 
 | Subdirectory / File | Description |
 |---|---|
 | `vault/docker-compose.yml` | The inner compose stack (`mysql`, `kerghan`, `tent`) and the backend's environment allowlist; copied to `/vault` in the image |
-| `vault/tent/configuration/` | Tent standalone configuration (`configure.php`, `locals.php`, `rules/{frontend,backend,redirects}.php`), mirroring `proxy/prod_configuration/` |
+| `vault/tent/configuration/` | Tent standalone configuration (`configure.php`, `locals.php`); the image build copies its `rules/` from `proxy/prod_configuration/rules/` |
 | `vault/tent/static/`, `vault/tent/extension/`, `vault/.env` | Written by the image build (built frontend, Tent extension from `proxy/extension/`, `KERGHAN_VERSION` and the pinned `TENT_IMAGE`/`LOGS_IMAGE`/`MYSQL_IMAGE`/`MYSQL_LEGACY_IMAGE`); git-ignored |
 | `bin/kerghan` | The `kerghan` client CLI (wraps the `vault` CLI) |
 | `install.sh` | The client installer, shipped as a release asset |

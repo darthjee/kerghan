@@ -6,7 +6,7 @@ the health probes.
 ## Routing convention
 
 Every route the backend exposes must end in `.json` — Tent's `backend.php` rule
-(`proxy/dev_configuration/rules/backend.php`) only forwards requests whose URI `ends_with`
+(`proxy/prod_configuration/rules/backend.php`) only forwards requests whose URI `ends_with`
 `.json` to the backend; anything else falls through to the frontend/static catch-all. This
 applies to **every** route, including ones that don't look like a resource fetch at a glance
 (e.g. `POST /auth/login.json`, not `POST /auth/login`) — verify a new route end-to-end through a

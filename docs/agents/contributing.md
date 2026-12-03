@@ -90,7 +90,7 @@ opening a PR.
   under the module's `tests/` folder, never colocated next to the source file — see
   [Architecture — Backend](architecture/backend.md) for the full stack/layout.
 - **Every route ends in `.json`:** Tent only forwards `.json`-suffixed requests to the backend
-  (`proxy/dev_configuration/rules/backend.php`) — verify a new route through a live
+  (`proxy/prod_configuration/rules/backend.php`) — verify a new route through a live
   `kerghan_proxy` container, not just by hitting the backend directly, before considering it
   done.
 - **Dependency injection only:** classes never read env vars or import global state themselves

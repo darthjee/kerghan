@@ -170,23 +170,23 @@ live check against the dev stack), then move the version in this file by hand:
      without `X-Skip-Cache` would then be cached and served to everyone.
    - **Workaround**: Kerghan's `CanonicalHostHeaderMiddleware` turns every casing into a single
      `Host`, which closes this. It belongs in `prependMiddlewares` (under `middlewares` it would
-     run after the rename) of every upstream-contacting `*.json` rule in all three trees (dev,
-     production and standalone): `rules/backend.php` and the probe rule `rules/probes.php`.
+     run after the rename) of every upstream-contacting `*.json` rule: `rules/backend.php` and the
+     probe rule `rules/probes.php`, each a single file in `proxy/prod_configuration/rules/` that
+     dev, production and standalone share.
      With several casings the first occurrence wins; the image's Apache already answers such a
      request with `400`. The redirect rules also use `default_proxy` but never contact the
      upstream. `proxy/extension/tests/proxy/HostHeaderForwardingTest.php` checks the chain and
-     loads the real `rules/backend.php` from all three trees. Recheck it on a Tent upgrade, and remove it once
-     Tent matches the name case-insensitively.
+     loads the real `rules/backend.php`. Recheck it on a Tent upgrade, and remove it once Tent
+     matches the name case-insensitively.
 3. **Single-entry `X-Forwarded-For`**: Kerghan's `SetClientIpMiddleware` replaces it with
    `REMOTE_ADDR` and nothing later in Tent's chain appends to it (the image doesn't enable
    `mod_remoteip`). Standalone automatic login through the IP allowlist, with
    `KERGHAN_TRUSTED_PROXY_HOPS=1`, depends on it: a client-controlled entry would be an
    authentication bypass. It belongs in `prependMiddlewares` of every upstream-contacting `*.json`
-   rule in all three trees (`rules/backend.php` and `rules/probes.php`), even where caching is
+   rule (the shared `rules/backend.php` and `rules/probes.php`), even where caching is
    off: under `middlewares` it runs after the built-in cache, so a cache refresh (item 4) would
    send the client's own header. `proxy/extension/tests/proxy/ClientIpForwardingTest.php` checks
-   both a forwarded request and a refresh, and loads the real `rules/backend.php` from all three
-   trees.
+   both a forwarded request and a refresh, and loads the real `rules/backend.php`.
 4. **Shared cache and `skip_cache_header`**: every 2xx `*.json` response is shared-cached by path
    and query string, never separated by caller or request body, unless it carries `X-Skip-Cache`.
    That header keeps `user-scoped` and `never` responses out of the shared cache. Don't rely on the
