@@ -9,13 +9,15 @@
 #
 # /vault/.env (written by the image build, no secrets) provides:
 #   TENT_IMAGE          - darthjee/tent image of the tent service
-#   KERGHAN_VERSION     - darthjee/kerghan tag baked into this image
+#   KERGHAN_IMAGE       - darthjee/kerghan image of the kerghan service
 #   LOGS_IMAGE          - docker CLI image for the logs collector service
 #   MYSQL_IMAGE         - image of the mysql service
 #   MYSQL_LEGACY_IMAGE  - image of the mysql-legacy service
-# The *_IMAGE values come from the root `images` pins file: the online image
-# holds <repo>:<tag>@sha256:<index digest> references, the offline image plain
-# <repo>:<tag> references matching its preloaded tarballs.
+# The online image holds <repo>:<tag>@sha256:<index digest> references, the
+# offline image plain <repo>:<tag> references matching its preloaded tarballs.
+# KERGHAN_IMAGE is built by the image build from the release tag and the digest
+# the release pushed (a local build without a digest keeps the plain tag); the
+# other *_IMAGE values come from the root `images` pins file.
 #
 # Environment allowlist rule: the `kerghan` service only receives the
 # variables listed in its `environment:` below. Fixed values are literals, so
@@ -25,10 +27,10 @@
 # reaches the backend; add it here when the backend gains a new one.
 #
 # The image variables are the documented exception to the literals: compose
-# prefers the environment over /vault/.env, so a *_IMAGE set in kerghan.env
-# (which reaches the Vault container through --env-file) replaces the pinned
-# reference. It is an escape hatch: overriding one means running an unpinned
-# image, at the user's own responsibility.
+# prefers the environment over /vault/.env, so a *_IMAGE (KERGHAN_IMAGE
+# included) set in kerghan.env (which reaches the Vault container through
+# --env-file) replaces the pinned reference. It is an escape hatch: overriding
+# one means running an unpinned image, at the user's own responsibility.
 #
 # KERGHAN_FILE_LOGS, KERGHAN_HOST_UID and KERGHAN_HOST_GID (passed with -e by
 # the client) go only to the `logs` service, never to `kerghan`'s allowlist.
@@ -83,7 +85,7 @@ services:
       start_period: 120s
 
   kerghan:
-    image: darthjee/kerghan:${KERGHAN_VERSION}
+    image: ${KERGHAN_IMAGE}
     restart: unless-stopped
     logging: *bounded-logging
     depends_on:
