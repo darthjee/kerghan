@@ -15,8 +15,16 @@
 # repository root), as <repo>:<tag>@sha256:<index digest>. Each inner image is
 # saved from the pinned index, re-tagged as plain <repo>:<tag> (what the offline
 # image runs), and the release fails if a pinned image lacks the manifest of an
-# architecture being saved. darthjee/kerghan, built by this repository, is used
-# by tag.
+# architecture being saved.
+#
+# darthjee/kerghan is built by this repository, so it has no entry in `images`:
+# the release-kerghan job (bin/release_kerghan.sh) writes the index digest it
+# pushed to release/kerghan-digest (`kerghan=sha256:<digest>`), handed over
+# through the CircleCI workspace. Without a valid digest the release stops before
+# any docker command. The offline kerghan tarball is saved from
+# darthjee/kerghan:<CIRCLE_TAG>@<digest> (re-tagged as the others), and both
+# builds receive it as the KERGHAN_DIGEST build arg, which pins the inner image
+# of the online variant.
 #
 # Each push records the multi-arch index digest it produced (buildx
 # --metadata-file, `containerimage.digest`) into release/standalone-digests:
@@ -36,6 +44,8 @@ ARCHES="amd64 arm64"
 IMAGES_FILE=images
 IMAGES_DIR=standalone/images
 DOCKERFILE=dockerfiles/kerghan_standalone/Dockerfile
+# Index digest of darthjee/kerghan:<tag>, written by the release-kerghan job.
+KERGHAN_DIGEST_FILE=release/kerghan-digest
 # Index digests of the pushed images, handed to the assets job.
 DIGESTS_FILE=release/standalone-digests
 DIGEST_PATTERN='^sha256:[0-9a-f]{64}$'
@@ -195,8 +205,8 @@ function save_image() {
   docker save "$local_ref" -o "$IMAGES_DIR/$arch/$name.tar"
 }
 
-# save_image for an external image shipped inside the standalone distribution:
-# the pinned reference must be a multi-arch index.
+# save_image for an image shipped inside the standalone distribution: the pinned
+# reference must be a multi-arch index.
 function save_shipped_image() {
   require_platform_manifest "$1" "$2"
   save_image "$@"
@@ -208,13 +218,14 @@ function save_shipped_image() {
 # image), so the architecture check and `docker save` are per-arch.
 function save_images() {
   local version=$1
+  local kerghan_digest=$2
   local arch
 
   for arch in $ARCHES; do
     rm -rf "${IMAGES_DIR:?}/$arch"
     mkdir -p "$IMAGES_DIR/$arch"
 
-    save_image "$arch" "darthjee/kerghan:$version" kerghan
+    save_shipped_image "$arch" "darthjee/kerghan:$version@$kerghan_digest" kerghan
     save_shipped_image "$arch" "$MYSQL_IMAGE" mysql
     # Exists only for the #469 migration (MySQL 9.3 to 8.4); remove it together
     # with the compose `mysql-legacy` service.
@@ -246,24 +257,37 @@ function write_digests() {
   printf 'online=%s\noffline=%s\n' "$1" "$2" >"$DIGESTS_FILE"
 }
 
-# read_digest <online|offline> - prints that digest of DIGESTS_FILE, failing
-# unless it is a sha256 digest.
+# read_digest <key> [file] - prints the <key>= digest of <file> (DIGESTS_FILE by
+# default), failing unless it is a single sha256 digest.
 function read_digest() {
   local key=$1
+  local file=${2:-$DIGESTS_FILE}
   local digest
 
-  digest=$(sed -n "s/^$key=//p" "$DIGESTS_FILE" 2>/dev/null || true)
+  digest=$(sed -n "s/^$key=//p" "$file" 2>/dev/null || true)
 
-  if ! echo "$digest" | grep -qE "$DIGEST_PATTERN"; then
-    echo "$DIGESTS_FILE has no valid $key= digest (got '$digest')." >&2
+  if ! [[ "$digest" =~ $DIGEST_PATTERN ]]; then
+    echo "$file has no valid $key= digest (got '$digest')." >&2
     exit 1
   fi
   echo "$digest"
 }
 
+# Prints the index digest of darthjee/kerghan:<tag> recorded in
+# KERGHAN_DIGEST_FILE, failing unless it is a sha256 digest.
+function read_kerghan_digest() {
+  # read_digest exits on failure: run it in a subshell to add the explanation.
+  if ! (read_digest kerghan "$KERGHAN_DIGEST_FILE"); then
+    echo "$KERGHAN_DIGEST_FILE is written by the release-kerghan job and handed" \
+      "over through the CircleCI workspace: cannot pin darthjee/kerghan." >&2
+    exit 1
+  fi
+}
+
 function build_push() {
   local repo=$1
   local version=$2
+  local kerghan_digest=$3
   local metadata
   local online
   local offline
@@ -273,6 +297,7 @@ function build_push() {
   docker buildx build --platform "$PLATFORMS" \
     -f "$DOCKERFILE" \
     --build-arg "KERGHAN_VERSION=$version" \
+    --build-arg "KERGHAN_DIGEST=$kerghan_digest" \
     --target standalone \
     -t "$repo:$version" \
     --metadata-file "$metadata/online.json" \
@@ -283,6 +308,7 @@ function build_push() {
   docker buildx build --platform "$PLATFORMS" \
     -f "$DOCKERFILE" \
     --build-arg "KERGHAN_VERSION=$version" \
+    --build-arg "KERGHAN_DIGEST=$kerghan_digest" \
     --target standalone-offline \
     -t "$repo:$version-offline" \
     --metadata-file "$metadata/offline.json" \
@@ -345,14 +371,16 @@ function release() {
 
   local version=$CIRCLE_TAG
   local repo="$DOCKER_ID_USER/$IMAGE"
+  local kerghan_digest
+  kerghan_digest=$(read_kerghan_digest) || exit 1
 
   setup_builder
   docker version
   docker info -f '{{.Driver}} {{json .DriverStatus}}' || true
   login
 
-  save_images "$version"
-  build_push "$repo" "$version"
+  save_images "$version" "$kerghan_digest"
+  build_push "$repo" "$version" "$kerghan_digest"
   smoke "$repo" "$version"
   promote "$repo" "$version"
   inspect "$repo" "$version"

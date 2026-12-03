@@ -13,6 +13,9 @@ D5=sha256:5555555555555555555555555555555555555555555555555555555555555555
 PINNED=sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 ONLINE_DIGEST=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 OFFLINE_DIGEST=sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+# Index digest of darthjee/kerghan:1.2.3, as release-kerghan hands it over.
+KERGHAN_DIGEST=sha256:abababababababababababababababababababababababababababababababab
+KERGHAN_PINNED=darthjee/kerghan:1.2.3@$KERGHAN_DIGEST
 MULTI_ARCH_MESSAGE="every image shipped in the standalone distribution must be a multi-arch tag."
 
 @test "ref_repo, ref_tag and ref_digest split a pinned reference" {
@@ -161,10 +164,10 @@ stub_save_image() {
 
 @test "save_images: saves each pinned image for each architecture" {
   stub_save_image
-  run save_images 1.2.3
+  run save_images 1.2.3 "$KERGHAN_DIGEST"
   [ "$status" -eq 0 ]
   for arch in amd64 arm64; do
-    assert_logged "save_image $arch darthjee/kerghan:1.2.3 kerghan"
+    assert_logged "save_image $arch $KERGHAN_PINNED kerghan"
     assert_logged "save_image $arch $PIN_MYSQL mysql"
     assert_logged "save_image $arch $PIN_MYSQL_LEGACY mysql-legacy"
     assert_logged "save_image $arch $PIN_TENT tent"
@@ -172,16 +175,33 @@ stub_save_image() {
   done
 }
 
-@test "save_images: guards every pinned image, never the kerghan tag" {
+@test "save_images: guards every pinned image, the kerghan one included" {
   stub_save_image
-  run save_images 1.2.3
+  run save_images 1.2.3 "$KERGHAN_DIGEST"
   [ "$status" -eq 0 ]
   for arch in amd64 arm64; do
-    for pin in "$PIN_TENT" "$PIN_MYSQL" "$PIN_MYSQL_LEGACY" "$PIN_DOCKER_CLI"; do
+    for pin in "$KERGHAN_PINNED" "$PIN_TENT" "$PIN_MYSQL" "$PIN_MYSQL_LEGACY" "$PIN_DOCKER_CLI"; do
       assert_logged "docker buildx imagetools inspect $pin --format {{json .Manifest}}"
     done
   done
-  refute_logged_prefix "docker buildx imagetools inspect darthjee/kerghan"
+}
+
+@test "save_images: the kerghan tarball is saved from the pinned index under its plain tag" {
+  save_shipped_image() {
+    if [ "$3" = kerghan ]; then
+      export STUB_ARCH=$1
+      require_platform_manifest "$1" "$2"
+      save_image "$@"
+    fi
+  }
+  run save_images 1.2.3 "$KERGHAN_DIGEST"
+  [ "$status" -eq 0 ]
+  assert_logged "docker pull darthjee/kerghan@$D1"
+  assert_logged "docker pull darthjee/kerghan@$D2"
+  for arch in amd64 arm64; do
+    assert_logged "docker save darthjee/kerghan:1.2.3 -o $IMAGES_DIR/$arch/kerghan.tar"
+  done
+  ! grep -E '^docker (tag|save|image inspect) .*darthjee/kerghan:1\.2\.3@' "$STUB_LOG"
 }
 
 # assert_guard_stops <variable> <name> - an image lacking arm64 is saved for
@@ -189,7 +209,7 @@ stub_save_image() {
 assert_guard_stops() {
   stub_save_image
   printf -v "$1" '%s' only_amd64:1.0
-  run save_images 1.2.3
+  run save_images 1.2.3 "$KERGHAN_DIGEST"
   [ "$status" -eq 1 ]
   [[ "$output" == *"only_amd64:1.0 has no linux/arm64 manifest; $MULTI_ARCH_MESSAGE"* ]]
   assert_logged "save_image amd64 only_amd64:1.0 $2"
@@ -267,6 +287,56 @@ release_with() {
   refute_logged_prefix "docker"
 }
 
+# release_with_digest [kerghan-digest file content] - runs `release` with the
+# steps after reading the digest replaced by loggers; without an argument there
+# is no release/kerghan-digest at all.
+release_with_digest() {
+  rm -rf "$REPO/release"
+  if [ $# -gt 0 ]; then
+    mkdir -p "$REPO/release"
+    printf '%s\n' "$1" >"$REPO/release/kerghan-digest"
+  fi
+  run env CIRCLE_TAG=1.2.3 DOCKER_ID_USER=someone DOCKER_HUB_USERNAME=user DOCKER_HUB_PASSWORD=secret \
+    bash -c 'cd "$1" && source "$2" || exit 1
+      save_images() { echo "save_images $*" >>"$STUB_LOG"; }
+      build_push() { echo "build_push $*" >>"$STUB_LOG"; }
+      smoke() { :; }
+      promote() { :; }
+      inspect() { :; }
+      release' _ "$REPO" "$RELEASE_SCRIPT"
+}
+
+# assert_release_refuses_digest - the last release stopped on the kerghan digest.
+assert_release_refuses_digest() {
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"release/kerghan-digest has no valid kerghan= digest"* ]]
+  [[ "$output" == *"written by the release-kerghan job"*"CircleCI workspace"* ]]
+  [ ! -s "$STUB_LOG" ]
+}
+
+@test "release: passes the recorded kerghan digest to save_images and build_push" {
+  release_with_digest "kerghan=$KERGHAN_DIGEST"
+  [ "$status" -eq 0 ]
+  assert_logged "save_images 1.2.3 $KERGHAN_DIGEST"
+  assert_logged "build_push someone/kerghan-standalone 1.2.3 $KERGHAN_DIGEST"
+}
+
+@test "release: a missing kerghan digest file stops it before any docker command" {
+  release_with_digest
+  assert_release_refuses_digest
+}
+
+@test "release: an empty or malformed kerghan digest stops it before any docker command" {
+  local bad
+
+  for bad in "" "kerghan=" "kerghan=sha256:abc" "$KERGHAN_DIGEST" "online=$KERGHAN_DIGEST" \
+    "kerghan=${KERGHAN_DIGEST}a" "kerghan=sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" \
+    "$(printf 'kerghan=%s\nkerghan=%s' "$KERGHAN_DIGEST" "$KERGHAN_DIGEST")"; do
+    release_with_digest "$bad"
+    assert_release_refuses_digest
+  done
+}
+
 @test "no linux/arm64 entry: fails without pulling or saving" {
   run save_image arm64 only_amd64:1.0 x
   [ "$status" -eq 1 ]
@@ -291,7 +361,7 @@ release_with() {
 }
 
 @test "build_push: records both pushed index digests from the metadata files" {
-  run build_push darthjee/kerghan-standalone 1.2.3
+  run build_push darthjee/kerghan-standalone 1.2.3 "$KERGHAN_DIGEST"
   [ "$status" -eq 0 ]
   [ "$(cat "$REPO/release/standalone-digests")" = "$(printf 'online=%s\noffline=%s' "$ONLINE_DIGEST" "$OFFLINE_DIGEST")" ]
   [ "$(grep -c -- '--metadata-file' "$STUB_LOG")" -eq 2 ]
@@ -299,9 +369,15 @@ release_with() {
   grep -q -- '--target standalone-offline -t darthjee/kerghan-standalone:1.2.3-offline --metadata-file .* --push' "$STUB_LOG"
 }
 
+@test "build_push: passes KERGHAN_DIGEST to both builds" {
+  run build_push darthjee/kerghan-standalone 1.2.3 "$KERGHAN_DIGEST"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c -- "^docker buildx build .* --build-arg KERGHAN_VERSION=1.2.3 --build-arg KERGHAN_DIGEST=$KERGHAN_DIGEST " "$STUB_LOG")" -eq 2 ]
+}
+
 @test "build_push: other digests are taken from the metadata files as they are" {
   export STUB_DIGEST_ONLINE=$D1 STUB_DIGEST_OFFLINE=$D2
-  run build_push darthjee/kerghan-standalone 1.2.3
+  run build_push darthjee/kerghan-standalone 1.2.3 "$KERGHAN_DIGEST"
   [ "$status" -eq 0 ]
   [ "$(read_digest online)" = "$D1" ]
   [ "$(read_digest offline)" = "$D2" ]
@@ -310,7 +386,7 @@ release_with() {
 # assert_bad_digest <variable> <value> - build_push fails on that metadata.
 assert_bad_digest() {
   export "$1=$2"
-  run build_push darthjee/kerghan-standalone 1.2.3
+  run build_push darthjee/kerghan-standalone 1.2.3 "$KERGHAN_DIGEST"
   [ "$status" -eq 1 ]
   [[ "$output" == *"holds no valid containerimage.digest"* ]]
   [ ! -e "$REPO/release/standalone-digests" ]
