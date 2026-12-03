@@ -111,10 +111,21 @@ Both targets come from `dockerfiles/kerghan_standalone/Dockerfile`, built with
    `standalone/images/${TARGETARCH:-amd64}/`, so each platform gets its own tarballs. The folder is
    git-ignored.
 2. **Build and push** `<tag>` and `<tag>-offline`. The offline build reuses the cached frontend and
-   online layers.
+   online layers. Each push records the multi-arch index digest it produced (buildx
+   `--metadata-file`, `containerimage.digest`), and the script writes both to
+   `release/standalone-digests` (#626):
+
+   ```
+   online=sha256:<index digest of <tag>>
+   offline=sha256:<index digest of <tag>-offline>
+   ```
+
+   A push without a valid digest fails the release. The file is git-ignored (`release/`) and
+   never committed; the job persists it to the CircleCI workspace for `release-kerghan-assets`.
 3. **Smoke test** the published offline image on the amd64 machine, with `SKIP_BUILD=true` and
-   `SMOKE_EXPECT_OFFLINE=true` (`standalone/scripts/smoke_test.sh`). The arm64 image is checked by
-   hand.
+   `SMOKE_EXPECT_OFFLINE=true` (`standalone/scripts/smoke_test.sh`). It pulls and runs
+   `<tag>-offline@<offline digest>`, so the image the smoke test passes is exactly the one the
+   released client pins. The arm64 image is checked by hand.
 4. **Promote** `latest` and `latest-offline` with `docker buildx imagetools create`, then
    `imagetools inspect` all four tags so the log shows both platforms.
 
@@ -150,18 +161,36 @@ The script:
 1. Fails when `CIRCLE_TAG` or `GITHUB_TOKEN` is empty, and when `standalone/bin/kerghan` or
    `standalone/install.sh` does not pin `KERGHAN_VERSION="<tag>"` (both are stamped by
    `scripts/bump_version.sh`), so a release never ships a client that runs another image version.
-2. Stages the assets and writes `SHA256SUMS` (bare basenames, checked right away):
+2. Reads `release/standalone-digests` from the attached workspace and fails when the file is
+   missing, or when its `online=` or `offline=` line is missing, duplicated or not
+   `sha256:<64 hex>`. It also fails unless `standalone/bin/kerghan` holds the empty
+   `KERGHAN_IMAGE_DIGEST=""` and `KERGHAN_IMAGE_DIGEST_OFFLINE=""` lines exactly once each.
+3. Stages the assets, stamps the two digests into the **staged copy** of the client (never
+   `standalone/bin/kerghan` itself, which stays unstamped in the repository), checks that the
+   staged client carries both well-formed digest lines (an unstamped client is never shipped), and
+   only then writes `SHA256SUMS` (bare basenames, checked right away), so the checksum covers the
+   stamped client:
 
    | Asset | Source |
    |-------|--------|
-   | `kerghan` | `standalone/bin/kerghan`, pinned to the tag's image |
+   | `kerghan` | `standalone/bin/kerghan`, pinned to the tag's image and stamped with its index digests |
    | `install.sh` | `standalone/install.sh` |
    | `config.example` | `standalone/config.example` |
    | `SHA256SUMS` | SHA-256 of the three files above |
 
-3. Creates the GitHub release of the tag when it does not exist yet (`gh release create
+4. Creates the GitHub release of the tag when it does not exist yet (`gh release create
    --verify-tag`; a release created concurrently is fine).
-4. Uploads the assets with `gh release upload --clobber`, so a rerun replaces them.
+5. Uploads the assets with `gh release upload --clobber`, so a rerun replaces them.
+
+A released client appends `@<digest>` to the image reference it pulls and runs
+(`darthjee/kerghan-standalone:<tag>[-offline]@sha256:<digest>`); a repository (unstamped) client
+falls back to the tag. See [../standalone.md](../../standalone.md).
+
+**Re-runs.** Re-running only `release-kerghan-assets` reuses the workspace of the same workflow,
+so it re-stamps the same digests. Re-running `release-kerghan-standalone` pushes again and writes
+new digests (a rebuild yields new index digests), so `release-kerghan-assets` must be re-run after
+it, or the published client pins the previous digests. "Rerun workflow from failed" does this
+through the `requires` chain; when rerunning the standalone job by hand, rerun the assets job too.
 
 The installer one-liner downloads `install.sh` from `releases/latest/download/`, which then
 downloads `kerghan` from the same release. How users verify the assets with `SHA256SUMS`, and
