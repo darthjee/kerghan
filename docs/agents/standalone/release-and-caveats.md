@@ -52,6 +52,11 @@ recheck. How the references reach the inner stack, and how a user can override t
   them, smoke-tests the offline image by its digest, and stamps both into the `kerghan` asset's
   `KERGHAN_IMAGE_DIGEST` / `KERGHAN_IMAGE_DIGEST_OFFLINE` lines before `SHA256SUMS` is computed.
   `standalone/bin/kerghan` in the repository stays unstamped (both lines empty).
+- On the client side, a stamped client runs `darthjee/kerghan-standalone:<v>[-offline]@sha256:<digest>`
+  for its pinned tag, and falls back to the tag when unstamped or under an `image-tag` override.
+  `up` recreates an instance whose digest differs at the same tag (`image digest changed`), but not
+  one started by tag before the pin; `diagnose` says whether the image is pinned by digest. See
+  [the client](client.md) for the reference and the comparison rules.
 
 The CI jobs that build and publish the images and the client assets (`release-kerghan`,
 `release-kerghan-standalone`, `release-kerghan-assets`) are documented in

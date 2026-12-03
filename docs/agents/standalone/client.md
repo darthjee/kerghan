@@ -38,7 +38,7 @@ Every command calls `vault` with the fixed instance name `kerghan`, which gives 
 `vault-kerghan` and the data volume `vault-kerghan-data`:
 
 ```
-vault up --name kerghan --image darthjee/kerghan-standalone:<tag>[-offline] \
+vault up --name kerghan --image darthjee/kerghan-standalone:<tag>[-offline][@sha256:<digest>] \
   --env-file ~/.kerghan/kerghan.env -p <bind>:<port>:80 [-e FRONTEND_BASE_URL=<advertised URL>] \
   -e KERGHAN_DEFAULT_USER_ALWAYS_AUTHENTICATED=<auto-login> \
   -e KERGHAN_DEFAULT_USER_ALLOWED_IPS=127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16 \
@@ -53,6 +53,14 @@ vault logs|status|compose --name kerghan ...
 - `<tag>` is the version pinned in the client (`KERGHAN_VERSION`, stamped by
   `scripts/bump_version.sh`), so client `<v>` runs image `<v>`. `image-tag` in the config
   overrides it.
+- `@sha256:<digest>` pins the outer image by digest (#626). The release stamps the multi-arch
+  index digests of `:<v>` and `:<v>-offline` into the released client's
+  `KERGHAN_IMAGE_DIGEST="..."` / `KERGHAN_IMAGE_DIGEST_OFFLINE="..."` lines (right after
+  `KERGHAN_VERSION`), and `image_ref` appends the one for the chosen variant when the tag is the
+  pinned `KERGHAN_VERSION`. The tag is always kept, because the version and downgrade logic parse
+  it from the running container's `.Config.Image`. An unstamped client (the repository copy, both
+  lines empty) and an `image-tag` override that differs from `KERGHAN_VERSION` pull by tag. `up`,
+  `update` and `diagnose` pull and run the same reference.
 - The online and offline variants share the instance name and the data volume, so switching
   between them keeps the data.
 - `--runtime` and `--stop-timeout` come from the config (defaults `auto` and `60`). The stop
@@ -253,6 +261,16 @@ ones (from the flags, the config and the defaults):
 - An older image (upgrade), the other variant, or another port: the instance is recreated, and the
   data volume is kept.
 - A newer image: the downgrade warning above, and no change.
+- Either reference may carry `@sha256:<digest>`; the repository, tag, version and variant are
+  read from the reference without it. One comparison, `image_matches`, decides whether the
+  running image is the wanted one, and `diagnose` and `update` use it too:
+  - the same reference with the same digest, or a running image started by tag (no digest) while
+    the wanted one carries a digest at the same tag: the same image, so an instance started
+    before the client was digest-pinned is not recreated just for the pin;
+  - the same tag with two different digests (a re-pushed tag): recreated with the reason
+    `image digest changed`, data volume kept;
+  - a digest only on the running image, or another tag: not the same image, handled by the rules
+    below as by tag.
 - A non-semver tag (for example `image-tag=latest`): the version comparison and the downgrade
   guard are skipped; `up` only checks that the running image reference and port match, and
   recreates otherwise.

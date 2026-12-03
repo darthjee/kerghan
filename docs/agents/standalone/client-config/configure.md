@@ -66,11 +66,15 @@ env (~/.kerghan/kerghan.env)
 | Source | Meaning |
 |--------|---------|
 | `file` | set by a line in the file (the last one, for a duplicate) |
-| `default` | no line, or an empty value in `config`: the built-in default applies (shown in the value column; `image-tag` shows the pinned `KERGHAN_VERSION`) |
+| `default` | no line, or an empty value in `config`: the built-in default applies (shown in the value column; `image-tag` shows the pinned `KERGHAN_VERSION`, which a released client pulls by its stamped digest) |
 | `derived (...)` | the default depends on another value: `bind` → `derived (auto-login on)` / `derived (auto-login off)`; `auto-login` → `derived (no default user in kerghan.env)` when its default falls back to `false`, as `up` does |
 | `not set` | env key with no line; the value column shows `—` |
 | `, invalid` | appended to `file` for a `config` value its validator rejects |
 | `, from environment` | appended to `file` for a bare `KEY` line in `kerghan.env` (value `—`) |
+
+Setting `image-tag` to anything other than the pinned `KERGHAN_VERSION` drops the digest pin of a
+released client: that tag is pulled by tag (see [the image reference](../client.md)).
+`kerghan configure --unset image-tag` restores the digest-pinned image.
 
 A `config` line without `=` is reported on stderr with its line number (`load_config`'s message,
 as a warning); the listing still prints. Secrets are masked (see [Masking](security.md#masking)) unless

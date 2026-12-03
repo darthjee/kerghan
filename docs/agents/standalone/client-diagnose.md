@@ -17,7 +17,13 @@ their lines:
    container through `running_image`, `running_bind`, `running_port`, not from the config) and
    auto-login. Absent or stopped (a stopped one shows its exit code): exit 1, and nothing else
    runs. When the config's port, bind or image differs from what runs, an `[info]` note says it
-   applies on the next `kerghan up`.
+   applies on the next `kerghan up`. The image check is `up`'s digest-aware `image_matches` (see
+   [`up`](client.md#up-start-no-op-or-recreate)), so the two never disagree: an instance started by
+   tag is not reported when only the wanted reference gained a digest, and a re-pushed tag (another
+   digest at the same tag) is. One more `[info]` line says how the wanted image is pulled:
+   `image pinned by digest (sha256:<hex>)` for a stamped client with no overriding `image-tag`,
+   `image pulled by tag (image-tag=<tag> overrides the pinned version)`, or
+   `image pulled by tag (this client has no image digest)` for an unstamped client.
 3. **Services:** `vault compose ps` for `tent`, `kerghan` and `mysql`. Only the service name and
    state/health are parsed; an unparsable or missing row is `unknown`, not a failure. A service
    that exited or is unhealthy fails with exit 4 and points to `kerghan logs` (and the log
