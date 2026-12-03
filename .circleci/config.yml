@@ -412,7 +412,9 @@ jobs:
   # Multi-arch (amd64 + arm64) publish of darthjee/kerghan-standalone, online (<tag>) and offline
   # (<tag>-offline, inner images preloaded from per-arch tarballs). latest / latest-offline move
   # only after the offline smoke test passes. Requires release-kerghan, whose darthjee/kerghan:<tag>
-  # it bundles.
+  # it bundles. The multi-arch index digests of both pushed tags (the offline one is the image the
+  # smoke test ran) are written to release/standalone-digests and persisted to the workspace for
+  # release-kerghan-assets, which stamps them into the client.
   release-kerghan-standalone:
     machine:
       image: ubuntu-2204:current
@@ -421,10 +423,16 @@ jobs:
       - run:
           name: Release darthjee/kerghan-standalone
           command: bin/release_kerghan_standalone.sh release
+      - persist_to_workspace:
+          root: .
+          paths:
+            - release/standalone-digests
 
   # Publishes the client assets (kerghan, install.sh, config.example, SHA256SUMS) to the GitHub
   # release of the tag, creating the release when missing (bin/release_kerghan_assets.sh). Requires
-  # release-kerghan-standalone, so the image the client pins already exists when it ships. `gh` is a
+  # release-kerghan-standalone, so the image the client pins already exists when it ships, and
+  # attaches its workspace: the staged client is stamped with the index digests that job pushed and
+  # smoke-tested (release/standalone-digests); without them the release fails. `gh` is a
   # pinned release tarball (checksum-verified, no apt repo setup) and reads the GITHUB_TOKEN project
   # variable (contents: write on darthjee/kerghan) directly.
   release-kerghan-assets:
@@ -435,6 +443,8 @@ jobs:
       GH_SHA256: 762569efe785082b7d1feb06995efece1a9cecce16da8503ac6fdbcbea04085b
     steps:
       - checkout
+      - attach_workspace:
+          at: .
       - run:
           name: Install gh
           command: |
