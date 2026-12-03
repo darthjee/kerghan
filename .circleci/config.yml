@@ -283,8 +283,9 @@ jobs:
           command: cp -r /tmp/checkout/proxy/extension/. /var/www/html/extension/
       - run:
           name: Tests
-          # ProbeFallbackTest loads the real rules/probes.php of the three Tent configuration
-          # trees straight from the checkout (#613)
+          # the tests load the canonical rules from proxy/prod_configuration/rules/, and
+          # SharedRulesLayoutTest checks the layout of the other trees, the standalone Dockerfile
+          # and docker-compose.yml, all straight from the checkout (#630)
           environment:
             KERGHAN_REPO_ROOT: /tmp/checkout
           command: vendor/bin/phpunit --bootstrap /var/www/html/extension/tests/bootstrap.php /var/www/html/extension/tests

@@ -137,6 +137,10 @@ services:
     volumes:
       - ./docker_volumes/static/:/var/www/html/static/
       - ./proxy/dev_configuration:/var/www/html/configuration/
+      # dev loads probes.php, backend.php and redirects.php from the prod tree, the single
+      # source of those rules (#630); mounted beside configuration/, not inside it, so Docker
+      # creates no root-owned mountpoint in ./proxy/dev_configuration
+      - ./proxy/prod_configuration/rules:/var/www/html/shared_rules:ro
       - ./docker_volumes/proxy_cache:/var/www/html/cache/
       - ./proxy/extension:/var/www/html/extension
     links:
@@ -152,11 +156,15 @@ services:
     image: darthjee/tent-test:1.5.0@sha256:c48fd4265137b65401f9872d7ccd30ef7d594fb30eb3d181a48db0091d2cd066
     volumes:
       - ./proxy/extension:/var/www/html/extension
-      # ProbeFallbackTest loads the real rules/probes.php from each tree (#613), under
-      # $KERGHAN_REPO_ROOT, left unset here so the test default (/kerghan) applies
+      # the tests load the canonical rules from proxy/prod_configuration/rules/, and
+      # SharedRulesLayoutTest reads the dev tree, the standalone tree, the standalone Dockerfile
+      # and this compose file to check no copy comes back (#630). All under $KERGHAN_REPO_ROOT,
+      # left unset here so the test default (/kerghan) applies
       - ./proxy/dev_configuration:/kerghan/proxy/dev_configuration:ro
       - ./proxy/prod_configuration:/kerghan/proxy/prod_configuration:ro
       - ./standalone/vault/tent/configuration:/kerghan/standalone/vault/tent/configuration:ro
+      - ./dockerfiles/kerghan_standalone/Dockerfile:/kerghan/dockerfiles/kerghan_standalone/Dockerfile:ro
+      - ./docker-compose.yml:/kerghan/docker-compose.yml:ro
     command: vendor/bin/phpunit --bootstrap /var/www/html/extension/tests/bootstrap.php /var/www/html/extension/tests
 
   # bats suite for the standalone client CLI (standalone/bin/kerghan); image entrypoint is `bats`
