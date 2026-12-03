@@ -38,7 +38,7 @@
  *
  * This file is the single source of the rule (#630): prod loads it directly,
  * dev loads it through the shared_rules mount, and the standalone image
- * copies it in at build time. SharedRulesTest fails if a copy comes back.
+ * copies it in at build time. SharedRulesLayoutTest fails if a copy comes back.
  */
 
 use Tent\Configuration;

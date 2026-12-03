@@ -49,9 +49,16 @@ class RuleLoader
             throw new InvalidArgumentException("invalid rule file name $rule");
         }
 
-        $root = rtrim(getenv('KERGHAN_REPO_ROOT') ?: '/kerghan', '/');
+        return self::root() . '/' . self::RULES_FOLDER . '/' . $rule;
+    }
 
-        return $root . '/' . self::RULES_FOLDER . '/' . $rule;
+    /**
+     * @return string The repository root the files are read under: `$KERGHAN_REPO_ROOT`,
+     *     or `/kerghan`, without a trailing slash.
+     */
+    public static function root(): string
+    {
+        return rtrim(getenv('KERGHAN_REPO_ROOT') ?: '/kerghan', '/');
     }
 
     /**
