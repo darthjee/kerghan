@@ -34,11 +34,9 @@ use Tent\Tests\Support\StubUpstreamServer;
  * received. A cache refresh is checked too: it only carries what the
  * middlewares ahead of the built-in cache did.
  *
- * Every case runs against the real rules/backend.php of each configuration
- * tree (proxy/dev_configuration, proxy/prod_configuration and
- * standalone/vault/tent/configuration, the one automatic login depends on),
- * loaded through support/RuleLoader.php with the upstream host pointed at the
- * stub, so a drifted copy fails for its own tree.
+ * Every case runs against the real rules/backend.php (the file the standalone
+ * image, the one automatic login depends on, ships), loaded through
+ * support/RuleLoader.php with the upstream host pointed at the stub.
  *
  * Run via docker-compose:
  *   docker-compose run proxy_tests
@@ -103,12 +101,12 @@ class ClientIpForwardingTest extends TestCase
     }
 
     /**
-     * @return array<string, array{0: string, 1: string, 2: array<string, string>}>
-     *     `[tree, method, client headers]`.
+     * @return array<string, array{0: string, 1: array<string, string>}>
+     *     `[method, client headers]`.
      */
     public static function clientHeadersProvider(): array
     {
-        return RuleLoader::withTrees([
+        return [
             'forged chain' => ['POST', ['X-Forwarded-For' => '203.0.113.9, 198.51.100.7']],
             'forged chain, lower-case name' => ['POST', ['x-forwarded-for' => '203.0.113.9, 198.51.100.7']],
             'forged chain on a cacheable method' => ['GET', ['X-Forwarded-For' => '203.0.113.9, 198.51.100.7']],
@@ -117,7 +115,7 @@ class ClientIpForwardingTest extends TestCase
                 ['X-Forwarded-For' => '203.0.113.9', 'x-forwarded-for' => '198.51.100.7'],
             ],
             'no client header' => ['POST', []],
-        ]);
+        ];
     }
 
     /**
@@ -128,9 +126,9 @@ class ClientIpForwardingTest extends TestCase
      *
      * @param array<string, string> $clientHeaders Extra headers sent by the client.
      */
-    public function testUpstreamReceivesOnlyTheRemoteAddress(string $tree, string $method, array $clientHeaders): void
+    public function testUpstreamReceivesOnlyTheRemoteAddress(string $method, array $clientHeaders): void
     {
-        $this->loadRule($tree);
+        $this->loadRule();
 
         $received = $this->forward($method, '/auth/status.json', $clientHeaders);
 
@@ -148,12 +146,10 @@ class ClientIpForwardingTest extends TestCase
      * the upstream as it stood at the hit, which ends the request chain: only
      * the prepended and built-in middlewares have run by then. The replay must
      * carry the same trustworthy headers as a forwarded request.
-     *
-     * @dataProvider \Tent\Tests\Support\RuleLoader::treeProvider
      */
-    public function testCacheRefreshSendsOnlyTheRemoteAddress(string $tree): void
+    public function testCacheRefreshSendsOnlyTheRemoteAddress(): void
     {
-        $this->loadRule($tree);
+        $this->loadRule();
 
         $this->forward('GET', '/public.json', []);
         $this->ageCachedEntries('./cache');
@@ -173,11 +169,11 @@ class ClientIpForwardingTest extends TestCase
     }
 
     /**
-     * Registers the tree's real rules/backend.php, pointed at the stub upstream.
+     * Registers the real rules/backend.php, pointed at the stub upstream.
      */
-    private function loadRule(string $tree): void
+    private function loadRule(): void
     {
-        RuleLoader::load($tree, 'backend.php', [
+        RuleLoader::load('backend.php', [
             'backendHost' => self::$upstream->url(),
             'cacheFolder' => './cache',
         ]);
