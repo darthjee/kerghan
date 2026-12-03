@@ -25,7 +25,7 @@
 #   offline=sha256:<index digest of <CIRCLE_TAG>-offline>
 #
 # The offline smoke test pulls and runs <CIRCLE_TAG>-offline by that digest, and
-# the release-kerghan-assets job (bin/release_kerghan.sh) stamps both digests
+# the release-kerghan-assets job (bin/release_kerghan_assets.sh) stamps both digests
 # into the staged client. The file is never committed (release/ is ignored).
 
 set -euo pipefail
