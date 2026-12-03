@@ -197,6 +197,31 @@ image_ref() {
   echo "$ref"
 }
 
+# image_strip_digest <ref> - prints <ref> without its @sha256:<hex> part.
+image_strip_digest() {
+  echo "${1%@sha256:*}"
+}
+
+# image_digest <ref> - prints the sha256:<hex> digest of <ref>, or nothing.
+image_digest() {
+  case "$1" in
+    *@sha256:*) echo "sha256:${1##*@sha256:}" ;;
+  esac
+}
+
+# image_matches <current> <wanted> - succeeds when the running image <current>
+# is the image <wanted>: equal references, or the same reference without the
+# digest where only <wanted> carries one (an instance started by tag is not
+# restarted just because the client is now digest-pinned). Two different
+# digests (a re-pushed tag) or a digest only on <current> never match. The one
+# comparison used by up (recreate_reason) and diagnose.
+image_matches() {
+  local current="$1" wanted="$2"
+  [ "$current" = "$wanted" ] && return 0
+  [ "$(image_strip_digest "$current")" = "$(image_strip_digest "$wanted")" ] || return 1
+  [ -z "$(image_digest "$current")" ] && [ -n "$(image_digest "$wanted")" ]
+}
+
 # vault_cmd <command> [args...] - runs vault from KERGHAN_HOME (see header).
 vault_cmd() {
   local cmd="$1"
@@ -2207,13 +2232,21 @@ warn_port_conflict() {
 # The wanted version is the wanted tag without -offline: KERGHAN_VERSION, or
 # image-tag from ~/.kerghan/config. When it is not x.y.z semver (e.g. latest),
 # the version compare and the downgrade guard are skipped.
+#
+# Either image may carry @sha256:<digest> (a stamped client, see image_ref):
+# repo, tag, version and variant are parsed from the reference without it,
+# image_matches decides whether the images are the same, and a digest-only
+# difference at the same tag recreates ("image digest changed").
 recreate_reason() {
   local current="$1" wanted="$2" current_port="$3" port="$4"
-  local current_repo="${current%:*}" current_tag current_version current_variant
-  if [ "$current_repo" = "$current" ]; then
+  local current_ref wanted_ref
+  current_ref="$(image_strip_digest "$current")"
+  wanted_ref="$(image_strip_digest "$wanted")"
+  local current_repo="${current_ref%:*}" current_tag current_version current_variant
+  if [ "$current_repo" = "$current_ref" ]; then
     current_tag="latest"
   else
-    current_tag="${current##*:}"
+    current_tag="${current_ref##*:}"
   fi
   current_version="${current_tag%-offline}"
   if [ "$current_version" = "$current_tag" ]; then
@@ -2221,12 +2254,12 @@ recreate_reason() {
   else
     current_variant="offline"
   fi
-  local wanted_tag="${wanted##*:}" wanted_version wanted_variant="online"
+  local wanted_tag="${wanted_ref##*:}" wanted_version wanted_variant="online"
   wanted_version="${wanted_tag%-offline}"
-  case "$wanted" in *-offline) wanted_variant="offline" ;; esac
+  case "$wanted_ref" in *-offline) wanted_variant="offline" ;; esac
 
-  # Same image reference: only the port can differ.
-  if [ "$current" = "$wanted" ]; then
+  # Same image: only the port can differ.
+  if image_matches "$current" "$wanted"; then
     if [ "$current_port" != "$port" ]; then
       echo "moving to port $port"
     fi
@@ -2263,6 +2296,9 @@ recreate_reason() {
 
   if [ "$current_variant" != "$wanted_variant" ]; then
     echo "switching to the $wanted_variant variant"
+  elif [ "$current_ref" = "$wanted_ref" ]; then
+    # Same tag, but image_matches failed: the digests differ.
+    echo "image digest changed"
   elif [ "$current_port" != "$port" ]; then
     echo "moving to port $port"
   fi
@@ -2532,8 +2568,17 @@ cmd_diagnose() {
   if [ -n "$CFG_BIND" ] && [ "$CFG_BIND" != "$bind" ]; then
     diag_line "[info]" "config wants bind $CFG_BIND; applies on the next 'kerghan up'"
   fi
-  if [ "$want_image" != "$image" ]; then
+  if ! image_matches "$image" "$want_image"; then
     diag_line "[info]" "config wants image $want_image; applies on the next 'kerghan up'"
+  fi
+  local want_digest
+  want_digest="$(image_digest "$want_image")"
+  if [ -n "$want_digest" ]; then
+    diag_line "[info]" "image pinned by digest ($want_digest)"
+  elif [ -n "$CFG_IMAGE_TAG" ] && [ "$CFG_IMAGE_TAG" != "$KERGHAN_VERSION" ]; then
+    diag_line "[info]" "image pulled by tag (image-tag=$CFG_IMAGE_TAG overrides the pinned version)"
+  else
+    diag_line "[info]" "image pulled by tag (this client has no image digest)"
   fi
 
   # 3. Services (E8). Only the service name and state/health are parsed.
@@ -3403,7 +3448,7 @@ cmd_update_finish() {
     :
   elif [ -z "$previous" ]; then
     hint "run 'kerghan up' to start Kerghan on $image"
-  elif [ "$previous" = "$image" ]; then
+  elif image_matches "$previous" "$image"; then
     if [ "$ENV_KEYS_ADDED" = "true" ]; then
       hint "run 'kerghan down && kerghan up' to apply the new kerghan.env variables"
     fi
@@ -3421,7 +3466,7 @@ cmd_update_finish() {
   fi
   if [ "$downgrade" = "true" ]; then
     update_downgrade_hint "$KERGHAN_VERSION" "$previous"
-  elif [ -n "$previous" ] && [ "$previous" != "$image" ]; then
+  elif [ -n "$previous" ] && ! image_matches "$previous" "$image"; then
     if [ "$UPDATE_RESTARTED" = "true" ]; then
       hint "free disk space with 'docker image rm $previous'"
     else
