@@ -8,17 +8,20 @@
 # data volume.
 #
 # /health.json must also identify Kerghan after the first boot: its body holds
-# "app":"kerghan" and a <n>.<n>.<n> "version", equal to the KERGHAN_VERSION
-# baked into /vault/.env when that tag is a release version (so an inner image
-# released before the marker fails).
+# "app":"kerghan" and a <n>.<n>.<n> "version", equal to the tag of KERGHAN_IMAGE
+# in /vault/.env when that tag is a release version (so an inner image released
+# before the marker fails).
 #
-# /vault/.env must hold only KERGHAN_VERSION and the four *_IMAGE variables, each
-# equal to its pin in the `images` file of this checkout: the full
-# <repo>:<tag>@sha256:<digest> reference in the online image, and <repo>:<tag>
-# alone in the offline one (SMOKE_EXPECT_OFFLINE=true). In the online image it
-# also checks, after the first boot, that the inner mysql, tent and logs
-# containers run images holding the pinned digest in their RepoDigests, and that
-# the MYSQL_LEGACY_IMAGE was not pulled.
+# /vault/.env must hold only the five *_IMAGE variables. KERGHAN_IMAGE must be
+# darthjee/kerghan:$KERGHAN_VERSION, with an optional @sha256:<digest> in the
+# online image (none in a local unpinned build) and never in the offline one
+# (SMOKE_EXPECT_OFFLINE=true). The other four must equal their pins in the
+# `images` file of this checkout: the full <repo>:<tag>@sha256:<digest>
+# reference in the online image, and <repo>:<tag> alone in the offline one. In
+# the online image it also checks, after the first boot, that the inner mysql,
+# tent and logs containers (and kerghan, when KERGHAN_IMAGE carries a digest) run
+# images holding the pinned digest in their RepoDigests, and that the
+# MYSQL_LEGACY_IMAGE was not pulled.
 #
 # Env inputs (all optional):
 #   IMAGE            tag to test           (default darthjee/kerghan-standalone:dev)
@@ -30,14 +33,15 @@
 #                    /vault/images (Vault loads them before compose up), e.g.
 #                    to test before the inner images are published. In the
 #                    online image the digest references are still pulled, so
-#                    this only stands in for darthjee/kerghan
+#                    this only stands in for darthjee/kerghan, and only in an
+#                    unpinned build
 #   SMOKE_EXPECT_OFFLINE  true when testing the offline image: /vault/.env is
 #                    expected to be tag only and, after the first boot,
 #                    COMPOSE_UP_ARGS must hold `--pull never` and the inner
-#                    daemon must have darthjee/kerghan:$KERGHAN_VERSION and the
-#                    MYSQL_IMAGE and TENT_IMAGE from /vault/.env, i.e. the stack
-#                    started from the preloaded tarballs, plus the logs
-#                    collector's LOGS_IMAGE (default false)
+#                    daemon must have the KERGHAN_IMAGE, MYSQL_IMAGE and
+#                    TENT_IMAGE from /vault/.env, i.e. the stack started from the
+#                    preloaded tarballs, plus the logs collector's LOGS_IMAGE
+#                    (default false)
 #
 # It also mounts a host directory at /vault/logs with KERGHAN_FILE_LOGS=true and
 # checks the collector: tent.log and kerghan.log appear (RFC 3339 timestamps,
@@ -126,8 +130,10 @@ check_identity() {
   version=$(printf '%s' "$stripped" \
     | sed -n 's/.*"version":"\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p')
   [ -n "$version" ] || fail "$url has no semver \"version\": $body"
-  # The KERGHAN_VERSION of the image's /vault/.env is the inner tag.
-  expected=$(vault_env_value KERGHAN_VERSION)
+  # The tag of KERGHAN_IMAGE in the image's /vault/.env is the inner tag.
+  expected=$(vault_env_value KERGHAN_IMAGE)
+  expected=${expected%@*}
+  expected=${expected##*:}
   if printf '%s\n' "$expected" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
     [ "$version" = "$expected" ] \
       || fail "$url reports version $version, expected $expected: $body"
@@ -173,13 +179,29 @@ check_env_image() {
     || fail "/vault/.env $name is '$value', expected '$expected' (the $key= line of images)"
 }
 
+# Asserts /vault/.env KERGHAN_IMAGE is darthjee/kerghan:$KERGHAN_VERSION. The
+# release pins it by digest in the online image; a local build without a digest
+# leaves it unpinned, and the offline image never carries one.
+check_kerghan_image() {
+  local value shape
+  value=$(vault_env_value KERGHAN_IMAGE)
+  shape='^darthjee/kerghan:[^@: ]+(@sha256:[0-9a-f]{64})?$'
+  if [ "$SMOKE_EXPECT_OFFLINE" = "true" ]; then
+    shape='^darthjee/kerghan:[^@: ]+$'
+  fi
+  grep -qE "$shape" <<<"$value" \
+    || fail "/vault/.env KERGHAN_IMAGE has the wrong shape: '$value' (expected to match $shape)"
+  [ "${value%@*}" = "darthjee/kerghan:$KERGHAN_VERSION" ] \
+    || fail "/vault/.env KERGHAN_IMAGE is '$value', expected the tag darthjee/kerghan:$KERGHAN_VERSION"
+}
+
 # Asserts /vault/.env holds the allowed entries only, with the pinned images.
 check_vault_env() {
   local unexpected
   unexpected=$(printf '%s\n' "$vault_env" \
-    | grep -vE '^(TENT_IMAGE|KERGHAN_VERSION|LOGS_IMAGE|MYSQL_IMAGE|MYSQL_LEGACY_IMAGE)=' || true)
+    | grep -vE '^(TENT_IMAGE|KERGHAN_IMAGE|LOGS_IMAGE|MYSQL_IMAGE|MYSQL_LEGACY_IMAGE)=' || true)
   [ -z "$unexpected" ] || fail "/vault/.env holds unexpected entries: $unexpected"
-  [ -n "$(vault_env_value KERGHAN_VERSION)" ] || fail "/vault/.env has no KERGHAN_VERSION"
+  check_kerghan_image
   check_env_image TENT_IMAGE tent
   check_env_image LOGS_IMAGE docker-cli
   check_env_image MYSQL_IMAGE mysql
@@ -203,19 +225,38 @@ check_offline() {
     *) fail "COMPOSE_UP_ARGS is '${compose_args}', expected it to contain '--pull never'" ;;
   esac
   # check_vault_env made sure these hold the plain tags of the tarballs.
-  for image in "darthjee/kerghan:$KERGHAN_VERSION" "$(vault_env_value MYSQL_IMAGE)" \
+  for image in "$(vault_env_value KERGHAN_IMAGE)" "$(vault_env_value MYSQL_IMAGE)" \
     "$(vault_env_value TENT_IMAGE)" "$(vault_env_value LOGS_IMAGE)"; do
     docker exec "$CONTAINER" docker image inspect "$image" >/dev/null 2>&1 \
       || fail "inner image $image is missing from the inner daemon (not preloaded)"
   done
 }
 
-# check_repo_digest <service> <images key> - the image the running inner
-# <service> container uses holds <repo>@<pinned digest> in its RepoDigests.
+# check_repo_digest <service> <images key> - check_ref_digest with the pin of
+# <images key>.
 check_repo_digest() {
-  local service="$1" key="$2" pinned expected id image_id digests
-  pinned=$(pinned_ref "$key")
-  expected=$(digest_ref "$pinned")
+  local pinned
+  pinned=$(pinned_ref "$2")
+  check_ref_digest "$1" "$pinned"
+}
+
+# check_env_repo_digest <service> <variable> - check_ref_digest with the
+# reference <variable> holds in /vault/.env, for an image that is not in the
+# `images` file. Skipped when it carries no digest (a local unpinned build).
+check_env_repo_digest() {
+  local service="$1" name="$2" value
+  value=$(vault_env_value "$name")
+  case "$value" in
+    *@sha256:*) check_ref_digest "$service" "$value" ;;
+    *) log "skipping the $service digest check: $name is not pinned ($value)" ;;
+  esac
+}
+
+# check_ref_digest <service> <repo:tag@sha256:digest> - the image the running
+# inner <service> container uses holds <repo>@<digest> in its RepoDigests.
+check_ref_digest() {
+  local service="$1" expected id image_id digests
+  expected=$(digest_ref "$2")
   id=$(docker exec -w /vault "$CONTAINER" docker compose ps -q "$service") \
     || fail "docker compose ps -q $service failed"
   [ -n "$id" ] || fail "the inner $service service has no running container"
@@ -234,6 +275,7 @@ check_repo_digests() {
   check_repo_digest mysql mysql
   check_repo_digest tent tent
   check_repo_digest logs docker-cli
+  check_env_repo_digest kerghan KERGHAN_IMAGE
 }
 
 # A fresh install never starts mysql-legacy (profile migrate-mysql-9), so the
