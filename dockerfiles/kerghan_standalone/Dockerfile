@@ -5,6 +5,10 @@
 #     --target standalone --build-arg KERGHAN_VERSION=<v> \
 #     -t darthjee/kerghan-standalone:<v> .
 #
+# --build-arg KERGHAN_DIGEST=sha256:<64 hex> additionally pins the inner
+# darthjee/kerghan:<v> image to that multi-arch index digest. The release
+# always passes it; without it the build is unpinned.
+#
 # BuildKit is required (TARGETARCH / BUILDPLATFORM, RUN --mount and the
 # per-Dockerfile Dockerfile.dockerignore). No secret is baked into any stage.
 #
@@ -31,6 +35,9 @@ RUN yarn build
 FROM darthjee/vault:0.4.0@sha256:72621abb568715064f26cc6a11f2cb7e55a4121cf14ff0d298b6772643aceb41 AS standalone
 
 ARG KERGHAN_VERSION=latest
+# Index digest of darthjee/kerghan:<KERGHAN_VERSION> (sha256:<64 hex>). Empty
+# means the inner image is not pinned.
+ARG KERGHAN_DIGEST=
 
 COPY standalone/vault/ /vault/
 # Tent rules: single source in proxy/prod_configuration/rules/, issue #630.
@@ -44,9 +51,17 @@ COPY proxy/extension/lib/ /vault/tent/extension/lib/
 # /vault/.env is read by `docker compose` automatically. It holds no secrets.
 # Every external image of the inner stack comes from the root `images` pins file,
 # as the full <repo>:<tag>@sha256:<index digest> reference. The file is read
-# through a bind mount, so it never lands in a layer.
+# through a bind mount, so it never lands in a layer. darthjee/kerghan is not in
+# that file: it is built by the same release, which provides its digest through
+# KERGHAN_DIGEST (KERGHAN_IMAGE=darthjee/kerghan:<v>@<digest>).
 RUN --mount=type=bind,source=images,target=/tmp/images \
     set -e; \
+    if [ -n "$KERGHAN_DIGEST" ]; then \
+      { [ "${#KERGHAN_DIGEST}" -eq 71 ] \
+        && printf '%s\n' "$KERGHAN_DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'; } \
+        || { echo "KERGHAN_DIGEST must match sha256:<64 lowercase hex>, got: $KERGHAN_DIGEST" >&2; exit 1; }; \
+    fi; \
+    kerghan_ref="darthjee/kerghan:$KERGHAN_VERSION${KERGHAN_DIGEST:+@$KERGHAN_DIGEST}"; \
     pin() { \
       value=$(grep "^$1=" /tmp/images | sed -e "s/^$1=//"); \
       [ -n "$value" ] || { echo "images file has no $1= entry (or it is empty)" >&2; return 1; }; \
@@ -56,19 +71,20 @@ RUN --mount=type=bind,source=images,target=/tmp/images \
     logs_ref=$(pin docker-cli); \
     database_ref=$(pin mysql); \
     legacy_database_ref=$(pin mysql-legacy); \
-    printf 'TENT_IMAGE=%s\nKERGHAN_VERSION=%s\nLOGS_IMAGE=%s\nMYSQL_IMAGE=%s\nMYSQL_LEGACY_IMAGE=%s\n' \
-      "$tent_ref" "$KERGHAN_VERSION" "$logs_ref" "$database_ref" "$legacy_database_ref" > /vault/.env; \
+    printf 'TENT_IMAGE=%s\nKERGHAN_IMAGE=%s\nLOGS_IMAGE=%s\nMYSQL_IMAGE=%s\nMYSQL_LEGACY_IMAGE=%s\n' \
+      "$tent_ref" "$kerghan_ref" "$logs_ref" "$database_ref" "$legacy_database_ref" > /vault/.env; \
     cat /vault/.env
 
 #######################
 # Offline image: inner images preloaded from /vault/images/*.tar.
 # standalone/images/<arch>/ (amd64, arm64) must exist and hold that
 # architecture's `docker save` tarballs before building this target:
-# kerghan.tar (darthjee/kerghan:<v>) and, named after their `images` keys,
-# mysql.tar, mysql-legacy.tar (only for the #469 migration release), tent.tar
-# and docker-cli.tar (the logs collector). They are produced by
-# bin/release_kerghan_standalone.sh; only the folder matching TARGETARCH is
-# copied, so a multi-platform build gives each architecture its own.
+# kerghan.tar (darthjee/kerghan:<v>, saved from the KERGHAN_DIGEST pinned
+# reference) and, named after their `images` keys, mysql.tar, mysql-legacy.tar
+# (only for the #469 migration release), tent.tar and docker-cli.tar (the logs
+# collector). They are produced by bin/release_kerghan_standalone.sh; only the
+# folder matching TARGETARCH is copied, so a multi-platform build gives each
+# architecture its own.
 #
 # /vault/.env references plain <repo>:<tag> here, matching the tags of the
 # tarballs: the pinned index digest cannot resolve against a loaded image. The
