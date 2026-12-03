@@ -1,0 +1,2 @@
+# Fixture config.example for scripts/test/release_kerghan_assets.bats.
+KERGHAN_PORT=3000

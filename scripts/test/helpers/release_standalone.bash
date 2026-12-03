@@ -35,7 +35,7 @@ setup() {
   export STUB_LOG="$TEST_ROOT/stub.log"
   : >"$STUB_LOG"
   export STUB_MANIFESTS_DIR="$BATS_TEST_DIRNAME/fixtures"
-  unset STUB_ARCH
+  unset STUB_ARCH STUB_DIGEST_ONLINE STUB_DIGEST_OFFLINE
   REPO="$TEST_ROOT/repo"
   mkdir -p "$REPO"
   images_lines >"$REPO/images"

@@ -4,6 +4,10 @@
 #                                                          (an @sha256:... suffix of <image> is ignored)
 #   docker image inspect -f ... <image>                    prints $STUB_ARCH
 #   docker login ... --password-stdin                      consumes the password and succeeds
+#   docker buildx build ... --metadata-file <path>         writes {"containerimage.digest": <digest>} to <path>:
+#                                                          $STUB_DIGEST_OFFLINE for --target standalone-offline,
+#                                                          $STUB_DIGEST_ONLINE otherwise (defaults below; set the
+#                                                          variable to `missing` to write a metadata file without it)
 #   anything else (run / pull / tag / save / buildx)       succeeds (save touches the -o path)
 echo "docker $*" >>"$STUB_LOG"
 case "$1 $2" in
@@ -15,6 +19,29 @@ case "$1 $2" in
     ;;
   "image inspect") echo "${STUB_ARCH:-}" ;;
 esac
+if [ "$1 $2" = "buildx build" ]; then
+  target=""
+  metadata=""
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --target) target=$2 ;;
+      --metadata-file) metadata=$2 ;;
+    esac
+    shift
+  done
+  if [ -n "$metadata" ]; then
+    if [ "$target" = "standalone-offline" ]; then
+      digest=${STUB_DIGEST_OFFLINE-sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff}
+    else
+      digest=${STUB_DIGEST_ONLINE-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+    fi
+    if [ "$digest" = "missing" ]; then
+      echo '{"buildx.build.ref": "stub"}' >"$metadata"
+    else
+      printf '{"buildx.build.ref": "stub", "containerimage.digest": "%s"}\n' "$digest" >"$metadata"
+    fi
+  fi
+fi
 if [ "$1" = "save" ]; then
   while [ $# -gt 0 ]; do
     [ "$1" = "-o" ] && touch "$2"

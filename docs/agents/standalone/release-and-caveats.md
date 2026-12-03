@@ -47,6 +47,16 @@ recheck. How the references reach the inner stack, and how a user can override t
   `linux/arm64`. `scripts/bump_image.sh` refuses another one at bump time, and the release checks
   the four inner images again before saving them (the multi-platform build itself fails if the
   `vault` base lacks a platform).
+- The outer image is pinned by digest in released clients (#626). The release records the
+  multi-arch index digests of `darthjee/kerghan-standalone:<v>` and `:<v>-offline` as it pushes
+  them, smoke-tests the offline image by its digest, and stamps both into the `kerghan` asset's
+  `KERGHAN_IMAGE_DIGEST` / `KERGHAN_IMAGE_DIGEST_OFFLINE` lines before `SHA256SUMS` is computed.
+  `standalone/bin/kerghan` in the repository stays unstamped (both lines empty).
+- On the client side, a stamped client runs `darthjee/kerghan-standalone:<v>[-offline]@sha256:<digest>`
+  for its pinned tag, and falls back to the tag when unstamped or under an `image-tag` override.
+  `up` recreates an instance whose digest differs at the same tag (`image digest changed`), but not
+  one started by tag before the pin; `diagnose` says whether the image is pinned by digest. See
+  [the client](client.md) for the reference and the comparison rules.
 
 The CI jobs that build and publish the images and the client assets (`release-kerghan`,
 `release-kerghan-standalone`, `release-kerghan-assets`) are documented in
@@ -127,9 +137,11 @@ The CI jobs that build and publish the images and the client assets (`release-ke
 - **No silent upstream patches.** A pinned image does not pick up a rebuild of its tag (for example
   a base OS security fix); it arrives with a Kerghan release after a deliberate bump (see
   [Drift and security patches](../architecture/infra/ci-setup.md#drift-and-security-patches)).
-- **The outer image is pulled by tag.** The client pulls `darthjee/kerghan-standalone:<v>` (and the
-  stack `darthjee/kerghan:<v>`) by tag, as this repository builds them. Pinning the outer image by
-  digest is tracked in [#626](https://github.com/darthjee/kerghan/issues/626).
+- **Some images are still pulled by tag.** A released client pulls
+  `darthjee/kerghan-standalone:<v>[-offline]` by the digest stamped at release
+  ([#626](https://github.com/darthjee/kerghan/issues/626)), but an unstamped client (run from the
+  repository) and an `image-tag` override pull it by tag, and the online image pulls the stack
+  `darthjee/kerghan:<v>` by tag, as this repository builds it.
 - **Overriding an image variable** (`TENT_IMAGE`, `LOGS_IMAGE`, `MYSQL_IMAGE`,
   `MYSQL_LEGACY_IMAGE` in `kerghan.env`) runs an unpinned image, at the user's own responsibility;
   see [Overriding an image](inner-stack.md#overriding-an-image).

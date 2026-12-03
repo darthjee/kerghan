@@ -27,7 +27,7 @@ Rows apply top-to-bottom; first match wins. `KERGHAN_UPDATE_RESTART` is the hand
 | Downgrade | Never restart; give the manual-switch hint from [versions](versions.md#why-a-downgrade-never-restarts). |
 | `kerghan.env` missing while data volume exists | Skip restart; env restore/reset warning and hint explain why `up` would refuse. |
 | No running instance | No prompt or restart; hint to run `kerghan up` on the pulled image. |
-| Running image already equals the pulled image | No prompt or restart. If env keys were added, hint to run `kerghan down && kerghan up` to apply them. |
+| Running image already equals the pulled image (`image_matches`: a running image started by the same tag matches a digest-pinned pull) | No prompt or restart. If env keys were added, hint to run `kerghan down && kerghan up` to apply them. |
 | Override/config says `always` | Restart. |
 | Override/config says `never` | Do not restart; advise `kerghan up`. |
 | `ask` or unset, TTY | Prompt. `Y`, `yes` (any case) or Enter restarts; other input or EOF does not. |
@@ -35,7 +35,7 @@ Rows apply top-to-bottom; first match wins. `KERGHAN_UPDATE_RESTART` is the hand
 
 A restart runs plain `kerghan up` with config/default port, variant, image tag, auto-login and bind; flags from an earlier `up` invocation are not remembered. A restarted instance keeps its data volume. If restart fails, `up`'s errors/hints are followed by `kerghan: error: the restart failed; kerghan was updated to <version>`; no rollback occurs and the exit status is `up`'s.
 
-When a known previous image differs from the pulled image, cleanup guidance names it: after successful restart, `docker image rm <old-image>`; if not restarted, remove it only after `kerghan up`. No hint is printed when stopped, unchanged, unknown, or on downgrade.
+When a known previous image differs from the pulled image (by `image_matches`, so a re-pushed tag with another digest differs; see [`up`](../client.md#up-start-no-op-or-recreate) for the digest rules), cleanup guidance names it: after successful restart, `docker image rm <old-image>`; if not restarted, remove it only after `kerghan up`. No hint is printed when stopped, unchanged, unknown, or on downgrade.
 
 ## Parser and config behavior
 

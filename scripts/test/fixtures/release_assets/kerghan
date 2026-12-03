@@ -1,0 +1,11 @@
+#!/bin/bash
+# Fixture client for scripts/test/release_kerghan_assets.bats: the release
+# stamp lines of standalone/bin/kerghan (contract of issue #626).
+set -euo pipefail
+
+KERGHAN_VERSION="1.2.3"
+# KERGHAN_IMAGE_DIGEST / KERGHAN_IMAGE_DIGEST_OFFLINE - empty in the repository.
+KERGHAN_IMAGE_DIGEST=""
+KERGHAN_IMAGE_DIGEST_OFFLINE=""
+
+echo "kerghan $KERGHAN_VERSION"
