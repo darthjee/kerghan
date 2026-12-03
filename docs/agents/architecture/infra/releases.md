@@ -22,7 +22,8 @@ kerghan=sha256:<index digest of darthjee/kerghan:<CIRCLE_TAG>>
 ```
 
 A push without a valid digest fails the release. The file is git-ignored (`release/`) and never
-committed; the job persists it to the CircleCI workspace for `release-kerghan-standalone`.
+committed; the job persists it to the CircleCI workspace for `build-and-release` and
+`release-kerghan-standalone`.
 
 ### QEMU and the buildx builder
 
@@ -45,37 +46,57 @@ amd64 and arm64, with no `-arm64` suffix. It is versioned by the **git tag**, no
 file (the `version` file only pins its base image).
 
 It requires the five test/lint jobs and `release-production_kerghan-base(-arm64)`, so the pinned
-base tags exist before the build. `release-kerghan-standalone` (#343) requires it, because the
-standalone image ships `darthjee/kerghan:<tag>`, pinned to the digest this job recorded (#635).
-`build-and-release` requires it too, because Render's thin Dockerfile is `FROM` that tag (#341,
-#362).
+base tags exist before the build. Two jobs consume the recorded digest, and both require this one:
+`build-and-release` deploys it to Render (#638, see "Render deploy"), and
+`release-kerghan-standalone` (#343) pins to it the `darthjee/kerghan:<tag>` the standalone image
+ships (#635).
 
 ## Render deploy
 
-The Render `kerghan` service is Git-backed: it builds `./dockerfiles/production_kerghan/Dockerfile`
-(context `.`) from its configured branch. That Dockerfile is thin (#362) — a comment and the single
-line `FROM darthjee/kerghan:<version>` — so production runs exactly the image `release-kerghan`
-published, and `ENTRYPOINT` (migrations, see "Migrations on production boot") is inherited.
-`scripts/bump_version.sh` rewrites that `FROM` tag along with the other release pins. Render never
-runs the standalone (Vault) image.
+The Render `kerghan` service is image-backed (#638): it runs an existing registry image,
+`docker.io/darthjee/kerghan`, and builds nothing from this repository. Each release deploys the
+multi-arch index digest `release-kerghan` pushed, so production runs exactly those bytes, with the
+`ENTRYPOINT` (migrations, see "Migrations on production boot") of that image, and re-pushing a
+release tag does not change what production runs. The image is public, so Render needs no registry
+credential. Render never runs the standalone (Vault) image.
 
-On a semver tag, `build-and-release` runs `scripts/deploy.sh deploy`, which:
+On a semver tag, `build-and-release` attaches the CircleCI workspace and runs
+`scripts/deploy.sh deploy`, which:
 
 1. skips the deploy unless HEAD is the latest tag (`checkLastVersion`);
-2. checks that the thin Dockerfile's `FROM darthjee/kerghan:<x>` tag equals `CIRCLE_TAG`, failing
-   (before any Render API call) on an empty tag, a missing `FROM` line or a mismatch
-   (`dockerfile version mismatch: ... (run scripts/bump_version.sh)`);
+2. reads the digest from the `kerghan=` line of `release/kerghan-digest` (another path can be set
+   in `KERGHAN_DIGEST_FILE`), failing before any Render API call on a missing file, a missing or
+   duplicated line, a value that is not `sha256:<64 hex>`, or an empty `CIRCLE_TAG`;
 3. looks up the service id by `RENDER_SERVICE_NAME` (default `kerghan`);
-4. moves the service branch to the tag (`PATCH /v1/services/{id}` with `{"branch": "<CIRCLE_TAG>"}`);
-5. triggers a deploy (`POST /v1/services/{id}/deploys`, no body); the deploy fails if either
-   request is rejected or the POST returns no deploy id;
-6. polls `watch_deployment` on that deploy id until it is `live`, exiting non-zero on
+4. requests a deploy of the pinned image (`POST /v1/services/{id}/deploys` with
+   `{"imageUrl": "docker.io/darthjee/kerghan@sha256:<digest>"}`), failing if the request is
+   rejected or returns no deploy id. Render only lets `imageUrl` change the tag or digest: host,
+   repository and image name must match the image configured on the service, which the script does
+   not update;
+5. polls `watch_deployment` on that deploy id until it is `live`, exiting non-zero on
    `build_failed`, `update_failed`, `pre_deploy_failed`, `canceled`, `deactivated`, or a timeout.
 
-The branch PATCH may itself trigger an auto-deploy; CI watches the deploy id returned by its own
-POST, so that is harmless. There is no rollback command. No Render dashboard change is needed: the
-service id, Dockerfile path and `kerghan.onrender.com` hostname stay the same. The production
-database is external to the service, so no data moves.
+**Manual deploy.** `scripts/deploy.sh force_deploy <tag> <digest>` runs steps 3 to 5 without the
+latest-tag check. The digest is mandatory and never resolved from the tag, which is mutable: copy
+it (`sha256:<64 hex>`) from the `release-kerghan` job log of that release.
+
+**Rollback.** There is no rollback command. A Render dashboard rollback of a digest deploy reuses
+that exact digest; it fails if the image is no longer available in the registry.
+
+**Re-runs.** Re-running only `build-and-release` reuses the workspace of the same workflow, so it
+deploys the same digest. Re-running `release-kerghan` pushes again and records a new digest, so
+`build-and-release` must be re-run after it.
+
+**One-time dashboard switch.** A service that is still Git-backed must be switched by the
+maintainer before the first release that deploys by digest: Settings > Build > Source > Edit, and
+select the existing image `docker.io/darthjee/kerghan:<currently released version>`. The switch may
+trigger a deploy on its own, which pointing at the running version keeps harmless. Afterwards,
+check that the service id, URL, environment variables and health still hold. The production
+database is external to the service, so no data moves. Once switched, the pipelines of tags
+released before this change can no longer deploy.
+
+The pin protects against a release tag being re-pushed after `release-kerghan`. It does not
+protect against a compromised build, CI or Render API key.
 
 ## `release-kerghan-standalone` — the standalone image on Docker Hub
 
