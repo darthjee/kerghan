@@ -17,6 +17,16 @@
 # image runs), and the release fails if a pinned image lacks the manifest of an
 # architecture being saved. darthjee/kerghan, built by this repository, is used
 # by tag.
+#
+# Each push records the multi-arch index digest it produced (buildx
+# --metadata-file, `containerimage.digest`) into release/standalone-digests:
+#
+#   online=sha256:<index digest of <CIRCLE_TAG>>
+#   offline=sha256:<index digest of <CIRCLE_TAG>-offline>
+#
+# The offline smoke test pulls and runs <CIRCLE_TAG>-offline by that digest, and
+# the release-kerghan-assets job (bin/release_kerghan.sh) stamps both digests
+# into the staged client. The file is never committed (release/ is ignored).
 
 set -euo pipefail
 
@@ -26,6 +36,9 @@ ARCHES="amd64 arm64"
 IMAGES_FILE=images
 IMAGES_DIR=standalone/images
 DOCKERFILE=dockerfiles/kerghan_standalone/Dockerfile
+# Index digests of the pushed images, handed to the assets job.
+DIGESTS_FILE=release/standalone-digests
+DIGEST_PATTERN='^sha256:[0-9a-f]{64}$'
 # Keys of IMAGES_FILE this release runs or ships.
 REQUIRED_KEYS="tent mysql mysql-legacy docker-cli binfmt buildkit"
 
@@ -211,16 +224,60 @@ function save_images() {
   done
 }
 
+# Prints the `containerimage.digest` of a buildx metadata file (the pushed
+# multi-arch index digest), failing unless it is a sha256 digest.
+function metadata_digest() {
+  local file=$1
+  local digest
+
+  digest=$(jq -r '."containerimage.digest" // empty' "$file" 2>/dev/null || true)
+
+  if ! echo "$digest" | grep -qE "$DIGEST_PATTERN"; then
+    echo "$file holds no valid containerimage.digest (got '$digest'):" \
+      "cannot record the pushed index digest." >&2
+    exit 1
+  fi
+  echo "$digest"
+}
+
+# write_digests <online digest> <offline digest> - writes DIGESTS_FILE.
+function write_digests() {
+  mkdir -p "$(dirname "$DIGESTS_FILE")"
+  printf 'online=%s\noffline=%s\n' "$1" "$2" >"$DIGESTS_FILE"
+}
+
+# read_digest <online|offline> - prints that digest of DIGESTS_FILE, failing
+# unless it is a sha256 digest.
+function read_digest() {
+  local key=$1
+  local digest
+
+  digest=$(sed -n "s/^$key=//p" "$DIGESTS_FILE" 2>/dev/null || true)
+
+  if ! echo "$digest" | grep -qE "$DIGEST_PATTERN"; then
+    echo "$DIGESTS_FILE has no valid $key= digest (got '$digest')." >&2
+    exit 1
+  fi
+  echo "$digest"
+}
+
 function build_push() {
   local repo=$1
   local version=$2
+  local metadata
+  local online
+  local offline
+
+  metadata=$(mktemp -d)
 
   docker buildx build --platform "$PLATFORMS" \
     -f "$DOCKERFILE" \
     --build-arg "KERGHAN_VERSION=$version" \
     --target standalone \
     -t "$repo:$version" \
+    --metadata-file "$metadata/online.json" \
     --push .
+  online=$(metadata_digest "$metadata/online.json") || exit 1
 
   # Reuses the cached frontend and online layers from the build above.
   docker buildx build --platform "$PLATFORMS" \
@@ -228,17 +285,28 @@ function build_push() {
     --build-arg "KERGHAN_VERSION=$version" \
     --target standalone-offline \
     -t "$repo:$version-offline" \
+    --metadata-file "$metadata/offline.json" \
     --push .
+  offline=$(metadata_digest "$metadata/offline.json") || exit 1
+
+  rm -rf "$metadata"
+  write_digests "$online" "$offline"
 }
 
-# Smoke-tests the published offline image on this (amd64) machine.
+# Smoke-tests the published offline image on this (amd64) machine, by the
+# index digest build_push recorded.
 function smoke() {
   local repo=$1
   local version=$2
+  local digest
+  local ref
 
-  docker pull --platform linux/amd64 "$repo:$version-offline"
+  digest=$(read_digest offline) || exit 1
+  ref="$repo:$version-offline@$digest"
 
-  IMAGE="$repo:$version-offline" \
+  docker pull --platform linux/amd64 "$ref"
+
+  IMAGE="$ref" \
     SKIP_BUILD=true \
     KERGHAN_VERSION="$version" \
     SMOKE_EXPECT_OFFLINE=true \
@@ -257,10 +325,18 @@ function inspect() {
   local repo=$1
   local version=$2
   local tag
+  local online
+  local offline
 
   for tag in "$version" "$version-offline" latest latest-offline; do
     docker buildx imagetools inspect "$repo:$tag"
   done
+
+  online=$(read_digest online) || exit 1
+  offline=$(read_digest offline) || exit 1
+  echo "Index digests ($DIGESTS_FILE):"
+  echo "  $repo:$version  $online"
+  echo "  $repo:$version-offline  $offline"
 }
 
 function release() {

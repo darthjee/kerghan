@@ -48,3 +48,6 @@ standalone/vault/tent/static/
 standalone/vault/tent/extension/
 standalone/vault/.env
 standalone/images/
+
+# Release handover: index digests of the pushed standalone images
+release/

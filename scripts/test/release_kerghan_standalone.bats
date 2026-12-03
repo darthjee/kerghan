@@ -11,6 +11,8 @@ D3=sha256:3333333333333333333333333333333333333333333333333333333333333333
 D4=sha256:4444444444444444444444444444444444444444444444444444444444444444
 D5=sha256:5555555555555555555555555555555555555555555555555555555555555555
 PINNED=sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+ONLINE_DIGEST=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+OFFLINE_DIGEST=sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 MULTI_ARCH_MESSAGE="every image shipped in the standalone distribution must be a multi-arch tag."
 
 @test "ref_repo, ref_tag and ref_digest split a pinned reference" {
@@ -286,6 +288,86 @@ release_with() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"is amd64, expected arm64."* ]]
   refute_logged_prefix "docker save"
+}
+
+@test "build_push: records both pushed index digests from the metadata files" {
+  run build_push darthjee/kerghan-standalone 1.2.3
+  [ "$status" -eq 0 ]
+  [ "$(cat "$REPO/release/standalone-digests")" = "$(printf 'online=%s\noffline=%s' "$ONLINE_DIGEST" "$OFFLINE_DIGEST")" ]
+  [ "$(grep -c -- '--metadata-file' "$STUB_LOG")" -eq 2 ]
+  grep -q -- '--target standalone -t darthjee/kerghan-standalone:1.2.3 --metadata-file .* --push' "$STUB_LOG"
+  grep -q -- '--target standalone-offline -t darthjee/kerghan-standalone:1.2.3-offline --metadata-file .* --push' "$STUB_LOG"
+}
+
+@test "build_push: other digests are taken from the metadata files as they are" {
+  export STUB_DIGEST_ONLINE=$D1 STUB_DIGEST_OFFLINE=$D2
+  run build_push darthjee/kerghan-standalone 1.2.3
+  [ "$status" -eq 0 ]
+  [ "$(read_digest online)" = "$D1" ]
+  [ "$(read_digest offline)" = "$D2" ]
+}
+
+# assert_bad_digest <variable> <value> - build_push fails on that metadata.
+assert_bad_digest() {
+  export "$1=$2"
+  run build_push darthjee/kerghan-standalone 1.2.3
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"holds no valid containerimage.digest"* ]]
+  [ ! -e "$REPO/release/standalone-digests" ]
+}
+
+@test "build_push: a missing online digest fails the release before the offline build" {
+  assert_bad_digest STUB_DIGEST_ONLINE missing
+  ! grep -q -- '--target standalone-offline' "$STUB_LOG"
+}
+
+@test "build_push: a missing offline digest fails the release" {
+  assert_bad_digest STUB_DIGEST_OFFLINE missing
+}
+
+@test "build_push: a malformed digest fails the release" {
+  assert_bad_digest STUB_DIGEST_OFFLINE sha256:abc
+  assert_bad_digest STUB_DIGEST_ONLINE "sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  assert_bad_digest STUB_DIGEST_ONLINE ""
+}
+
+# fake_smoke_test - a standalone/scripts/smoke_test.sh logging what it tests.
+fake_smoke_test() {
+  mkdir -p "$REPO/standalone/scripts"
+  printf '#!/bin/sh\necho "smoke_test IMAGE=$IMAGE SKIP_BUILD=$SKIP_BUILD KERGHAN_VERSION=$KERGHAN_VERSION SMOKE_EXPECT_OFFLINE=$SMOKE_EXPECT_OFFLINE" >>"$STUB_LOG"\n' \
+    >"$REPO/standalone/scripts/smoke_test.sh"
+  chmod +x "$REPO/standalone/scripts/smoke_test.sh"
+}
+
+@test "smoke: pulls and tests the offline image by its index digest" {
+  fake_smoke_test
+  write_digests "$D1" "$D2"
+  run smoke darthjee/kerghan-standalone 1.2.3
+  [ "$status" -eq 0 ]
+  assert_logged "docker pull --platform linux/amd64 darthjee/kerghan-standalone:1.2.3-offline@$D2"
+  assert_logged "smoke_test IMAGE=darthjee/kerghan-standalone:1.2.3-offline@$D2 SKIP_BUILD=true KERGHAN_VERSION=1.2.3 SMOKE_EXPECT_OFFLINE=true"
+}
+
+@test "smoke: fails without a recorded offline digest" {
+  fake_smoke_test
+  run smoke darthjee/kerghan-standalone 1.2.3
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has no valid offline= digest"* ]]
+  refute_logged_prefix "docker pull"
+  refute_logged_prefix "smoke_test"
+}
+
+@test "inspect: prints both recorded digests" {
+  write_digests "$D1" "$D2"
+  STUB_MANIFESTS_DIR="$TEST_ROOT/manifests"
+  mkdir -p "$STUB_MANIFESTS_DIR"
+  for tag in 1.2.3 1.2.3-offline latest latest-offline; do
+    echo '{}' >"$STUB_MANIFESTS_DIR/darthjee_kerghan-standalone_$tag.json"
+  done
+  run inspect darthjee/kerghan-standalone 1.2.3
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"darthjee/kerghan-standalone:1.2.3  $D1"* ]]
+  [[ "$output" == *"darthjee/kerghan-standalone:1.2.3-offline  $D2"* ]]
 }
 
 @test "sourcing runs nothing; executing with an unknown action prints usage" {
