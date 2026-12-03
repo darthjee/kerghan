@@ -42,6 +42,14 @@
 set -euo pipefail
 
 KERGHAN_VERSION="0.10.2"
+# KERGHAN_IMAGE_DIGEST / KERGHAN_IMAGE_DIGEST_OFFLINE - the multi-arch index
+# digests (sha256:<64 hex>) of the online and offline images of
+# KERGHAN_VERSION. The release (bin/release_kerghan_assets.sh) stamps them
+# into the released copy of this client only; they are empty in the
+# repository. Never edit them by hand, and scripts/bump_version.sh never
+# touches them. Empty means "pull by tag" (see image_ref).
+KERGHAN_IMAGE_DIGEST=""
+KERGHAN_IMAGE_DIGEST_OFFLINE=""
 # FIRST_UPDATE_VERSION - the first release that ships `kerghan update` (and so
 # `update --finish`); a downgrade below it skips the handoff. Any value above
 # 0.8.2 and not above that release behaves the same, since no release lies in
@@ -171,11 +179,20 @@ usage_error() {
 
 # image_ref [offline] [tag] - prints the image reference. The tag (default
 # KERGHAN_VERSION, or image-tag from the config) replaces only the version
-# part; -offline is still appended for the offline variant.
+# part; -offline is still appended for the offline variant. When the tag is
+# the pinned KERGHAN_VERSION and the release stamped that variant's digest,
+# @<digest> is appended (<repo>:<tag>[-offline]@sha256:<hex>); the tag is
+# kept, since the version logic parses it from .Config.Image. Any other tag
+# (an image-tag override) is pulled by tag.
 image_ref() {
-  local ref="$IMAGE_REPO:${2:-$KERGHAN_VERSION}"
+  local tag="${2:-$KERGHAN_VERSION}" digest="$KERGHAN_IMAGE_DIGEST"
+  local ref="$IMAGE_REPO:$tag"
   if [ "${1:-}" = "true" ]; then
     ref="$ref-offline"
+    digest="$KERGHAN_IMAGE_DIGEST_OFFLINE"
+  fi
+  if [ "$tag" = "$KERGHAN_VERSION" ] && [ -n "$digest" ]; then
+    ref="$ref@$digest"
   fi
   echo "$ref"
 }
