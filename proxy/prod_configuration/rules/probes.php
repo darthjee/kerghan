@@ -36,11 +36,9 @@
  * This file reads no global other than $backendHost, so ProbeFallbackTest
  * can load it on its own.
  *
- * The three copies of this file must stay byte-identical:
- * proxy/dev_configuration/rules/probes.php,
- * proxy/prod_configuration/rules/probes.php and
- * standalone/vault/tent/configuration/rules/probes.php. ProbeFallbackTest
- * asserts it.
+ * This file is the single source of the rule (#630): prod loads it directly,
+ * dev loads it through the shared_rules mount, and the standalone image
+ * copies it in at build time. SharedRulesLayoutTest fails if a copy comes back.
  */
 
 use Tent\Configuration;

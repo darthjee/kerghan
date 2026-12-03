@@ -26,8 +26,20 @@ There is no `rules/admin.php` — Kerghan has no admin UI (see `docs/agents/prod
 
 ## Dev vs. prod configuration
 
-`proxy/dev_configuration/` and `proxy/prod_configuration/` mirror the same rule shape, but
-differ in where hosts/paths come from:
+`proxy/prod_configuration/rules/` is the single source of `frontend.php`, `probes.php`,
+`backend.php` and `redirects.php` (#630):
+
+- **Prod** loads all four from its own `rules/` folder.
+- **Dev** keeps only its own `proxy/dev_configuration/rules/frontend.php` (Vite proxy or local
+  static files) and loads `probes.php`, `backend.php` and `redirects.php` from
+  `../shared_rules/`, which is `proxy/prod_configuration/rules/` mounted read-only by
+  docker-compose on `kerghan_proxy`.
+- **Standalone** has no `rules/` folder in the repository: the image build copies
+  `proxy/prod_configuration/rules/` into `/vault/tent/configuration/rules/`.
+
+Edit a shared rule in `proxy/prod_configuration/rules/`; never copy it into another tree.
+
+Dev and prod differ in where hosts/paths come from:
 
 - **Dev** (`locals.php`): `$cacheFolder` and `$backendHost` (`http://backend:8080`, the
   container link alias). The frontend host (`http://frontend:8080`) is still hardcoded in
@@ -109,14 +121,13 @@ shipped timeout is always 10s.
 - The health probes (`/health.json`, `/ready.json`) get their own, shorter timeouts (see
   [Health probes](#health-probes)).
 - `proxy/extension/tests/proxy/BackendDownTest.php` and `BackendHungTest.php` cover the `502`/`504` behaviour.
-- **Three copies:** `proxy/dev_configuration/rules/backend.php`,
-  `proxy/prod_configuration/rules/backend.php` and
-  `standalone/vault/tent/configuration/rules/backend.php` must stay byte-identical. The file
-  reads only `$backendHost` and `$cacheFolder` (required, set by `locals.php`), plus the
+- **Single source:** `proxy/prod_configuration/rules/backend.php`, shared by dev, prod and
+  standalone (see [Dev vs. prod configuration](#dev-vs-prod-configuration)). The file reads only
+  `$backendHost` and `$cacheFolder` (required, set by each tree's `locals.php`), plus the
   optional, test-only `$backendTimeout` (default 10), and only calls `Configuration::buildRule()`
   (no functions, classes or constants), so the tests can load it on its own, more than once.
-  `proxy/extension/tests/proxy/BackendRuleTest.php` asserts the copies match and that each tree
-  ships `timeout` 10 and `connect_timeout` 2.
+  `proxy/extension/tests/proxy/BackendRuleTest.php` asserts that it ships `timeout` 10 and
+  `connect_timeout` 2.
 
 ## Health probes
 
@@ -141,22 +152,24 @@ shipped timeout is always 10s.
   exactly `Content-Type: application/json`, `Cache-Control: no-store` and `Content-Length`. Any
   other status (including a backend `500` or `503`) passes through unchanged. The bodies are in
   [Health probes](./backend/request-pipeline.md#health-probes).
-- **Three copies:** `proxy/dev_configuration/rules/probes.php`,
-  `proxy/prod_configuration/rules/probes.php` and
-  `standalone/vault/tent/configuration/rules/probes.php` must stay byte-identical. The file
-  reads no global other than `$backendHost`.
-- `proxy/extension/tests/proxy/ProbeFallbackTest.php` loads the real file from all three trees
-  and asserts the copies match.
+- **Single source:** `proxy/prod_configuration/rules/probes.php`, shared by dev, prod and
+  standalone. The file reads no global other than `$backendHost`.
+- `proxy/extension/tests/proxy/ProbeFallbackTest.php` loads the real file.
 
 ## Proxy end-to-end tests
 
 The end-to-end tests under `proxy/extension/tests/proxy/` load the real rule files
-(`rules/backend.php`, `rules/probes.php`) from all three trees through
-`proxy/extension/tests/support/RuleLoader.php`, and run every case once per tree, so a drifted
-copy fails for its own tree. There is no test mirror of a rule. The trees are read under
+(`rules/backend.php`, `rules/probes.php`) from `proxy/prod_configuration/rules/` through
+`proxy/extension/tests/support/RuleLoader.php`, and run every case once, against that single
+canonical file. There is no test mirror of a rule. The files are read under
 `$KERGHAN_REPO_ROOT` (default `/kerghan`, where `proxy_tests` mounts them read-only).
 `RuleLoader` extracts exactly the globals the test passes and turns a warning raised by the rule
 file (such as reading an undeclared global) into an exception, so the globals contract above is
 enforced.
+
+`SharedRulesLayoutTest.php`, in the same folder, fails if a copy of a shared rule comes back (a
+`rules/` folder in the standalone tree, or anything but `frontend.php` in the dev one) or if the
+wiring is dropped (dev's `shared_rules` requires, the docker-compose mount, the standalone
+Dockerfile's `COPY`).
 
 See `.claude/agents/proxy.md` for the full rule-structure reference and local dev commands.

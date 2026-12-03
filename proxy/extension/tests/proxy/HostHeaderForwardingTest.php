@@ -31,11 +31,8 @@ use Tent\Tests\Support\StubUpstreamServer;
  * support/upstream/echo_headers_router.php) which echoes the headers it
  * received.
  *
- * Every case runs against the real rules/backend.php of each configuration
- * tree (proxy/dev_configuration, proxy/prod_configuration and
- * standalone/vault/tent/configuration), loaded through support/RuleLoader.php
- * with the upstream host pointed at the stub, so a drifted copy fails for its
- * own tree.
+ * Every case runs against the real rules/backend.php, loaded through
+ * support/RuleLoader.php with the upstream host pointed at the stub.
  *
  * Run via docker-compose:
  *   docker-compose run proxy_tests
@@ -83,15 +80,15 @@ class HostHeaderForwardingTest extends TestCase
     }
 
     /**
-     * @return array<string, array{0: string, 1: string, 2: array<string, string>}>
-     *     `[tree, method, client headers]`. The first value of each set is `client.example`.
+     * @return array<string, array{0: string, 1: array<string, string>}>
+     *     `[method, client headers]`. The first value of each set is `client.example`.
      */
     public static function clientHeadersProvider(): array
     {
         $first = 'client.example';
         $other = 'other.example';
 
-        return RuleLoader::withTrees([
+        return [
             'canonical' => ['POST', ['Host' => $first]],
             'lower-case' => ['POST', ['host' => $first]],
             'lower-case on a cacheable method' => ['GET', ['host' => $first]],
@@ -102,7 +99,7 @@ class HostHeaderForwardingTest extends TestCase
             'two casings, no canonical one' => ['POST', ['HOST' => $first, 'host' => $other]],
             'three casings' => ['POST', ['hOsT' => $first, 'Host' => $other, 'host' => $other]],
             'forged X-Forwarded-Host' => ['POST', ['X-Forwarded-Host' => $other, 'host' => $first]],
-        ]);
+        ];
     }
 
     /**
@@ -114,9 +111,9 @@ class HostHeaderForwardingTest extends TestCase
      *
      * @param array<string, string> $clientHeaders Headers sent by the client.
      */
-    public function testUpstreamNeverReceivesTheClientHost(string $tree, string $method, array $clientHeaders): void
+    public function testUpstreamNeverReceivesTheClientHost(string $method, array $clientHeaders): void
     {
-        $this->loadRule($tree);
+        $this->loadRule();
 
         $received = $this->forward($method, '/auth/status.json', $clientHeaders);
 
@@ -131,12 +128,10 @@ class HostHeaderForwardingTest extends TestCase
     /**
      * A request without any host header still reaches the upstream with the
      * upstream's own `Host`, and nothing is made up for `X-Forwarded-Host`.
-     *
-     * @dataProvider \Tent\Tests\Support\RuleLoader::treeProvider
      */
-    public function testRequestWithoutHostGetsNoForwardedHost(string $tree): void
+    public function testRequestWithoutHostGetsNoForwardedHost(): void
     {
-        $this->loadRule($tree);
+        $this->loadRule();
 
         $received = $this->forward('POST', '/auth/status.json', []);
 
@@ -146,11 +141,11 @@ class HostHeaderForwardingTest extends TestCase
     }
 
     /**
-     * Registers the tree's real rules/backend.php, pointed at the stub upstream.
+     * Registers the real rules/backend.php, pointed at the stub upstream.
      */
-    private function loadRule(string $tree): void
+    private function loadRule(): void
     {
-        RuleLoader::load($tree, 'backend.php', [
+        RuleLoader::load('backend.php', [
             'backendHost' => self::$upstream->url(),
             'cacheFolder' => './cache',
         ]);

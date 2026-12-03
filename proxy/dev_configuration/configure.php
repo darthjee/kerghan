@@ -3,6 +3,7 @@
 require_once __DIR__ . '/locals.php';
 
 require_once __DIR__ . '/rules/frontend.php';
-require_once __DIR__ . '/rules/probes.php';     // probes before backend: backend.php matches every *.json
-require_once __DIR__ . '/rules/backend.php';
-require_once __DIR__ . '/rules/redirects.php';   // must stay last
+// shared_rules is proxy/prod_configuration/rules/, mounted by docker-compose (#630)
+require_once __DIR__ . '/../shared_rules/probes.php';     // probes before backend: backend.php matches every *.json
+require_once __DIR__ . '/../shared_rules/backend.php';
+require_once __DIR__ . '/../shared_rules/redirects.php';   // must stay last

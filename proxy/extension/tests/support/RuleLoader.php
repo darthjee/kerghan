@@ -7,13 +7,15 @@ use InvalidArgumentException;
 use RuntimeException;
 
 /**
- * Loads Kerghan's real rule files (rules/backend.php, rules/probes.php) from
- * each configuration tree, so the end-to-end tests exercise the rules that
- * actually ship instead of a mirror (issues #613 and #619).
+ * Loads Kerghan's real rule files (rules/backend.php, rules/probes.php), so
+ * the end-to-end tests exercise the rules that actually ship instead of a
+ * mirror (issues #613 and #619).
  *
- * The trees are read under `$KERGHAN_REPO_ROOT` (default `/kerghan`, where
- * docker-compose's proxy_tests mounts them read-only; CircleCI points it at
- * the checkout).
+ * There is a single canonical copy of each shared rule, in
+ * proxy/prod_configuration/rules/ (issue #630): prod loads it directly, dev
+ * through a mount, and the standalone image copies it in at build time. It is
+ * read under `$KERGHAN_REPO_ROOT` (default `/kerghan`, where docker-compose's
+ * proxy_tests mounts it read-only; CircleCI points it at the checkout).
  *
  * Contract for the rule files it loads:
  * - a rule file reads only the globals its docblock documents; reading any
@@ -28,79 +30,40 @@ use RuntimeException;
  * configuration in its own setUp/tearDown.
  *
  * Usage:
- *   RuleLoader::load($tree, 'backend.php', ['backendHost' => $url, 'cacheFolder' => './cache']);
+ *   RuleLoader::load('backend.php', ['backendHost' => $url, 'cacheFolder' => './cache']);
  */
 class RuleLoader
 {
-    public const TREES = [
-        'dev' => 'proxy/dev_configuration',
-        'prod' => 'proxy/prod_configuration',
-        'standalone' => 'standalone/vault/tent/configuration',
-    ];
+    private const RULES_FOLDER = 'proxy/prod_configuration/rules';
 
     private const CONVERTED_ERRORS = [E_WARNING, E_NOTICE, E_USER_WARNING, E_USER_NOTICE];
 
     /**
-     * PHPUnit data provider: one data set per tree, named after it.
-     *
-     * @return array<string, array{0: string}> `[tree]`.
-     */
-    public static function treeProvider(): array
-    {
-        $data = [];
-
-        foreach (array_keys(self::TREES) as $tree) {
-            $data[$tree] = [$tree];
-        }
-
-        return $data;
-    }
-
-    /**
-     * Crosses a PHPUnit data provider's cases with the trees: each data set
-     * becomes `"<tree> / <case>"`, with the tree prepended to its arguments.
-     *
-     * @param array<string, array<int, mixed>> $cases Named data sets.
-     * @return array<string, array<int, mixed>> `[tree, ...case]`.
-     */
-    public static function withTrees(array $cases): array
-    {
-        $data = [];
-
-        foreach (array_keys(self::TREES) as $tree) {
-            foreach ($cases as $name => $case) {
-                $data["$tree / $name"] = array_merge([$tree], $case);
-            }
-        }
-
-        return $data;
-    }
-
-    /**
-     * @param string $tree A key of TREES.
-     * @param string $rule A bare file name under the tree's rules/ folder, e.g. `backend.php`.
+     * @param string $rule A bare file name under the canonical rules/ folder, e.g. `backend.php`.
      * @return string The rule file's path (whether it exists or not).
-     * @throws InvalidArgumentException On an unknown tree, or a rule that isn't a bare file name.
+     * @throws InvalidArgumentException On a rule that isn't a bare file name.
      */
-    public static function path(string $tree, string $rule): string
+    public static function path(string $rule): string
     {
-        if (!array_key_exists($tree, self::TREES)) {
-            throw new InvalidArgumentException("unknown tree $tree");
-        }
-
         if ($rule === '' || str_contains($rule, '/') || str_contains($rule, '..')) {
             throw new InvalidArgumentException("invalid rule file name $rule");
         }
 
-        $root = rtrim(getenv('KERGHAN_REPO_ROOT') ?: '/kerghan', '/');
-
-        return $root . '/' . self::TREES[$tree] . '/rules/' . $rule;
+        return self::root() . '/' . self::RULES_FOLDER . '/' . $rule;
     }
 
     /**
-     * Registers a tree's real rule file with Tent's configuration.
+     * @return string The repository root the files are read under: `$KERGHAN_REPO_ROOT`,
+     *     or `/kerghan`, without a trailing slash.
+     */
+    public static function root(): string
+    {
+        return rtrim(getenv('KERGHAN_REPO_ROOT') ?: '/kerghan', '/');
+    }
+
+    /**
+     * Registers a real rule file with Tent's configuration.
      *
-     * @param string               $tree    A key of TREES.
      * @param string               $rule    A bare file name, e.g. `backend.php`.
      * @param array<string, mixed> $globals Exactly the globals the rule reads.
      * @throws RuntimeException When the file is missing.
@@ -108,12 +71,12 @@ class RuleLoader
      * @SuppressWarnings(PHPMD.StaticAccess) Static helper shared by test classes
      *     with different parents; there is no instance to inject.
      */
-    public static function load(string $tree, string $rule, array $globals): void
+    public static function load(string $rule, array $globals): void
     {
-        $path = self::path($tree, $rule);
+        $path = self::path($rule);
 
         if (!is_file($path)) {
-            throw new RuntimeException("missing rule $rule for the $tree tree ($path)");
+            throw new RuntimeException("missing rule $rule ($path)");
         }
 
         self::requireFile($path, $globals);

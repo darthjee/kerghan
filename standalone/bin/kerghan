@@ -318,8 +318,9 @@ sanitize_header() {
 #   PROBE_BODY   - the response body, cut to 200 chars, control characters
 #                  stripped (to compare, never to print for foreign services).
 # --max-time 3 must stay strictly above the Tent probe rule's timeout (2s, in
-# rules/probes.php in all three configuration trees), so a hung backend gets
-# Tent's 504 with the Kerghan marker before curl gives up. Change both together.
+# proxy/prod_configuration/rules/probes.php, the rule's single source), so a
+# hung backend gets Tent's 504 with the Kerghan marker before curl gives up.
+# Change both together.
 probe_http() {
   local url="$1" body_file headers_file rc=0 code
   body_file="$(mktemp)"

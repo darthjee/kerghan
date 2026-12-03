@@ -38,36 +38,13 @@ class RuleLoaderTest extends TestCase
         putenv($this->previousRoot === false ? 'KERGHAN_REPO_ROOT' : 'KERGHAN_REPO_ROOT=' . $this->previousRoot);
     }
 
-    public function testTreeProviderNamesEachDataSetAfterItsTree(): void
-    {
-        $this->assertSame(
-            ['dev' => ['dev'], 'prod' => ['prod'], 'standalone' => ['standalone']],
-            RuleLoader::treeProvider()
-        );
-    }
-
-    public function testWithTreesCrossesCasesWithEveryTree(): void
-    {
-        $this->assertSame(
-            [
-                'dev / a' => ['dev', 'GET', 1],
-                'dev / b' => ['dev', 'POST', 2],
-                'prod / a' => ['prod', 'GET', 1],
-                'prod / b' => ['prod', 'POST', 2],
-                'standalone / a' => ['standalone', 'GET', 1],
-                'standalone / b' => ['standalone', 'POST', 2],
-            ],
-            RuleLoader::withTrees(['a' => ['GET', 1], 'b' => ['POST', 2]])
-        );
-    }
-
     public function testPathResolvesUnderTheRepositoryRoot(): void
     {
         putenv('KERGHAN_REPO_ROOT=/some/root/');
 
         $this->assertSame(
-            '/some/root/standalone/vault/tent/configuration/rules/backend.php',
-            RuleLoader::path('standalone', 'backend.php')
+            '/some/root/proxy/prod_configuration/rules/backend.php',
+            RuleLoader::path('backend.php')
         );
     }
 
@@ -75,15 +52,7 @@ class RuleLoaderTest extends TestCase
     {
         putenv('KERGHAN_REPO_ROOT');
 
-        $this->assertSame('/kerghan/proxy/dev_configuration/rules/probes.php', RuleLoader::path('dev', 'probes.php'));
-    }
-
-    public function testUnknownTreeThrows(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('unknown tree staging');
-
-        RuleLoader::path('staging', 'backend.php');
+        $this->assertSame('/kerghan/proxy/prod_configuration/rules/probes.php', RuleLoader::path('probes.php'));
     }
 
     /**
@@ -107,7 +76,7 @@ class RuleLoaderTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('invalid rule file name');
 
-        RuleLoader::path('dev', $rule);
+        RuleLoader::path($rule);
     }
 
     public function testLoadingAMissingFileFailsWithAMissingRuleMessage(): void
@@ -115,25 +84,25 @@ class RuleLoaderTest extends TestCase
         putenv('KERGHAN_REPO_ROOT=' . sys_get_temp_dir() . '/kerghan_rule_loader_missing_' . bin2hex(random_bytes(6)));
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('missing rule backend.php for the prod tree');
+        $this->expectExceptionMessage('missing rule backend.php');
 
-        RuleLoader::load('prod', 'backend.php', []);
+        RuleLoader::load('backend.php', []);
     }
 
-    public function testLoadRequiresTheTreeRuleFile(): void
+    public function testLoadRequiresTheCanonicalRuleFile(): void
     {
         $root = sys_get_temp_dir() . '/kerghan_rule_loader_' . bin2hex(random_bytes(6));
-        mkdir($root . '/proxy/dev_configuration/rules', 0777, true);
-        copy(self::FIXTURES . '/counter.php', $root . '/proxy/dev_configuration/rules/counter.php');
+        mkdir($root . '/proxy/prod_configuration/rules', 0777, true);
+        copy(self::FIXTURES . '/counter.php', $root . '/proxy/prod_configuration/rules/counter.php');
         putenv('KERGHAN_REPO_ROOT=' . $root);
         $counter = new ArrayObject();
 
         try {
-            RuleLoader::load('dev', 'counter.php', ['counter' => $counter]);
+            RuleLoader::load('counter.php', ['counter' => $counter]);
         } finally {
-            unlink($root . '/proxy/dev_configuration/rules/counter.php');
-            rmdir($root . '/proxy/dev_configuration/rules');
-            rmdir($root . '/proxy/dev_configuration');
+            unlink($root . '/proxy/prod_configuration/rules/counter.php');
+            rmdir($root . '/proxy/prod_configuration/rules');
+            rmdir($root . '/proxy/prod_configuration');
             rmdir($root . '/proxy');
             rmdir($root);
         }

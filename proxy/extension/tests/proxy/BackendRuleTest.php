@@ -13,11 +13,7 @@ use Tent\Tests\Support\RuleLoader;
  * rule, rules/backend.php (issue #619). It starts no stub upstream and makes
  * no network call.
  *
- * - The three copies (proxy/dev_configuration, proxy/prod_configuration and
- *   standalone/vault/tent/configuration) are byte-identical, so a setting no
- *   end-to-end test exercises (such as `maxAgeSeconds` or
- *   `skip_cache_header`) can't drift in one tree.
- * - Each tree ships `timeout` 10 and `connect_timeout` 2. BackendHungTest
+ * - The rule ships `timeout` 10 and `connect_timeout` 2. BackendHungTest
  *   overrides the test-only `$backendTimeout` global to keep the suite fast,
  *   so the shipped default is checked here, with `$backendTimeout` unset.
  *
@@ -45,32 +41,14 @@ class BackendRuleTest extends TestCase
     }
 
     /**
-     * The three copies of rules/backend.php are byte-identical.
-     */
-    public function testBackendRuleCopiesAreByteIdentical(): void
-    {
-        $standalone = $this->contents('standalone');
-
-        foreach (['dev', 'prod'] as $tree) {
-            $this->assertSame(
-                $standalone,
-                $this->contents($tree),
-                "the $tree tree's backend.php differs from the standalone one"
-            );
-        }
-    }
-
-    /**
      * Without `$backendTimeout`, the rule ships a 10s timeout and a 2s
      * connect timeout.
-     *
-     * @dataProvider \Tent\Tests\Support\RuleLoader::treeProvider
      */
-    public function testShippedTimeouts(string $tree): void
+    public function testShippedTimeouts(): void
     {
         // The handler is built lazily, on the first matching request, so the
         // host never needs to resolve and no cache folder is created.
-        RuleLoader::load($tree, 'backend.php', [
+        RuleLoader::load('backend.php', [
             'backendHost' => 'http://127.0.0.1:1/',
             'cacheFolder' => './cache',
         ]);
@@ -83,14 +61,6 @@ class BackendRuleTest extends TestCase
 
         $this->assertSame(10, $handlerConfig['timeout'] ?? null);
         $this->assertSame(2, $handlerConfig['connect_timeout'] ?? null);
-    }
-
-    private function contents(string $tree): string
-    {
-        $file = RuleLoader::path($tree, 'backend.php');
-        $this->assertFileExists($file, "missing rule backend.php for the $tree tree");
-
-        return file_get_contents($file);
     }
 
     /**

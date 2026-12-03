@@ -17,10 +17,10 @@ use Tent\Tests\Support\StubUpstreamServer;
  *
  * The rule forwards to a stub upstream (`php -S`, see
  * support/upstream/hang_router.php) that sleeps before answering. Every case
- * runs against the real rules/backend.php of each configuration tree, loaded
- * through support/RuleLoader.php with the test-only `$backendTimeout` global
- * lowered to keep the hung cases about one second long; BackendRuleTest locks
- * the shipped 10s. BackendDownTest covers the `502` path.
+ * runs against the real rules/backend.php, loaded through
+ * support/RuleLoader.php with the test-only `$backendTimeout` global lowered
+ * to keep the hung cases about one second long; BackendRuleTest locks the
+ * shipped 10s. BackendDownTest covers the `502` path.
  *
  * Run via docker-compose:
  *   docker-compose run proxy_tests
@@ -46,14 +46,14 @@ class BackendHungTest extends BackendFailureTestCase
     }
 
     /**
-     * @return array<string, array{0: string, 1: string}> `[tree, method]`.
+     * @return array<string, array{0: string}> `[method]`.
      */
     public static function hungMethodProvider(): array
     {
-        return RuleLoader::withTrees([
+        return [
             'GET' => ['GET'],
             'POST' => ['POST'],
-        ]);
+        ];
     }
 
     /**
@@ -62,10 +62,10 @@ class BackendHungTest extends BackendFailureTestCase
      *
      * @dataProvider hungMethodProvider
      */
-    public function testHungBackendAnswersEmpty504(string $tree, string $method): void
+    public function testHungBackendAnswersEmpty504(string $method): void
     {
         $this->startHangUpstream();
-        $this->loadRule($tree);
+        $this->loadRule();
 
         $response = $this->forward($method, '/hang/3000.json');
 
@@ -76,13 +76,11 @@ class BackendHungTest extends BackendFailureTestCase
 
     /**
      * Control: a backend that answers within `timeout` still gets through.
-     *
-     * @dataProvider \Tent\Tests\Support\RuleLoader::treeProvider
      */
-    public function testSlowButTimelyBackendAnswers200(string $tree): void
+    public function testSlowButTimelyBackendAnswers200(): void
     {
         $this->startHangUpstream();
-        $this->loadRule($tree);
+        $this->loadRule();
 
         $response = $this->forward('GET', '/hang/200.json');
 
@@ -91,12 +89,12 @@ class BackendHungTest extends BackendFailureTestCase
     }
 
     /**
-     * Registers the tree's real rules/backend.php, pointed at the hanging
+     * Registers the real rules/backend.php, pointed at the hanging
      * upstream, with the short timeout.
      */
-    private function loadRule(string $tree): void
+    private function loadRule(): void
     {
-        RuleLoader::load($tree, 'backend.php', [
+        RuleLoader::load('backend.php', [
             'backendHost' => $this->upstream->url(),
             'cacheFolder' => './cache',
             'backendTimeout' => self::SHORT_TIMEOUT,

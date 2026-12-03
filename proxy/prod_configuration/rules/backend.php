@@ -35,11 +35,9 @@
  * here (no functions, classes or constants), so the tests can load this file
  * on its own, more than once.
  *
- * The three copies of this file must stay byte-identical:
- * proxy/dev_configuration/rules/backend.php,
- * proxy/prod_configuration/rules/backend.php and
- * standalone/vault/tent/configuration/rules/backend.php. BackendRuleTest
- * asserts it.
+ * This file is the single source of the rule (#630): prod loads it directly,
+ * dev loads it through the shared_rules mount, and the standalone image
+ * copies it in at build time. SharedRulesLayoutTest fails if a copy comes back.
  *
  * Full strategy: docs/agents/architecture/caching.md
  */
