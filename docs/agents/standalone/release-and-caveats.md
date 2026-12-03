@@ -14,11 +14,12 @@ Part of [Standalone Distribution](../standalone.md). Image tags and versioning, 
   every semver git tag.
 - `<v>` is the app's git semver tag (for example `0.5.0`), not the `version` file, which only
   tracks the `*-base` images.
-- `darthjee/kerghan-standalone:<v>` (both variants) always runs `darthjee/kerghan:<v>`.
+- `darthjee/kerghan-standalone:<v>` (both variants) always runs `darthjee/kerghan:<v>`, pinned at
+  release time to the digest pushed for that tag (see [Pins at release time](#pins-at-release-time)).
 - The client pins an exact version; `latest` and `latest-offline` exist for convenience only.
 
 Pinned images (every external image of the distribution; the key in parentheses is its line in the
-root `images` file):
+root `images` file; `darthjee/kerghan` is pinned too, but by the release, see below):
 
 | Image | Pin | Architectures |
 |---|---|---|
@@ -43,9 +44,14 @@ recheck. How the references reach the inner stack, and how a user can override t
 - The release inspects the **pinned index** (the full reference, not whatever the tag points at
   today), pulls each inner image by its `linux/<arch>` manifest digest, re-tags it as the plain
   `<repo>:<tag>` the offline `/vault/.env` references, and saves it.
+- The inner `darthjee/kerghan` is pinned too, to the multi-arch index digest `release-kerghan`
+  records when it pushes `darthjee/kerghan:<v>`. The online image references
+  `darthjee/kerghan:<v>@sha256:<digest>` in `KERGHAN_IMAGE`, and the offline `kerghan.tar` is saved
+  from that same pinned reference and holds it as the plain `darthjee/kerghan:<v>` (see
+  [`/vault/.env` and image pins](inner-stack.md#vaultenv-and-image-pins)).
 - Every image that ships in standalone must be a multi-arch index with `linux/amd64` and
   `linux/arm64`. `scripts/bump_image.sh` refuses another one at bump time, and the release checks
-  the four inner images again before saving them (the multi-platform build itself fails if the
+  the inner images again before saving them (the multi-platform build itself fails if the
   `vault` base lacks a platform).
 - The outer image is pinned by digest in released clients (#626). The release records the
   multi-arch index digests of `darthjee/kerghan-standalone:<v>` and `:<v>-offline` as it pushes
@@ -140,9 +146,9 @@ The CI jobs that build and publish the images and the client assets (`release-ke
 - **Some images are still pulled by tag.** A released client pulls
   `darthjee/kerghan-standalone:<v>[-offline]` by the digest stamped at release
   ([#626](https://github.com/darthjee/kerghan/issues/626)), but an unstamped client (run from the
-  repository) and an `image-tag` override pull it by tag, and the online image pulls the stack
-  `darthjee/kerghan:<v>` by tag, as this repository builds it.
-- **Overriding an image variable** (`TENT_IMAGE`, `LOGS_IMAGE`, `MYSQL_IMAGE`,
+  repository) and an `image-tag` override pull it by tag, and a locally built online image without
+  `KERGHAN_DIGEST` pulls the stack `darthjee/kerghan:<v>` by tag (released images pin it, #635).
+- **Overriding an image variable** (`TENT_IMAGE`, `KERGHAN_IMAGE`, `LOGS_IMAGE`, `MYSQL_IMAGE`,
   `MYSQL_LEGACY_IMAGE` in `kerghan.env`) runs an unpinned image, at the user's own responsibility;
   see [Overriding an image](inner-stack.md#overriding-an-image).
 - **No running downgrades.** Running an older image against a newer schema is unsupported;
@@ -175,7 +181,7 @@ The CI jobs that build and publish the images and the client assets (`release-ke
 | What | How |
 |---|---|
 | Build the online image locally | `make build-standalone` (tags `darthjee/kerghan-standalone:dev`) |
-| Smoke-test it | `make standalone-smoke`, which runs `standalone/scripts/smoke_test.sh`: boots the image with `--privileged`, checks `/health.json` and `/` through Tent, checks that `/health.json` identifies Kerghan (`"app":"kerghan"` and a `<n>.<n>.<n>` `version`, equal to the inner `KERGHAN_VERSION` tag baked into `/vault/.env` when that tag is a release version, so an inner image released before the marker fails), restarts with the data volume kept, and checks no env file or secret is baked in. It checks that `/vault/.env` holds only `KERGHAN_VERSION` and the four `*_IMAGE` variables, each equal to its line of the `images` file in the checkout the test runs from (the full digest reference online, the plain tag with `SMOKE_EXPECT_OFFLINE=true`), so test an image from a checkout that matches it; for the online image it also checks, after the boot, that the inner `mysql`, `tent` and `logs` containers run images whose `RepoDigests` holds the pinned digest and that `mysql-legacy` was not pulled. It also mounts a host directory for the log files and checks `tent.log` and `kerghan.log` (timestamps, modes, owner), that a request path is logged, that a killed collector restarts and keeps appending, and that the files survive the restart. It checks that the access log holds the request path but no query string, `Referer` or Basic password (on `tent.log` and `docker compose logs tent`, plus no query string in `kerghan.log`). It also checks the error log: a `POST` to a path no rule matches, carrying a `Referer` and a query string, must produce Tent's `[DEBUG]` error line for its path, and neither value may appear in any line of `tent.log` or `docker compose logs tent`. Needs `--privileged` support on the host Docker. |
+| Smoke-test it | `make standalone-smoke`, which runs `standalone/scripts/smoke_test.sh`: boots the image with `--privileged`, checks `/health.json` and `/` through Tent, checks that `/health.json` identifies Kerghan (`"app":"kerghan"` and a `<n>.<n>.<n>` `version`, equal to the tag of `KERGHAN_IMAGE` in `/vault/.env` when that tag is a release version, so an inner image released before the marker fails), restarts with the data volume kept, and checks no env file or secret is baked in. It checks that `/vault/.env` holds only the five `*_IMAGE` variables: `KERGHAN_IMAGE` must be `darthjee/kerghan:<KERGHAN_VERSION>` (the script's input), with an optional digest online and none with `SMOKE_EXPECT_OFFLINE=true`, and each of the other four must equal its line of the `images` file in the checkout the test runs from (the full digest reference online, the plain tag offline), so test an image from a checkout that matches it; for the online image it also checks, after the boot, that the inner `mysql`, `tent` and `logs` containers (and `kerghan`, when `KERGHAN_IMAGE` carries a digest; an unpinned local build skips that check and says so) run images whose `RepoDigests` holds the pinned digest and that `mysql-legacy` was not pulled. It also mounts a host directory for the log files and checks `tent.log` and `kerghan.log` (timestamps, modes, owner), that a request path is logged, that a killed collector restarts and keeps appending, and that the files survive the restart. It checks that the access log holds the request path but no query string, `Referer` or Basic password (on `tent.log` and `docker compose logs tent`, plus no query string in `kerghan.log`). It also checks the error log: a `POST` to a path no rule matches, carrying a `Referer` and a query string, must produce Tent's `[DEBUG]` error line for its path, and neither value may appear in any line of `tent.log` or `docker compose logs tent`. Needs `--privileged` support on the host Docker. |
 | Verify the effective client IP | `standalone/scripts/verify_client_ip.sh [probe\|reach\|e2e]`, run by hand (no `make` target): measures the address the backend sees through Vault, and checks `status.json` against a running instance. See [Verifying the effective client IP](inner-stack.md#verifying-the-effective-client-ip). |
 | Client and installer tests | The bats suite in `standalone/test/` (with `helpers/` and command `stubs/`): `docker-compose run --rm standalone_tests`. CI runs it in the `standalone_tests` job. It also covers `configure` and `wizard` (`configure_files.bats`, `configure.bats`, `wizard.bats`, `configure_security.bats`; see the "Required tests" sections of the [Client config](client-config.md) pages), `update` (`update.bats`; see the "Required tests" sections of [Client update](client-update.md)), and bash completion (`completion.bats`, `completion_command.bats`, `completion_safety.bats`, `completion_sync.bats`, `install_completion.bats`; see the "Required tests" sections of [Client completion](client-completion.md)). The whole suite also runs under bash 3.2 (the version macOS ships): `docker-compose run --rm standalone_tests_bash32`, in CI job `standalone_tests_bash32`. |
 

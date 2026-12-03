@@ -67,7 +67,7 @@ Owned by the `standalone` agent. See [standalone.md](standalone.md) for how the 
 |---|---|
 | `vault/docker-compose.yml` | The inner compose stack (`mysql`, `kerghan`, `tent`) and the backend's environment allowlist; copied to `/vault` in the image |
 | `vault/tent/configuration/` | Tent standalone configuration (`configure.php`, `locals.php`); the image build copies its `rules/` from `proxy/prod_configuration/rules/` |
-| `vault/tent/static/`, `vault/tent/extension/`, `vault/.env` | Written by the image build (built frontend, Tent extension from `proxy/extension/`, `KERGHAN_VERSION` and the pinned `TENT_IMAGE`/`LOGS_IMAGE`/`MYSQL_IMAGE`/`MYSQL_LEGACY_IMAGE`); git-ignored |
+| `vault/tent/static/`, `vault/tent/extension/`, `vault/.env` | Written by the image build (built frontend, Tent extension from `proxy/extension/`, the pinned `TENT_IMAGE`/`KERGHAN_IMAGE`/`LOGS_IMAGE`/`MYSQL_IMAGE`/`MYSQL_LEGACY_IMAGE`); git-ignored |
 | `bin/kerghan` | The `kerghan` client CLI (wraps the `vault` CLI) |
 | `install.sh` | The client installer, shipped as a release asset |
 | `config.example` | Commented example of `~/.kerghan/config`, shipped as a release asset |

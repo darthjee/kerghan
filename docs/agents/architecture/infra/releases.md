@@ -13,6 +13,17 @@ tagged `$DOCKER_ID_USER/kerghan:<CIRCLE_TAG>` and `:latest`. It then prints
 `docker buildx imagetools inspect` so the log shows both platforms. There is no skip-if-unchanged
 guard: every release tag publishes the image.
 
+The push records the multi-arch index digest it produced (buildx `--metadata-file`,
+`containerimage.digest`), and the script writes it to `release/kerghan-digest` (#635), then prints
+it:
+
+```
+kerghan=sha256:<index digest of darthjee/kerghan:<CIRCLE_TAG>>
+```
+
+A push without a valid digest fails the release. The file is git-ignored (`release/`) and never
+committed; the job persists it to the CircleCI workspace for `release-kerghan-standalone`.
+
 ### QEMU and the buildx builder
 
 Both release scripts (`bin/release_kerghan.sh` and `bin/release_kerghan_standalone.sh`) use two
@@ -35,8 +46,9 @@ file (the `version` file only pins its base image).
 
 It requires the five test/lint jobs and `release-production_kerghan-base(-arm64)`, so the pinned
 base tags exist before the build. `release-kerghan-standalone` (#343) requires it, because the
-standalone image bundles `darthjee/kerghan:<tag>`. `build-and-release` requires it too, because
-Render's thin Dockerfile is `FROM` that tag (#341, #362).
+standalone image ships `darthjee/kerghan:<tag>`, pinned to the digest this job recorded (#635).
+`build-and-release` requires it too, because Render's thin Dockerfile is `FROM` that tag (#341,
+#362).
 
 ## Render deploy
 
@@ -83,22 +95,27 @@ It publishes four tags of `$DOCKER_ID_USER/kerghan-standalone`, all multi-arch m
 | `latest-offline` | — | Points at `<tag>-offline` |
 
 Both targets come from `dockerfiles/kerghan_standalone/Dockerfile`, built with
-`KERGHAN_VERSION=<tag>`. The script runs in this order:
+`KERGHAN_VERSION=<tag>` and `KERGHAN_DIGEST=<digest>`, the index digest of
+`darthjee/kerghan:<tag>`. The job attaches the CircleCI workspace, and the script reads that digest
+from the `kerghan=` line of `release/kerghan-digest`, written by
+[`release-kerghan`](#release-kerghan--the-production-image-on-docker-hub) (#635). A missing file,
+or a value that is not a single `sha256:<64 hex>`, stops the release before any Docker command. The
+build arg is optional in the Dockerfile (a local build without it is unpinned), but the release
+always sets it. The script runs in this order:
 
 1. **Save the inner images.** The external references come from the root
    [`images`](ci-setup.md#image-pins) file (a missing, empty or digest-less `tent`, `mysql`,
    `mysql-legacy`, `docker-cli`, `binfmt` or `buildkit` entry stops the release before any Docker
-   command). For
-   each architecture (amd64, then arm64) it clears `standalone/images/<arch>/`, then pulls each
-   image by its `linux/<arch>` manifest digest and `docker save`s
-   `darthjee/kerghan:<tag>`, the `mysql` pin, the `tent` pin (see [Tent version](#tent-version)),
-   for the #469 migration only the `mysql-legacy` pin, and the `docker-cli` pin (the log
-   collector), as `kerghan.tar`, `mysql.tar`, `tent.tar`, `mysql-legacy.tar` and `docker-cli.tar`.
-   The digest comes from `docker buildx imagetools inspect` on the full pinned reference (the
-   matching entry of that index, even if the tag has moved upstream; for `darthjee/kerghan`, which
-   this repository builds, the entry of the tag, or the manifest's own digest for a single-platform
-   image). Before saving each external image, `require_platform_manifest` fails the release, naming
-   the image and the architecture, when the pin has no `linux/<arch>` manifest or is a
+   command). `darthjee/kerghan`, which this repository builds, has no entry there: its reference is
+   `darthjee/kerghan:<tag>@<digest>`, with the recorded digest. For each architecture (amd64, then
+   arm64) it clears `standalone/images/<arch>/`, then pulls each image by its `linux/<arch>`
+   manifest digest and `docker save`s `darthjee/kerghan:<tag>`, the `mysql` pin, the `tent` pin
+   (see [Tent version](#tent-version)), for the #469 migration only the `mysql-legacy` pin, and the
+   `docker-cli` pin (the log collector), as `kerghan.tar`, `mysql.tar`, `tent.tar`,
+   `mysql-legacy.tar` and `docker-cli.tar`. The digest comes from `docker buildx imagetools inspect`
+   on the full pinned reference (the matching entry of that index, even if the tag has moved
+   upstream). Before saving each image, `require_platform_manifest` fails the release, naming the
+   image and the architecture, when the pin has no `linux/<arch>` manifest or is a
    single-platform manifest; a reference that cannot be inspected at all fails with the inspect
    error instead. The pulled `repo@digest` is re-tagged to the plain `repo:tag` (what the offline
    `/vault/.env` references), checked with `docker image inspect` (the job fails if the

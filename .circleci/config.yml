@@ -401,6 +401,9 @@ jobs:
   # Multi-arch (amd64 + arm64) publish of the production backend image darthjee/kerghan, as one
   # manifest under the app's semver tag and `latest` (see the "Standalone distribution" entry in
   # docs/agents/specs.md). Pinned machine image so docker buildx is guaranteed to be available.
+  # The multi-arch index digest of the pushed tag is written to release/kerghan-digest and
+  # persisted to the workspace for release-kerghan-standalone, whose online image pins its inner
+  # darthjee/kerghan to it.
   release-kerghan:
     machine:
       image: ubuntu-2204:current
@@ -409,18 +412,26 @@ jobs:
       - run:
           name: Release darthjee/kerghan
           command: bin/release_kerghan.sh release
+      - persist_to_workspace:
+          root: .
+          paths:
+            - release/kerghan-digest
 
   # Multi-arch (amd64 + arm64) publish of darthjee/kerghan-standalone, online (<tag>) and offline
   # (<tag>-offline, inner images preloaded from per-arch tarballs). latest / latest-offline move
   # only after the offline smoke test passes. Requires release-kerghan, whose darthjee/kerghan:<tag>
-  # it bundles. The multi-arch index digests of both pushed tags (the offline one is the image the
-  # smoke test ran) are written to release/standalone-digests and persisted to the workspace for
-  # release-kerghan-assets, which stamps them into the client.
+  # it ships, and attaches its workspace: the index digest that job pushed (release/kerghan-digest)
+  # pins the inner image of the online variant and is what the offline tarball is saved from;
+  # without it the release fails. The multi-arch index digests of both pushed tags (the offline
+  # one is the image the smoke test ran) are written to release/standalone-digests and persisted
+  # to the workspace for release-kerghan-assets, which stamps them into the client.
   release-kerghan-standalone:
     machine:
       image: ubuntu-2204:current
     steps:
       - checkout
+      - attach_workspace:
+          at: .
       - run:
           name: Release darthjee/kerghan-standalone
           command: bin/release_kerghan_standalone.sh release
