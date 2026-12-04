@@ -45,6 +45,20 @@ Part of the [GitHub App type](../github-app.md). Server variables, the disabled 
   [environment variables](../../../environment-variables.md); `.env.dev.sample` lists them
   commented out.
 
+### Before enabling in production
+
+The production frontend host's access log (stock `combined` format) records the callback's
+`code`, `state`, `installation_id` and `setup_action` once per callback, in the request line.
+This is an accepted risk: see
+[Callback query in the production access log](../security.md#callback-query-in-the-production-access-log-accepted-risk).
+It is documentation only; no config guard enforces it.
+
+- **Manual check after the first real callback in production:** read the host's access log
+  (read-only) and confirm that `code` and `state` appear only on the callback request line
+  and in no `Referer` field.
+- **Optional, non-blocking:** ask the hosting provider for a custom `LogFormat` without the
+  query string or `Referer`.
+
 ### When disabled
 
 - `POST /integrations/types.json` doesn't list `github_app`
