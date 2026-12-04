@@ -18,13 +18,15 @@ FROM ${SCRIPTS_IMAGE} AS scripts
 FROM ${NODE_IMAGE} AS base
 
 ARG USER_NAME
-# Empty RSYNC_VERSION means rsync is not installed
+# apt version pattern for rsync, set per image in bin/image.sh (build_args) with a
+# wildcard on the distro build (quoted below so the shell passes the * to apt).
+# Empty means rsync is not installed.
 ARG RSYNC_VERSION
 
 USER root
 RUN if [ -n "$RSYNC_VERSION" ]; then \
       apt-get update \
-      && apt-get install -y --no-install-recommends rsync=$RSYNC_VERSION \
+      && apt-get install -y --no-install-recommends "rsync=$RSYNC_VERSION" \
       && rm -rf /var/lib/apt/lists/*; \
     fi
 USER $USER_NAME

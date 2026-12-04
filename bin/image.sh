@@ -58,7 +58,7 @@ function build_args() {
         --build-arg "APP_DIR=$node_home/app"
         --build-arg "SOURCE_DIR=backend"
         --build-arg "YARN_CACHE_DIR=$node_yarn_cache"
-        --build-arg "RSYNC_VERSION=3.2.7-1+deb12u6"
+        --build-arg "RSYNC_VERSION=3.2.7-1+deb12u*"
       )
       ;;
     "vite_kerghan-base")
@@ -71,7 +71,7 @@ function build_args() {
         --build-arg "APP_DIR=$node_home/app"
         --build-arg "SOURCE_DIR=frontend"
         --build-arg "YARN_CACHE_DIR=$node_yarn_cache"
-        --build-arg "RSYNC_VERSION=3.2.7-1+deb12u6"
+        --build-arg "RSYNC_VERSION=3.2.7-1+deb12u*"
       )
       ;;
     "production_kerghan-base")
@@ -97,7 +97,7 @@ function build_args() {
         --build-arg "APP_DIR=/home/circleci/project"
         --build-arg "SOURCE_DIR=backend"
         --build-arg "YARN_CACHE_DIR=/home/circleci/.cache/yarn/v6"
-        --build-arg "RSYNC_VERSION=3.2.7-1ubuntu1.5"
+        --build-arg "RSYNC_VERSION=3.2.*"
       )
       ;;
     *)

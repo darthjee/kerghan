@@ -116,7 +116,7 @@ Owned by the `standalone` agent. See [standalone.md](standalone.md) for how the 
 The four `*-base` images (`kerghan-base`, `vite_kerghan-base`, `production_kerghan-base`,
 `circleci_kerghan-base`) are all built from the single parameterised `dockerfiles/base/Dockerfile`:
 one named target per image (`docker build --target <image>`), with the per-image build args
-(base image, user, directories, rsync pin, ...) defined in the `build_args` function of
+(base image, user, directories, rsync version pattern, ...) defined in the `build_args` function of
 `bin/image.sh`. The leaf images keep their own
 directory under `dockerfiles/`, each `FROM` its published base image; the folder names differ from
 the image tags: `dockerfiles/kerghan/` builds `dev_kerghan`, `dockerfiles/release_kerghan/`

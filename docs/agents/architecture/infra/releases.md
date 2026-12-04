@@ -264,6 +264,17 @@ of `bin/image.sh`; the only per-image content left in the Dockerfile is each tar
   `circleci-node` for `circleci_kerghan-base`) as build args. The `ARG` defaults at the top of
   `dockerfiles/base/Dockerfile` are copies synced by `scripts/bump_image.sh`. The
   `FROM darthjee/scripts` lines of the leaf Dockerfiles are copies of the same `scripts` pin.
+- The rsync pin (`RSYNC_VERSION`) is an apt version pattern, set per image in `build_args`, not an
+  exact version (#643). `kerghan-base` and `vite_kerghan-base` (Debian bookworm) use
+  `3.2.7-1+deb12u*`: it fixes upstream 3.2.7 and the deb12 revision, and accepts any point build.
+  `circleci_kerghan-base` (Ubuntu noble) uses `3.2.*`: it fixes upstream 3.2 and accepts any patch
+  and distro build, because Ubuntu moved noble from 3.2.7 to 3.2.8. There are no exact pins because
+  the Ubuntu and Debian archives only serve the newest build, so an exact pin breaks the release
+  once a security update lands. The Debian pattern stays distro-specific, so a parent OS change
+  fails loudly; the noble pattern is not distro-specific, which is accepted because the parent
+  images are digest-pinned in `images`. `dockerfiles/base/Dockerfile` quotes the argument
+  (`"rsync=$RSYNC_VERSION"`), so the shell does not expand the `*`. `production_kerghan-base`
+  passes an empty value and installs no rsync.
 - `BUILDER_USER` is `root` for `kerghan-base`, `vite_kerghan-base` and `circleci_kerghan-base`: `yarn_builder.sh` has to be
   able to write to the root-owned global yarn cache in the node images, otherwise it finds no new
   packages and the pre-warmed cache ends up empty. `production_kerghan-base`
