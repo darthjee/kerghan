@@ -24,15 +24,15 @@ setup() {
   echo 'kerghan-base=0.0.1' >"$REPO/version"
 }
 
-# image_sh <action> <images line...> - runs bin/image.sh <action> kerghan-base,
-# with the guards bypassed, from a repository holding those `images` lines.
+# image_sh <action> <images line...> - runs bin/image.sh <action> $IMAGE (default
+# kerghan-base), with the guards bypassed, from a repository holding those `images` lines.
 image_sh() {
   local action=$1
 
   shift
   printf '%s\n' "$@" >"$REPO/images"
   run env FORCE_IMAGE_BUILD=1 DOCKER_ID_USER=someone \
-    bash -c 'cd "$1" && bash "$2" "$3" kerghan-base' _ "$REPO" "$IMAGE_SCRIPT" "$action"
+    bash -c 'cd "$1" && bash "$2" "$3" "$4"' _ "$REPO" "$IMAGE_SCRIPT" "$action" "${IMAGE:-kerghan-base}"
 }
 
 @test "qemu runs the pinned binfmt image" {
@@ -62,4 +62,26 @@ image_sh() {
   [ "$status" -eq 1 ]
   assert_output_contains "node= entry of the images file is not a"
   refute_logged_prefix "docker"
+}
+
+@test "build passes each image's rsync version pattern to docker build unexpanded" {
+  local pins=("scripts=darthjee/scripts:9.9.9@$D" "node=darthjee/node:9.9.9@$D"
+    "circleci-node=darthjee/circleci_node:9.9.9@$D")
+  local expected image pattern
+
+  # Files named like the expanded patterns would reveal a glob expansion in the script.
+  touch "$REPO/RSYNC_VERSION=3.2.7-1+deb12u6" "$REPO/RSYNC_VERSION=3.2.8"
+  for expected in 'kerghan-base:3.2.7-1+deb12u*' 'vite_kerghan-base:3.2.7-1+deb12u*' \
+    'circleci_kerghan-base:3.2.*'; do
+    image=${expected%%:*}
+    pattern=${expected#*:}
+    : >"$STUB_LOG"
+    IMAGE=$image image_sh build "${pins[@]}"
+    [ "$status" -eq 0 ]
+    grep -qF -- "--build-arg RSYNC_VERSION=$pattern " "$STUB_LOG" || {
+      echo "expected RSYNC_VERSION=$pattern in the docker build of $image" >&2
+      cat "$STUB_LOG" >&2
+      return 1
+    }
+  done
 }
