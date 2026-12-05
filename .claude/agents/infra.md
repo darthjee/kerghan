@@ -70,11 +70,11 @@ publish on tag builds; `yarn install` still runs but reads from the base image's
 instead of a cold network install. `jasmine`/`frontend-checks` intentionally stay on the generic
 `darthjee/circleci_node` image, since no frontend-specific CI base image exists.
 
-The **leaf app images** are `darthjee/dev_kerghan` (dev backend, built from `dockerfiles/kerghan/`)
-and `darthjee/kerghan` (production, built from `dockerfiles/release_kerghan/`). The dev image is
-**not published to Docker Hub**. `darthjee/kerghan` is published by the `release-kerghan` job on
-tag builds, and Render deploys it by digest (see "Render deploy" in
-`docs/agents/architecture/infra/releases.md`). See `docs/agents/architecture/backend.md`.
+The **leaf app images** — `darthjee/dev_kerghan` (dev backend, built from `dockerfiles/kerghan/`) and
+`darthjee/kerghan` (production, built from `dockerfiles/production_kerghan/`) — are
+still **not published to Docker Hub**; they're built locally (`make build`) or, in CI, from the
+generic `darthjee/circleci_node` image. Only the `*-base` images are published. See
+`docs/agents/architecture/backend.md`.
 
 **One-time stale-image cleanup (#339):** before #339 the dev image was tagged `darthjee/kerghan`,
 which is now the production image's name. A developer who still has that old local tag would have

@@ -1,9 +1,8 @@
 # Shared harness for the Render deploy script tests: curl, sleep and git stubs
 # first on PATH and STUB_LOG assertions.
-# shellcheck disable=SC2034,SC2154 # DEPLOY and DIGEST are used and $output set by the .bats files
+# shellcheck disable=SC2034,SC2154 # DEPLOY is used and $output set by the .bats files
 
 DEPLOY="$BATS_TEST_DIRNAME/../deploy.sh"
-DIGEST=sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd
 
 setup() {
   TEST_ROOT="$(mktemp -d "$BATS_TMPDIR/deploy-test.XXXXXX")"
@@ -16,9 +15,9 @@ setup() {
   export STUB_LOG="$TEST_ROOT/stub.log"
   : >"$STUB_LOG"
   export RENDER_API_KEY="test-key"
-  unset CIRCLE_TAG RENDER_SERVICE_NAME \
+  unset CIRCLE_TAG RENDER_SERVICE_NAME RENDER_DOCKERFILE STUB_PATCH_FAIL \
     STUB_DEPLOY_FAIL STUB_DEPLOY_RESPONSE STUB_DEPLOY_STATUSES STUB_GIT_TAGS STUB_GIT_DESCRIBE
-  export KERGHAN_DIGEST_FILE="$TEST_ROOT/kerghan-digest"
+  export RENDER_DOCKERFILE="$TEST_ROOT/Dockerfile"
 }
 
 teardown() {
@@ -61,16 +60,18 @@ assert_output_contains() {
   esac
 }
 
-# write_digest_file [line...] - writes the release-kerghan digest file used by the
-# test, one argument per line (default `kerghan=$DIGEST`).
-write_digest_file() {
-  if [ "$#" -eq 0 ]; then
-    set -- "kerghan=$DIGEST"
-  fi
-  printf '%s\n' "$@" >"$KERGHAN_DIGEST_FILE"
+# write_dockerfile [tag] - writes the thin Render Dockerfile used by the test
+# as `FROM darthjee/kerghan:<tag>` (default 1.2.3, the tag under test).
+write_dockerfile() {
+  printf '# thin Render Dockerfile\nFROM darthjee/kerghan:%s\n' "${1:-1.2.3}" >"$RENDER_DOCKERFILE"
 }
 
-# deploy_post [digest] - the expected deploy request of the pinned image.
+# branch_patch <tag> - the expected request moving the service branch to <tag>.
+branch_patch() {
+  echo "curl PATCH https://api.render.com/v1/services/srv-123 {\"branch\":\"$1\"}"
+}
+
+# deploy_post - the expected plain deploy request (no body).
 deploy_post() {
-  echo "curl POST https://api.render.com/v1/services/srv-123/deploys {\"imageUrl\":\"docker.io/darthjee/kerghan@${1:-$DIGEST}\"}"
+  echo "curl POST https://api.render.com/v1/services/srv-123/deploys "
 }

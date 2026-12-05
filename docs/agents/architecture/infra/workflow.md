@@ -85,14 +85,15 @@ it doesn't.
 
 ### Why `build-and-release` requires `release-kerghan`
 
-`build-and-release` deploys the release to Render (#341, #638): it deploys
-`docker.io/darthjee/kerghan@<digest>`, the index digest `release-kerghan` pushed and persisted to
-the workspace (`release/kerghan-digest`). The image and the digest only exist once
-`release-kerghan` has run, so `build-and-release` requires it. It needs no direct dependency on
-`release-production_kerghan-base(-arm64)`: `release-kerghan` already requires those jobs to pin its
-base image, so the ordering holds transitively. It also requires `scripts_tests`, the bats suite
-for the deploy scripts. The same pattern exists for `upload_fe_files`, which requires
-`release-vite_kerghan-base(-arm64)`.
+`build-and-release` deploys the release to Render (#341, #362): Render builds the thin
+`dockerfiles/production_kerghan/Dockerfile`, which is only `FROM darthjee/kerghan:<CIRCLE_TAG>`.
+That tag only exists once `release-kerghan` has pushed it, so `build-and-release` requires
+`release-kerghan`. Render no longer builds the full image itself (that is
+`dockerfiles/release_kerghan/Dockerfile`, built by `release-kerghan`), so `build-and-release` no
+longer needs a direct dependency on `release-production_kerghan-base(-arm64)` (added by #17 when
+Render built from `:latest`): `release-kerghan` already requires those jobs to pin its base image,
+so the ordering holds transitively. It also requires `scripts_tests`, the bats suite for the deploy scripts. The
+same pattern exists for `upload_fe_files`, which requires `release-vite_kerghan-base(-arm64)`.
 
 `release` (the final atomic-swap job) does not need its own direct dependency on
 `release-kerghan` or the production-base jobs — it already requires `build-and-release`, and CircleCI only starts a job

@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 
 SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Written by the release-kerghan job (bin/release_kerghan.sh) and handed over
-# through the CircleCI workspace.
-KERGHAN_DIGEST_FILE="${KERGHAN_DIGEST_FILE:-$SCRIPTS_DIR/../release/kerghan-digest}"
-KERGHAN_IMAGE=docker.io/darthjee/kerghan
-DIGEST_PATTERN='^sha256:[0-9a-f]{64}$'
+RENDER_DOCKERFILE="${RENDER_DOCKERFILE:-$SCRIPTS_DIR/../dockerfiles/production_kerghan/Dockerfile}"
 
 source "$SCRIPTS_DIR/render.sh"
 
@@ -68,43 +64,32 @@ function watch_deployment() {
   exit 1
 }
 
-# check_digest DIGEST SOURCE - fails unless DIGEST is a sha256 digest.
-function check_digest() {
-  if ! [[ "$1" =~ $DIGEST_PATTERN ]]; then
-    echo "invalid image digest in $2: '$1' is not sha256:<64 hex>" \
-      "(use the digest recorded by the release-kerghan job)" >&2
-    exit 1
-  fi
-}
-
-# read_kerghan_digest - prints the digest of the single kerghan= line of
-# KERGHAN_DIGEST_FILE. Call it as `X=$(read_kerghan_digest) || exit 1`.
-function read_kerghan_digest() {
-  LINES_FOUND=$(grep -c '^kerghan=' "$KERGHAN_DIGEST_FILE" 2>/dev/null)
-
-  if [ "$LINES_FOUND" != "1" ]; then
-    echo "$KERGHAN_DIGEST_FILE must exist with exactly one kerghan= line" \
-      "(found ${LINES_FOUND:-no file}): it is written by the release-kerghan job" >&2
-    exit 1
-  fi
-
-  FILE_DIGEST=$(sed -n 's/^kerghan=//p' "$KERGHAN_DIGEST_FILE")
-  check_digest "$FILE_DIGEST" "$KERGHAN_DIGEST_FILE (written by release-kerghan)"
-  echo "$FILE_DIGEST"
-}
-
-# force_deploy TAG DIGEST - deploys darthjee/kerghan@DIGEST. TAG only names the
-# release and is never used to resolve the image.
-function force_deploy() {
+# check_dockerfile_version TAG - the thin Render Dockerfile must be
+# `FROM darthjee/kerghan:TAG`, otherwise Render would build another release.
+function check_dockerfile_version() {
   TAG=$1
-  DIGEST=$2
 
   if [ -z "$TAG" ]; then
     echo "invalid release tag: a release tag is required" >&2
     exit 1
   fi
-  check_digest "$DIGEST" "the digest argument"
-  IMAGE_URL="$KERGHAN_IMAGE@$DIGEST"
+
+  DOCKERFILE_TAG=""
+  if [ -f "$RENDER_DOCKERFILE" ]; then
+    DOCKERFILE_TAG=$(sed -n -e 's|^FROM darthjee/kerghan:\([^[:space:]]*\)[[:space:]]*$|\1|p' \
+      "$RENDER_DOCKERFILE" | head -n 1)
+  fi
+
+  if [ "$DOCKERFILE_TAG" != "$TAG" ]; then
+    echo "dockerfile version mismatch: $RENDER_DOCKERFILE has '${DOCKERFILE_TAG:-none}'," \
+      "release is '$TAG' (run scripts/bump_version.sh)" >&2
+    exit 1
+  fi
+}
+
+function force_deploy() {
+  TAG=$1
+  check_dockerfile_version "$TAG"
 
   SERVICE_ID=$(service_id)
   if [ -z "$SERVICE_ID" ]; then
@@ -112,8 +97,14 @@ function force_deploy() {
     exit 1
   fi
 
-  echo "DEPLOYING $TAG AS $IMAGE_URL"
-  RESPONSE=$(deploy "$SERVICE_ID" "$IMAGE_URL") || {
+  echo "UPDATING BRANCH TO $TAG"
+  RESPONSE=$(update_service_branch "$SERVICE_ID" "$TAG") || {
+    echo "branch update failed: $RESPONSE" >&2
+    exit 1
+  }
+
+  echo "DEPLOYING $TAG"
+  RESPONSE=$(deploy "$SERVICE_ID") || {
     echo "deploy request failed: $RESPONSE" >&2
     exit 1
   }
@@ -129,8 +120,7 @@ function force_deploy() {
 
 function run_deploy() {
   checkLastVersion
-  RECORDED_DIGEST=$(read_kerghan_digest) || exit 1
-  force_deploy "$CIRCLE_TAG" "$RECORDED_DIGEST"
+  force_deploy "$CIRCLE_TAG"
 }
 
 function watch_last_deployment() {
