@@ -10,6 +10,7 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { AuthorizationRequestAbuseGuardService } from './authorization-request-abuse-guard.service.js';
 import { AuthorizationRequestController } from './authorization-request.controller.js';
+import { AuthorizationRequestApprovalService } from './authorization-request-approval.service.js';
 import { AuthorizationRequestService } from './authorization-request.service.js';
 import { DefaultUserConfig } from './default-user.config.js';
 import { DefaultUserService } from './default-user.service.js';
@@ -63,6 +64,7 @@ import { UserUpdateService } from './user-update.service.js';
     TokenService,
     UserUpdateService,
     AuthorizationRequestService,
+    AuthorizationRequestApprovalService,
     AuthorizationRequestAbuseGuardService,
     PasswordRecoveryRequestedListener,
     DefaultUserService,

@@ -2,6 +2,7 @@ import { Body, Controller, Param, Post, Req, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { respondWithSession } from './auth-response.js';
+import { AuthorizationRequestApprovalService } from './authorization-request-approval.service.js';
 import { AuthorizationRequestService } from './authorization-request.service.js';
 import { AuthorizeAuthorizationRequestDto } from './dto/authorize-authorization-request.dto.js';
 import { CreateAuthorizationRequestDto } from './dto/create-authorization-request.dto.js';
@@ -15,7 +16,8 @@ import { Public } from '../core/public.decorator.js';
 
 /**
  * Both halves of the login-by-authorization flow — thin, delegating all
- * business logic to `AuthorizationRequestService`. `create`/`poll` are
+ * business logic to `AuthorizationRequestService` (requesting device) and
+ * `AuthorizationRequestApprovalService` (approver device). `create`/`poll` are
  * `@Public()`: they exist precisely for a not-yet-logged-in device to
  * establish credentials, so they must stay reachable without an
  * already-valid access token. `mine`/`authorize`/`deny` are the
@@ -29,16 +31,24 @@ import { Public } from '../core/public.decorator.js';
 @CachePolicy(CacheClass.Never)
 export class AuthorizationRequestController {
   private readonly authorizationRequestService: AuthorizationRequestService;
+  private readonly authorizationRequestApprovalService: AuthorizationRequestApprovalService;
   private readonly configService: ConfigService;
 
   /**
-   * @param {AuthorizationRequestService} authorizationRequestService - The device-authorization
-   *   flow's business logic.
+   * @param {AuthorizationRequestService} authorizationRequestService - The requesting device's
+   *   `create`/`poll` business logic.
+   * @param {AuthorizationRequestApprovalService} authorizationRequestApprovalService - The approver
+   *   device's `mine`/`authorize`/`deny` business logic.
    * @param {ConfigService} configService - Supplies the access-token TTL used for the winning
    *   poll's cookie `maxAge`, and the trusted-proxy-hop count used to resolve the requesting IP.
    */
-  constructor(authorizationRequestService: AuthorizationRequestService, configService: ConfigService) {
+  constructor(
+    authorizationRequestService: AuthorizationRequestService,
+    authorizationRequestApprovalService: AuthorizationRequestApprovalService,
+    configService: ConfigService,
+  ) {
     this.authorizationRequestService = authorizationRequestService;
+    this.authorizationRequestApprovalService = authorizationRequestApprovalService;
     this.configService = configService;
   }
 
@@ -98,7 +108,7 @@ export class AuthorizationRequestController {
    */
   @Post('authorization-requests/mine.json')
   async mine(@CurrentUser() user: AccessTokenPayload): Promise<object> {
-    const requests = await this.authorizationRequestService.listOpenForUser(user.sub);
+    const requests = await this.authorizationRequestApprovalService.listOpenForUser(user.sub);
 
     return { requests };
   }
@@ -122,7 +132,7 @@ export class AuthorizationRequestController {
     @Body() dto: AuthorizeAuthorizationRequestDto,
     @CurrentUser() user: AccessTokenPayload,
   ): Promise<object> {
-    await this.authorizationRequestService.authorize(uuid, user.sub, dto.password);
+    await this.authorizationRequestApprovalService.authorize(uuid, user.sub, dto.password);
 
     return { authorized: true };
   }
@@ -138,7 +148,7 @@ export class AuthorizationRequestController {
    */
   @Post('authorization-requests/:uuid/deny.json')
   async deny(@Param('uuid') uuid: string, @CurrentUser() user: AccessTokenPayload): Promise<object> {
-    await this.authorizationRequestService.deny(uuid, user.sub);
+    await this.authorizationRequestApprovalService.deny(uuid, user.sub);
 
     return { denied: true };
   }
