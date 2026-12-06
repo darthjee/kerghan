@@ -69,7 +69,7 @@ Default tier: e2e with fakes ([testing.md](../../modules/issues/testing.md#defau
 - Bulk close and reopen ([routes/issues/issues.md](issues/issues.md#bulk-close-and-reopen)): `changed`/`unchanged`/`notFound` in request order, ids only, `state` echoed, always `200` once the project resolves; the lock order (project, issues in id order, links, markers) `(db)`; markers for `linked`/`sync_failed` links and none for `gone`; one T1 per changed link, only after the commit; full rollback and no enqueue on a database error; the rate-limit weight (the id count) and its boundary (`used + weight = max` passes, `+1` answers `429`), a refused call consuming nothing; E66 to E74 of [edge-cases.md](../../modules/issues/edge-cases.md).
 - The link object: `states` precedence, `linked` alone, `reason`, `rateLimitedUntil`, `stale` never for `gone`; reads never enqueue.
 - T2 `202`/`200 alreadyFresh`, T3 counts, T4 reset and no-op, the refusals, and retry refused while Unavailable keeping the reason.
-- The four codes of #490 (`PROJECTS_LIMIT_REACHED`, `ISSUES_LIMIT_REACHED`, `ISSUE_LINK_RATE_LIMITED`, `ISSUE_EDIT_RATE_LIMITED`) at their place in the order of checks, with the cases of [security.md](../../modules/issues/security.md#required-tests).
+- The four limit and rate codes (`PROJECTS_LIMIT_REACHED`, `ISSUES_LIMIT_REACHED`, `ISSUE_LINK_RATE_LIMITED`, `ISSUE_EDIT_RATE_LIMITED`) at their place in the order of checks, with the cases of [security.md](../../modules/issues/security.md#required-tests).
 - Validation: strict types, code-point lengths with a 4-byte character, trimming rules, `null` handling, `number` bounds.
 
 ## Pages

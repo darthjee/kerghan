@@ -114,9 +114,9 @@ WHERE user_id = :userId AND id = :repositoryId
 - **Never changes an existing link.** The `WHERE` clause matches only an empty or dangling link
   (a link to an existing integration, even a non-usable one, is kept), so it never overwrites a
   link Add wrote concurrently. A public repo and a not-added repo are never touched.
-- **Amends #444:** #444 made a private repo whose linked integration was deleted Unavailable for
-  good; the fill makes it Unavailable only until the next sync that finds a usable integration
-  returning it. Changing an existing link stays out of scope.
+- **A private repo whose linked integration was deleted** reads Unavailable only until the next
+  sync that finds a usable integration returning it; the fill then sets the link. Changing an
+  existing link stays out of scope.
 - Every statement is `run_id`-guarded (the transaction's first statement) and `AND user_id =
   :userId`; it uses the (`user_id`, `integration_id`) index.
 

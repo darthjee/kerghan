@@ -19,7 +19,7 @@ Every field is optional. Any invalid value answers `400 VALIDATION_FAILED`.
 |---|---|
 | `page` | Integer ≥ 1, default `1`. A page past the end answers `200` with an empty `repositories` list. |
 | `perPage` | Integer ≥ 1, default `50`, maximum `100`. |
-| `filter` | `all` (default), `added`, `not_added`, `unavailable`. `unknown` is rejected: Unknown rows show only under `all`, on purpose (the filter list is the one fixed by #444). |
+| `filter` | `all` (default), `added`, `not_added`, `unavailable`. `unknown` is rejected: Unknown rows show only under `all`, on purpose (the filter list is fixed). |
 | `search` | Trimmed, at most 100 characters, case-insensitive **literal** substring match on `owner/name`. Empty means no search. Passed only as a bound query parameter, never concatenated into SQL; the `LIKE` metacharacters `%`, `_` and `\` are escaped (`ESCAPE '\'`), so they match literally. |
 
 ### Response

@@ -1,14 +1,13 @@
 # Issues and Projects
 
 Projects, the Kerghan issues that belong to them, and the optional one-to-one link of a Kerghan
-issue to a GitHub issue, kept in sync both ways by background workers. Product decision: #483
-(epic).
+issue to a GitHub issue, kept in sync both ways by background workers. The product decision is the Issues and Projects entry of [specs.md](../specs.md#completed-specs).
 
 ## Overview and purpose
 
 Kerghan has **projects** (optionally connected to one repository) and **issues** that belong to a
 project and may be linked one to one to a GitHub issue. The two sides are kept in sync both ways by
-background workers (in-process, from #479). A project may be about code or anything else.
+background workers (in-process). A project may be about code or anything else.
 
 The feature persists Kerghan's own projects, issues, links and markers and, for a linked issue only,
 a snapshot of its GitHub data. That is a narrow carve-out from

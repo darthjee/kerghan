@@ -1,6 +1,6 @@
 # Repositories
 
-Listing a logged-in user's GitHub repositories and adding them to Kerghan. Product decision: #444.
+Listing a logged-in user's GitHub repositories and adding them to Kerghan. Product decision: the Repositories entry of [specs.md](../specs.md#completed-specs).
 
 ## Overview
 

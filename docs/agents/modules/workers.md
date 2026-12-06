@@ -7,9 +7,8 @@ It has **no HTTP surface** (no controller, routes, DTOs, entities or migrations)
 consume it through the exported `WorkersService`, injected via direct DI.
 
 **Use cases:** work that must outlive a request but is cheap to redo, such as a GitHub
-repository sync launched by a request. This module only provides the pool
-([#479](../issues/479-add-navi-worker-deku-swarm.md)); the one job registered today is
-`issues.reconcile` ([below](#registered-jobs)).
+repository sync launched by a request. This module only provides the pool; the one job registered
+today is `issues.reconcile` ([below](#registered-jobs)).
 
 ## In-process model
 
@@ -137,4 +136,4 @@ lifecycle hooks directly and override the drain timeout through `WorkersConfig`.
 - No endpoint that exposes the queue.
 - No persistence of queues and no scheduling (recurring jobs).
 - No pruning of finished/dead jobs.
-- Tracked upstream in darthjee/navi#1004, #1005 and #1006.
+- Tracked upstream in darthjee/navi#1004, darthjee/navi#1005 and darthjee/navi#1006.

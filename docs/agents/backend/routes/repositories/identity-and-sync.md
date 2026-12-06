@@ -30,8 +30,7 @@ Rules:
   leading or trailing hyphen, at most 39 characters); the name matches `[A-Za-z0-9._-]{1,100}` and is neither `.` nor `..`. Anything
   else answers `400`.
 - `fullName` is resolved **case-insensitively against the caller's own rows** only, so a ref can
-  only reach repos already in the user's listing (#444's "Add by `owner/name` not in the listing"
-  exclusion still holds). A ref not found among the caller's rows answers `404`.
+  only reach repos already in the user's listing ("Add by `owner/name` not in the listing" is excluded, as in the Repositories [product decision](../../../specs.md#completed-specs)). A ref not found among the caller's rows answers `404`.
 - The ref lives in the body, not the path: repo names containing dots (`.github`, `x.json`) would
   clash with the `.json` suffix routing.
 - A stale local remote (an old name after a rename) answers `404` until a sync records the new
@@ -95,7 +94,7 @@ the same object as `sync`.
 - It stops on `idle` (then reloads the current listing page; the data is fresh, so that reload
   never starts another sync), on unmount, or on `401`. A transient error (network, `5xx`) keeps
   polling at the same interval.
-- There is no scheduled job (#444); each sync is background work started by a request, run
+- There is no scheduled job; each sync is background work started by a request, run
   in-process. A sync stuck in `syncing`, e.g. after a backend restart, reads `idle` once its
   lease expires, so polling always ends ([sync](../../../modules/repositories/sync/execution.md#restart-recovery)).
 

@@ -1,6 +1,6 @@
 # Issues and Projects — Security
 
-Security rules and decisions of the feature (decided in #490).
+Security rules and decisions of the feature.
 Part of the [Issues and Projects module](../issues.md).
 
 ## Principles
@@ -190,7 +190,7 @@ The link object's `url` is built by the backend from the stored repository `owne
 
 ## Review checklist
 
-The feature-specific checks the `security` and `data-access` agents apply when the implementation issues of the feature (#553 to #563; the final check was #559) are reviewed. The agents find this section through the [module index](../issues.md#index) and apply it.
+The feature-specific checks the `security` and `data-access` agents apply when the feature's implementation is reviewed. The agents find this section through the [module index](../issues.md#index) and apply it.
 
 ### `security` agent
 

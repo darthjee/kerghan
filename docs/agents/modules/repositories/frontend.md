@@ -48,7 +48,7 @@ Inline Add errors, shown on the row ([routes](../../backend/routes/repositories/
 ## Toolbar
 
 - A filter: **All** (default), **Added**, **Not added**, **Unavailable**. **Unknown** rows show
-  only under All, on purpose (the list fixed by #444).
+  only under All, on purpose (the list is fixed).
 - A name search.
 - A **Refresh** button.
 - A "last synced X ago" label.

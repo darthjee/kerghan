@@ -36,8 +36,8 @@ conditional writes or `bigint` round trips, so a **narrow** tier runs them on re
   through `kerghan_db_tests` (`make db-tests`). Never on the host.
 - **CI:** its own job, `backend_db_tests`, with a `mysql:8.4.11` service container; the release
   and deploy jobs require it, like `backend_tests`.
-- **Who added it:** #462 added the job, the script, the helpers and the docs (see
-  [architecture/backend.md](../../architecture/backend/testing.md#testing)).
+- **Documented in:** the job, the script and the helpers are described in
+  [architecture/backend.md](../../architecture/backend/testing.md#testing).
 - **Existing specs are unchanged:** the other modules keep their fakes, and the Integrations
   migration specs keep the fake query runner.
 
@@ -48,7 +48,7 @@ category's default tier unless it carries an exception tag.
 
 | Category | Default tier |
 |---|---|
-| Atomic sync claim (conditional `UPDATE`, affected-row count), first-use sync-state row with no duplicates, `run_id`-guarded writes, unique keys (`user_id` + `github_id`, `source_key` rows), per-page transactions (a later page fails, applied pages kept), the `secret_iv` compare-and-set (its call-flow logic is also unit-tested in #461; the DB-backed spec lands with #463), Add's conditional `added_at IS NULL` write, pruning / integration-deletion / `user.deleted` queries (with two users' rows), `github_id` above 2³¹ (`bigint`), the Repositories migrations up and down | **DB-backed** |
+| Atomic sync claim (conditional `UPDATE`, affected-row count), first-use sync-state row with no duplicates, `run_id`-guarded writes, unique keys (`user_id` + `github_id`, `source_key` rows), per-page transactions (a later page fails, applied pages kept), the `secret_iv` compare-and-set (its call-flow logic is also unit-tested; the DB-backed spec is `integration-store.compare-and-set.db-spec.ts`), Add's conditional `added_at IS NULL` write, pruning / integration-deletion / `user.deleted` queries (with two users' rows), `github_id` above 2³¹ (`bigint`), the Repositories migrations up and down | **DB-backed** |
 | Routes, DTOs, guards, cache headers, error mapping to HTTP answers | **E2E with fakes** |
 | Service flow (sync orchestration, source handling, row statuses, handle reconciliation flow, Add flow) | **Unit**, or **E2E with fakes** when the HTTP answer is asserted |
 | The Integrations GitHub client and `IntegrationsGithubService` (requests, headers, error mapping, budget tracker, token cache) | **Unit**, at the `fetch` level |
@@ -91,7 +91,7 @@ prove the request and its handling:
 Every Repositories spec (unit, e2e and DB) injects a scriptable
 **`FakeIntegrationsGithubService`**. It returns the exported typed results and never touches
 `fetch`, since Repositories holds no HTTP code. It ships with the Integrations module's test
-support (`integrations/tests/support/fake-integrations-github.service.ts`, #461), next to the
+support (`integrations/tests/support/fake-integrations-github.service.ts`), next to the
 shared builders, so the fidelity contract spec guards it; Repositories imports it.
 
 - **Integrations:** `setUsable(userId, refs)` sets what `listUsableIntegrations` answers and
@@ -102,7 +102,7 @@ shared builders, so the fidelity contract spec guards it; Repositories imports i
   GitHub call".
 - **Deferred answers:** an answer can be held on a deferred promise, for
   [race specs](testing-coverage.md#concurrency-and-races).
-- **Issue operations (#554):** the fake also answers `getIssue`, `probeIssues` and `updateIssue`
+- **Issue operations:** the fake also answers `getIssue`, `probeIssues` and `updateIssue`
   (`asWriter()` gives the `IntegrationsGithubIssueWriter` view), logging `repo`, `number` and
   `changes`.
 

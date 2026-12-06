@@ -25,7 +25,7 @@ An **integration** is a labelled GitHub credential slot owned by one Kerghan use
   the user's credential. That proxy does not exist yet; issue fetching stays unauthenticated and
   frontend-side (see [product.md](../product.md)).
 
-**Product decision:** issue #295 lifts the "no GitHub credential storage" boundary **for
+**Product decision:** the Integrations entry of [specs.md](../specs.md#completed-specs) lifts the "no GitHub credential storage" boundary **for
 integrations only**, exactly as defined in this page and its type pages. Any other way of
 storing GitHub credentials still needs its own product decision (see `CLAUDE.md`).
 

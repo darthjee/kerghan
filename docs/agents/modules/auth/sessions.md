@@ -123,7 +123,7 @@ rather than an edit to the seed migration's `INSERT`, since the seed migration r
   `KERGHAN_PERSISTENT_REFRESH_TOKEN_TTL_MS` (default 30 days). Both are read on every mint (see
   `docs/agents/environment-variables.md`). Rotation carries the presented token's `keepSignedIn`
   over to the new one with a fresh TTL, so an active persistent session renews indefinitely (no
-  absolute cap); a regular session cannot be upgraded in place. Since #324 the token never
+  absolute cap); a regular session cannot be upgraded in place. The token never
   reaches JavaScript (httpOnly cookie), so an XSS can no longer exfiltrate it. **Rotated on every use**: `POST /auth/refresh.json`
   marks the presented token's `revokedAt` (reason `rotated`) and issues a brand new pair —
   replaying an already-rotated (or logged-out) refresh token is rejected with `401`, verified
