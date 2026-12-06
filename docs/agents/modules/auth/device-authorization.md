@@ -8,6 +8,9 @@ username, then polls until that device approves or denies it. The frontend's log
 (`LoginModal`) is the single entry point for this — standalone login/register pages no longer
 exist; the requester picks the "authorize with a logged-in device" mode instead of typing a
 password — see `docs/agents/architecture/frontend.md`'s "Auth flow" section for the frontend side.
+On the backend the flow is split by actor: `AuthorizationRequestService` handles the requester
+(`create`/`poll`) and `AuthorizationRequestApprovalService` handles the approver
+(`listOpenForUser`/`authorize`/`deny`).
 
 ### Entity
 
@@ -80,7 +83,7 @@ search which count tripped the limit by observing response timing.
 
 ### Hardening limits (`AuthorizationRequestAbuseGuardService`)
 
-Split out of `AuthorizationRequestService` to keep the core state machine focused — not exported
+Split out of `AuthorizationRequestService` and `AuthorizationRequestApprovalService` (it serves both) to keep the core state machine focused — not exported
 from `AuthModule`, an internal collaborator only. Exact defaults/env vars are catalogued in
 `docs/agents/environment-variables.md`:
 

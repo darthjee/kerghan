@@ -1,11 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import {
-  buildFakeAuthorizationRequest,
-  useAuthorizationRequestServiceContext,
-} from './authorization-request.service.test-support.js';
+import { useAuthorizationRequestApprovalServiceContext } from './authorization-request-approval.service.test-support.js';
+import { buildFakeAuthorizationRequest } from './authorization-request.service.test-support.js';
 
-describe('AuthorizationRequestService', () => {
-  const ctx = useAuthorizationRequestServiceContext();
+describe('AuthorizationRequestApprovalService', () => {
+  const ctx = useAuthorizationRequestApprovalServiceContext();
 
   describe('deny', () => {
     const openRow = buildFakeAuthorizationRequest({ id: 20, uuid: 'uuid-2' });

@@ -11,8 +11,9 @@ device-authorization routes below — `create`/`poll` are `@Public()` for the sa
 default `JwtGuard`).
 
 Business logic lives in `AuthService` (`auth/auth.service.ts`) for the four classic routes,
-`AuthorizationRequestService` (`auth/authorization-request.service.ts`) for the five
-device-authorization routes, and `SessionService` (`auth/session.service.ts`) for the three
+`AuthorizationRequestService` (`auth/authorization-request.service.ts`, requester: create/poll) and
+`AuthorizationRequestApprovalService` (`auth/authorization-request-approval.service.ts`, approver:
+mine/authorize/deny) for the five device-authorization routes, and `SessionService` (`auth/session.service.ts`) for the three
 session routes; all three controllers are thin delegation layers.
 
 ## Endpoints
@@ -34,7 +35,8 @@ session routes; all three controllers are thin delegation layers.
 | `auth/auth-cookies.ts` | Session cookie constants and set/clear/read helpers |
 | `auth/dto/refresh-fallback.dto.ts` | `RefreshFallbackDto` — temporary body fallback for `refresh.json` (`TODO(#324-migration)`) |
 | `auth/authorization-request.controller.ts` | Device-authorization route definitions, cookie/header setup |
-| `auth/authorization-request.service.ts` | Device-authorization business logic (create, poll, listOpenForUser, authorize, deny) |
+| `auth/authorization-request.service.ts` | Device-authorization requester-side business logic (create, poll) |
+| `auth/authorization-request-approval.service.ts` | Device-authorization approver-side business logic (listOpenForUser, authorize, deny) |
 | `auth/authorization-request-abuse-guard.service.ts` | Rate-limit/cap/cool-off hardening logic |
 | `auth/entities/authorization-request.entity.ts` | `AuthorizationRequest` entity (`auth_authorization_requests`) |
 | `auth/dto/create-authorization-request.dto.ts` | `CreateAuthorizationRequestDto` validation |

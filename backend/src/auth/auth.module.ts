@@ -9,10 +9,12 @@ import { AdminService } from './admin.service.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { AuthorizationRequestAbuseGuardService } from './authorization-request-abuse-guard.service.js';
+import { AuthorizationRequestApprovalService } from './authorization-request-approval.service.js';
 import { AuthorizationRequestController } from './authorization-request.controller.js';
 import { AuthorizationRequestService } from './authorization-request.service.js';
 import { DefaultUserConfig } from './default-user.config.js';
 import { DefaultUserService } from './default-user.service.js';
+import { UserUpdateService } from './user-update.service.js';
 import { SESSION_LOOKUP } from '../core/session-lookup.js';
 import { MailModule } from '../mail/mail.module.js';
 import { AccountEditLockout } from './entities/account-edit-lockout.entity.js';
@@ -26,7 +28,6 @@ import { SessionController } from './session.controller.js';
 import { SessionService } from './session.service.js';
 import { TokenService } from './token.service.js';
 import { UserApprovalConfig } from './user-approval.config.js';
-import { UserUpdateService } from './user-update.service.js';
 
 /**
  * The Auth module — always-on (imported directly into `AppModule`, not
@@ -63,6 +64,7 @@ import { UserUpdateService } from './user-update.service.js';
     TokenService,
     UserUpdateService,
     AuthorizationRequestService,
+    AuthorizationRequestApprovalService,
     AuthorizationRequestAbuseGuardService,
     PasswordRecoveryRequestedListener,
     DefaultUserService,
