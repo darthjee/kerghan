@@ -1,6 +1,6 @@
 # Project Instructions
 
-_Last updated: 2026-10-02_
+_Last updated: 2026-12-06_
 
 Kerghan is a GitHub issue monitoring/dashboard app. Users log into a lightweight Kerghan account
 (username/password, a JWT `access_token` cookie, and a rotating refresh token — not GitHub OAuth;
@@ -88,6 +88,8 @@ docker-compose run --rm kerghan_tests yarn test
 
 - All documentation and code comments must be written in **English**, with no exceptions — even
   when the user writes in another language.
+- `docs/agents` describes the current state and never cites issue or PR numbers — see
+  [Contributing](docs/agents/contributing.md#documentation).
 - Backend code lives in `backend/`, frontend in `frontend/`.
 - Backend source lives under `backend/src/`, one folder per module (e.g. `backend/src/auth/`),
   following the standard module structure (`<name>.module.ts`, `.controller.ts`, `.service.ts`,
@@ -106,8 +108,8 @@ docker-compose run --rm kerghan_tests yarn test
   Integrations module, with an integration's credential or the GitHub handle's public listing;
   fetched issue data is still read by the browser, unauthenticated (public-repo only); a linked Kerghan issue is read and written by the backend, inside the Integrations module, with the project owner's credential. Per-user GitHub
   credentials may be stored only as integrations, exactly as
-  defined by the integrations entry in [Specs](docs/agents/specs.md) (#295 is the product
-  decision); any other GitHub credential storage still needs an explicit product decision
+  defined by the integrations entry in [Specs](docs/agents/specs.md), which is the product
+  decision; any other GitHub credential storage still needs an explicit product decision
   backing it.
 
 ## Documentation

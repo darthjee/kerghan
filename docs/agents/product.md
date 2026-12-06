@@ -44,8 +44,9 @@ is the canonical place for the `product-owner`, `data-access`, and `security` ag
   dashboard yet (see "Deferred").
 - **Frontend surface**: a dashboard/analytics view (issue volume, age, label breakdowns, "needs
   attention" lists), not just CRUD forms — API design should be aggregation-friendly.
-- **No file uploads, no GitHub webhooks.** An admin-role-gated UI is allowed (see #40's admin
-  role/guard and #41's admin user-lookup/recovery-link tool) — this is not general admin-panel
+- **No file uploads, no GitHub webhooks.** An admin-role-gated UI is allowed (the admin role, its
+  `@AdminOnly()` guard and the admin user-lookup/recovery-link tool, defined in
+  [Admin and events](modules/auth/admin-and-events.md)) — this is not general admin-panel
   scaffolding, just narrowly-scoped tooling gated behind `@AdminOnly()`.
 - **Env vars for the framework**: simple env-driven config, read once at boot (no hidden env
   reads inside classes) — `KERGHAN_SECRET_KEY` (session/cookie signing, backing the login
@@ -55,7 +56,7 @@ is the canonical place for the `product-owner`, `data-access`, and `security` ag
 
 ## Integrations
 
-Decided by #295; the full definition is in the
+The full definition is in the
 [Integrations module](modules/integrations.md).
 
 - **Entity**: an `Integration` is a labelled GitHub credential slot. It is owned by exactly one
@@ -71,7 +72,7 @@ Decided by #295; the full definition is in the
 
 ## Repositories
 
-Decided by epic #444; the full definition is in the [Repositories module](modules/repositories.md).
+The full definition is in the [Repositories module](modules/repositories.md).
 
 - **Entity**: a repository row belongs to exactly one user and is unique per (user, GitHub
   repository id). The same row is the stored snapshot of the GitHub repo and records whether the
@@ -95,7 +96,7 @@ Decided by epic #444; the full definition is in the [Repositories module](module
 
 ## Issues and Projects
 
-Decided by epic #483; the full definition is in the [Issues and Projects module](modules/issues.md)
+The full definition is in the [Issues and Projects module](modules/issues.md)
 and its [routes](backend/routes/issues.md).
 
 - **Entities**: a **project** is the home of issues, owned by one user and private, optionally
@@ -117,7 +118,7 @@ and its [routes](backend/routes/issues.md).
 
 ## Default user
 
-Decided by epic #366; the full definition is in
+The full definition is in
 [Default user and automatic login](modules/auth/default-user.md).
 
 - **What it is**: an optional user defined by environment variables (`KERGHAN_DEFAULT_USER_*`),
@@ -137,7 +138,7 @@ Decided by epic #366; the full definition is in
 
 ## User approval
 
-Decided by epic #389; the full definition is in
+The full definition is in
 [User approval](modules/auth/user-approval.md).
 
 - **What it is**: every user has a status, `pending`, `approved` or `denied`, and only approved
