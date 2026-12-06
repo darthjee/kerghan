@@ -21,8 +21,7 @@ When the user adds a repository ([routes](../../../backend/routes/repositories/r
 - Changing an existing link later is out of scope. An **empty or dangling** link of an added
   private repo (its integration deleted, or a public repo turned private) is filled at the end of
   the next sync with the oldest usable integration that returns it
-  ([link fill](../../repositories/sync/write-path.md#link-fill)). This amends the product decision (#444), which left such a repo Unavailable for
-  good.
+  ([link fill](../../repositories/sync/write-path.md#link-fill)). Until then the repo reads Unavailable.
 
 ### Add re-check candidates
 

@@ -3,7 +3,7 @@
 The optional one-to-one link between a Kerghan issue and a GitHub issue.
 Part of the [Issues and Projects module](../issues.md).
 
-Routes, payloads and refusal codes are decided in [routes/issues.md](../../backend/routes/issues.md); synced fields, conflicts, retry values and the `sync_failed` transitions in [sync.md](sync.md); encryption, retention, quotas and rendering of GitHub content in [security.md](security.md) (#490); wording and placement in [frontend.md](frontend/linking-and-sync.md#link-and-sync-states) (#491). Columns are in [data-model.md](data-model.md#issues_github_links).
+Routes, payloads and refusal codes are decided in [routes/issues.md](../../backend/routes/issues.md); synced fields, conflicts, retry values and the `sync_failed` transitions in [sync.md](sync.md); encryption, retention, quotas and rendering of GitHub content in [security.md](security.md); wording and placement in [frontend.md](frontend/linking-and-sync.md#link-and-sync-states). Columns are in [data-model.md](data-model.md#issues_github_links).
 
 - One to one, per user: unique on user and GitHub issue. Two users may link the same GitHub issue.
 - The link is optional.

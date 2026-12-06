@@ -48,10 +48,9 @@ Tiers, fakes and harnesses: [Testing](../../repositories/testing.md). Tags: `(db
 
 - A `401` with the current credential sets a `pat` / `oauth_app` integration `invalid`; a `401`
   from a call made before a Replace leaves the replaced integration `active`; the same holds for
-  a mint `404` / `403` and a decrypt failure `(unit)`. The logic is tested at unit level by #461,
-  against the in-memory repository fake; the SQL `secret_iv` compare-and-set itself runs on the
-  DB-backed tier with #463 `(db)`, which already depends on #462's DB tier. **Done in #463:**
-  `integrations/tests/integration-store.compare-and-set.db-spec.ts`.
+  a mint `404` / `403` and a decrypt failure `(unit)`. The logic is tested at unit level against
+  the in-memory repository fake; the SQL `secret_iv` compare-and-set itself runs on the
+  DB-backed tier `(db)`: `integrations/tests/integration-store.compare-and-set.db-spec.ts`.
 
 **Installation tokens:**
 
@@ -92,7 +91,6 @@ Tiers, fakes and harnesses: [Testing](../../repositories/testing.md). Tags: `(db
 - Deleting an integration emits `integration.deleted` after the delete commits.
 - A listener failure is logged with safe fields and the delete still answers `204`.
 - A delete before any Repositories request still runs the cleanup (the listener is registered
-  at boot). Owned by #463, which adds the listener; #461 builds the emitter side only. **Done in
-  #463:** `repositories/tests/integration-deleted.at-boot.db-spec.ts` boots the real `AppModule` on
+  at boot). `repositories/tests/integration-deleted.at-boot.db-spec.ts` boots the real `AppModule` on
   the DB tier.
 - What the cleanup deletes is [data model](../../repositories/required-tests.md#model-tests)'s.

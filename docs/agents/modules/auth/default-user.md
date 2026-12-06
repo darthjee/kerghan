@@ -1,7 +1,7 @@
 # Auth: default user and automatic login
 
 Part of the [Auth module](../auth.md). Defines the environment-configured default user and the
-optional automatic login in `status.json`. Product decision: epic #366. Code:
+optional automatic login in `status.json`. The product decision is the Default user entry of [specs.md](../specs.md#completed-specs). Code:
 `backend/src/auth/default-user.config.ts`, `default-user-allowlist.ts` and
 `default-user.service.ts`.
 

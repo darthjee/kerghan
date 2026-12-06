@@ -118,7 +118,7 @@ Derived from stored data on read, never stored as a column:
 |---|---|
 | **Added** | `added_at` is set, it has at least one source row from a source whose latest status is `ok` or `page_cap_reached`, and it is not unavailable under the private-link rule below. |
 | **Not added** | `added_at` is `null`. |
-| **Unavailable** | `added_at` is set, and either it has **no source row left** (every source that returned it later succeeded without returning it: deleted, renamed out of reach, access lost, or its only access integration deleted), or it is **private** and its `integration_id` is empty or dangling (its linked integration was deleted, #444). A public repo whose link was cleared stays available through the unauthenticated path. |
+| **Unavailable** | `added_at` is set, and either it has **no source row left** (every source that returned it later succeeded without returning it: deleted, renamed out of reach, access lost, or its only access integration deleted), or it is **private** and its `integration_id` is empty or dangling (its linked integration was deleted). A public repo whose link was cleared stays available through the unauthenticated path. |
 | **Unknown** | `added_at` is set, and every source row it has belongs to a source that is not ok: its latest status is a failure (`error`, `invalid_credentials`, `rate_limited`, `not_found`), or it has no status row yet (`pending`, for example a first run interrupted after it applied pages). |
 
 Statuses are read from `repositories_sources` together with `repositories_source_statuses`,
@@ -234,7 +234,7 @@ The single-table form is what TypeORM's `.delete()` query builder can produce; t
   Add commits first ⇒ the row is skipped;
   pruning first ⇒ Add's update affects no row and Add answers `404 NOT_FOUND` (the repo left the
   listing, [routes](../../backend/routes/repositories/refresh-and-add.md#add)). Every other case is in the [edge-case matrix](edge-cases.md).
-- Rejected: a grace period before pruning. Private metadata would outlive access, against #444's
+- Rejected: a grace period before pruning. Private metadata would outlive access, against the Repositories
   lifecycle rule; failed sources are already protected by keeping their rows.
 
 ## Ownership

@@ -1,7 +1,7 @@
 # Auth: user approval
 
 Part of the [Auth module](../auth.md). Defines the optional admin approval of new registrations
-and the admin deny of any account. Product decision: epic #389. Code:
+and the admin deny of any account. The product decision is the User approval entry of [specs.md](../specs.md#completed-specs). Code:
 `backend/src/auth/user-approval.config.ts`, the `status` column of
 `backend/src/auth/entities/user.entity.ts`, and the status checks in `AuthService`,
 `PasswordResetService`, `AuthorizationRequestService`, `AdminService` and
@@ -156,7 +156,7 @@ All admin review routes live on `AdminController` (default `JwtGuard` plus `@Adm
   harmless (nothing active is left). With the gate, the user is logged out everywhere on their
   next request.
 - **Admins can deny admins.** Any admin may deny any other user, other admins included: only
-  oneself and the default user are protected (decision #389). This is an accepted risk: through
+  oneself and the default user are protected (the product decision). This is an accepted risk: through
   the API, one admin can deny every other non-default admin, and the only way back is a DB
   change.
 - **Other admin routes are unchanged** for every status: `edit.json`, `recovery-link.json` and

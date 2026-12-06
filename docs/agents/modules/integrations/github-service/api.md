@@ -30,14 +30,14 @@ probeIssues(userId, integrationId, repo): Promise<IssueProbeResult>
   (order, 3-call cap, stop and link rules) stays here; the real service and the typed fake share
   it.
 
-- **`issuesWrite`** (added by #557) is the integration's *known write capability*, derived inside
+- **`issuesWrite`** is the integration's *known write capability*, derived inside
   the module from its type and metadata and used only to order the issue candidates
   ([integration selection](../../issues/sync.md#integration-selection)), never as a gate:
   `writable` for an OAuth app and a classic PAT; `unknown` for a fine-grained PAT (GitHub does not
   expose its permissions); for a GitHub App, `writable` when the recorded installation
   `permissions.issues` is `write` and `read_only` otherwise. It carries no metadata.
 
-- **`listIntegrations`** (added by #463) lists every one of the user's integrations, usable or
+- **`listIntegrations`** lists every one of the user's integrations, usable or
   not, oldest first, with the same allowlisted `IntegrationRef` fields and no GitHub call. The sync
   uses it for the non-usable integrations' sources ([sync](../../repositories/sync.md#sources)), the end-of-sync
   safety net and the link fill's dangling-link check; the listing and the sync state use it for

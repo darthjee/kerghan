@@ -5,7 +5,7 @@ Part of the [Issues and Projects module](../issues.md).
 
 Settled rules that frame everything below:
 
-- Sync is two-way, on demand only (no timer, no polling), and built on the in-process, in-memory queues of `WorkersService` (`register` / `enqueue`, [workers module](../workers.md)); #479 is done.
+- Sync is two-way, on demand only (no timer, no polling), and built on the in-process, in-memory queues of `WorkersService` (`register` / `enqueue`, [workers module](../workers.md)).
 - Outbound writes use a durable pending marker in the database, re-enqueued at boot, so a restart does not lose a pending write ([data-model.md](data-model.md#issues_pending_writes-the-pending-marker)).
 - Jobs receive ids only. Credentials stay in the Integrations module and never appear in job params or logs.
 - Sync is refused while the project's repository is Unavailable and allowed while it is Unknown; pending writes stay in their markers ([projects.md](projects.md#linked-repository-unavailable-or-removed)).
@@ -49,7 +49,7 @@ Every sync job runs the same **reconcile** of one link. An inbound refresh is a 
    - the marker is deleted `WHERE link_id = ? AND revision = R` (compare-and-clear).
 6. **Revision changed during the job** (E10, E41): only the push effects are committed (base of the pushed fields, timestamps). The pulled fields are skipped entirely, **neither local nor base** is touched, and the job is enqueued again (T6); the next reconcile re-reads GitHub and sees them again as a pull or a conflict. Updating the base without the local value would make the next run push the stale local value over GitHub's change. The marker revision is per link, so any edit skips all pulled fields; this adds no loss beyond E7's accepted per-issue timestamp limitation.
 
-- **Implementation notes (#558).**
+- **Implementation notes.**
   - A link with no marker has no `Tm`: the issue's own `updated_at` stands in for it in the E7 rule.
   - When the pulled fields are skipped (step 6) the stored `etag` is set to `NULL` too, so the next `GET` is a full one and sees the change again instead of answering `304`.
   - The marker is read, locked and compared in the commit transaction: a marker that appeared since the read (none at `R`) also counts as a changed revision.
@@ -171,7 +171,7 @@ Complements the marker rules of [data-model.md](data-model.md#issues_pending_wri
 - **Redirect host check.** No client follows a redirect automatically. A rename is followed once only when the `Location` is `https://api.github.com/` in the rename form; any other scheme, host, port or path shape is unclassifiable: not followed, no credential sent; the client answers `unavailable{reason:'redirect'}`, which the sync treats as `transient` (E65). This applies to `updateIssue` too.
 - `renamed` stays adapter-internal: the client retries once at the `Location` and returns the result with a `renamedTo: { owner, name }` hint, which the caller hands to Repositories (E65).
 - **`forbidden` is its own kind** (a non-rate-limit `403`) for issue operations, rather than `unavailable{reason:'forbidden'}`, so the sync tells E5 and E21 apart from transient failures without inspecting reasons.
-- Listing for import is not part of this spec (link creation, #487 and [routes/issues.md](../../backend/routes/issues.md)).
+- Listing for import is not part of this spec (link creation is in [github-link.md](github-link.md) and [routes/issues.md](../../backend/routes/issues.md)).
 
 ## Configuration
 

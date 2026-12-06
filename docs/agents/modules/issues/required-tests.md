@@ -4,7 +4,7 @@ The index of every Required test of the Issues and Projects docs, with the spec 
 
 Tiers, fakes and harnesses: [Testing](testing.md). Tags: `(db)`, `(e2e)`, `(unit)`, `(static)`, `(race)`, `(engine)` ([default tiers](testing.md#default-tier-by-category)). Each rule is tested from the "Required tests" section of the page that owns it, listed below. Backend paths are under `backend/src/issues/tests/` unless noted; "Int." is `backend/src/integrations/tests/`; frontend paths are under `frontend/specs/assets/js/`.
 
-The audit that built this page (#564) found every Required test implemented on its tier and no gap that needs a product decision.
+Every Required test is implemented on its tier, and no gap needs a product decision.
 
 ## Backend
 
@@ -52,7 +52,7 @@ The audit that built this page (#564) found every Required test implemented on i
 | Testing: cache-policy coverage | `core/tests/cache-policy.coverage.spec.ts` | static |
 | Testing: job params, real-engine and restart specs | `issue-sync-queue.spec.ts`, `issues-sync.triggers.db-spec.ts`, `issues-reconcile.engine.spec.ts`, `issues-sync.restart.db-spec.ts` | unit, db, engine |
 | [Routes](../../backend/routes/issues.md#required-tests): access matrix, no internal id | `issues-routes.access-matrix.e2e-spec.ts` | e2e |
-| Routes: outcomes, listing, errors, the four #490 codes | `projects.controller.*.e2e-spec.ts`, `issues.controller.validation.e2e-spec.ts`, `issues-http-errors.spec.ts`, `projects.routes.db-spec.ts`, `issues.routes.db-spec.ts`, `issue-links.routes.db-spec.ts`, `issues.service.listing.db-spec.ts`, `projects.service.listing.db-spec.ts` | e2e, unit, db |
+| Routes: outcomes, listing, errors, the four limit and rate codes | `projects.controller.*.e2e-spec.ts`, `issues.controller.validation.e2e-spec.ts`, `issues-http-errors.spec.ts`, `projects.routes.db-spec.ts`, `issues.routes.db-spec.ts`, `issue-links.routes.db-spec.ts`, `issues.service.listing.db-spec.ts`, `projects.service.listing.db-spec.ts` | e2e, unit, db |
 | Routes: link object, T2 to T4 | `issue-link-presenter.spec.ts`, `issue-links.controller.triggers.e2e-spec.ts`, `issue-links.sync-triggers.db-spec.ts` | unit, e2e, db |
 | Routes: validation (code points, 4-byte case) | `*.controller.validation.e2e-spec.ts`, `issue-dtos.spec.ts`, `project-dtos.spec.ts` | e2e, unit |
 
@@ -99,6 +99,6 @@ The audit that built this page (#564) found every Required test implemented on i
 | Frontend: `ConfirmModal` | `components/common/confirmModal/helpers/ConfirmModalHelperSpec.js`, `ConfirmModalControllerSpec.js`, `ConfirmModalSpec.js` |
 | Frontend: U1 to U11 | U1 `IssueLoadControllerSpec`, `ProjectLoadControllerSpec`; U3 `AttachIssueControllerSpec`; U5 `IssuesControllerNavigationSpec`, `ProjectsControllerSpec`; U6 `IssuesControllerSpec`, `ProjectsControllerHashSpec`, `listQuerySpec`; U7 `linkStatePresenterSpec`; U9 `ConfirmModalControllerSpec`, `ProjectDangerHelperSpec`; U10 `IssueFormControllerSpec`, `IssueChangedBannerSpec`, `FocusRereadThrottleSpec`; U11 `components/common/forms/controllers/DirtyFormGuardControllerSpec.js`, `issues/pages/form/useIssueFormSpec.js` |
 | Frontend: security S1 to S5, P5 | `issues/securityStaticSpec.js`, `projects/securityStaticSpec.js`, `issues/link/GithubLinkSpec.js`, `LinkPanelHelperSpec.js`, `client/IssuesClientPathIdsSpec.js`, `projects/pathsSpec.js`, `utils/ids/uuidSpec.js`, `issues/body/IssueBodySpec.js` |
-| Frontend: counts and bulk (#563) | `projects/pages/list/helpers/ProjectsTableHelperSpec.js`, `issues/list/controllers/BulkSelectionControllerSpec.js`, `issues/list/helpers/IssuesBulkBarHelperSpec.js`, `IssuesControllerSpec.js`, `client/IssuesClientBulkSpec.js` |
+| Frontend: counts and bulk | `projects/pages/list/helpers/ProjectsTableHelperSpec.js`, `issues/list/controllers/BulkSelectionControllerSpec.js`, `issues/list/helpers/IssuesBulkBarHelperSpec.js`, `IssuesControllerSpec.js`, `client/IssuesClientBulkSpec.js` |
 | [Security](security.md#required-tests), frontend rows: the `IssueBody` rendering table | `issues/body/IssueBodyMarkdownSpec.js`, `IssueBodyPlainSpec.js`, `IssueBodySpec.js` |
 | Security, frontend rows: static checks and the link `url` check | `issues/securityStaticSpec.js`, `projects/securityStaticSpec.js`, `issues/link/GithubLinkSpec.js`, `LinkPanelHelperSpec.js`, `linkStatePresenterSpec.js` |

@@ -14,7 +14,7 @@ leaving `request.user` unset, which `AdminGuard` treats as forbidden.
 
 `isAdmin` is exposed on the `user` object returned by `login`/`register`/`refresh`, and on
 `/auth/status.json`'s response — see [Routes](routes.md#routes) — so the frontend can gate admin-only UI
-(e.g. #41's user-lookup/recovery-link tool, `AdminController`) without decoding the `httpOnly`
+(e.g. the user-lookup and recovery-link tool of `AdminController`) without decoding the `httpOnly`
 access-token cookie itself.
 
 **First admin**: there is no admin-provisioning endpoint or CLI. Promote an account manually,

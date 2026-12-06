@@ -139,7 +139,7 @@ Tent request-body logging is not a concern today; no extra proxy check is requir
 
 ## Callback query in the production access log (accepted risk)
 
-Decided in #623. Product-accepted residual risk, not a defect to fix.
+Product-accepted residual risk, not a defect to fix.
 
 - **Exposure:** the production frontend host is shared Apache hosting running a copied Tent
   tree. Its access-log format is the provider's stock `combined` (request line with query
@@ -148,7 +148,7 @@ Decided in #623. Product-accepted residual risk, not a defect to fix.
   `setup_action`) are therefore logged once, in the callback request line. The log is readable
   by the hosting account and the provider's root, and it rotates daily.
 - **Not affected:**
-  - the standalone image (Tent's safe log format, #606 and #622);
+  - the standalone image (Tent's safe log format);
   - the error log;
   - the backend (`POST …/callback.json` carries the values in the body);
   - password-reset tokens (they travel in the URL fragment).
