@@ -7,7 +7,7 @@ import {
   projectRepositoryNotAdded,
   projectRepositoryTaken,
   repositoryNotFound,
-} from '../issues-http-errors.js';
+} from '../project-http-errors.js';
 import { call, useIssuesTestApp } from './support/build-issues-test-app.js';
 import { sampleProject } from './support/fake-projects.service.js';
 

@@ -3,7 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { Issue } from './entities/issue.entity.js';
 import { IssuesProject } from './entities/issues-project.entity.js';
-import { issueNotFound, projectNotFound } from './issues-http-errors.js';
+import { issueNotFound } from './issue-http-errors.js';
+import { projectNotFound } from './project-http-errors.js';
 
 /** Options of the access lookups. */
 export interface AccessOptions {

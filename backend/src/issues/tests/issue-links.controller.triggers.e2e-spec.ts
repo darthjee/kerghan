@@ -1,7 +1,8 @@
 import { expectErrorBody } from '../../auth/tests/support/error-body.js';
 import { ErrorCodes } from '../../core/error-codes.js';
 import { githubRateLimited } from '../../core/github-http-errors.js';
-import { issueLinkGone, issueNotLinked, projectHasNoRepository, projectNotFound, projectRepositoryUnavailable } from '../issues-http-errors.js';
+import { issueLinkGone, issueNotLinked } from '../issue-link-http-errors.js';
+import { projectHasNoRepository, projectNotFound, projectRepositoryUnavailable } from '../project-http-errors.js';
 import { call, expectNeverCached, useIssuesTestApp } from './support/build-issues-test-app.js';
 import { sampleIssue } from './support/fake-issues.service.js';
 import { ISSUE_ID, PROJECT_ID } from './support/registered-routes.js';

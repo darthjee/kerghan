@@ -1,5 +1,5 @@
 import { sameField, SYNC_FIELDS, type IssueValues } from './github-values.js';
-import type { AttachDifference } from './issues-http-errors.js';
+import type { AttachDifference } from './issue-link-http-errors.js';
 
 /** What the per-field merge reads. */
 export interface MergeInput {

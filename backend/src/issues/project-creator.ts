@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 import { duplicateEntryIndex, PROJECT_NAME_INDEX, PROJECT_REPOSITORY_INDEX } from './duplicate-entry.js';
 import type { IssuesProject } from './entities/issues-project.entity.js';
 import { IssuesConfig } from './issues-config.js';
+import { ProjectOpenIssueCounts } from './open-issue-count.query.js';
 import {
   projectNameTaken,
   projectNotFound,
@@ -11,8 +12,7 @@ import {
   projectRepositoryTaken,
   projectsLimitReached,
   repositoryNotFound,
-} from './issues-http-errors.js';
-import { ProjectOpenIssueCounts } from './open-issue-count.query.js';
+} from './project-http-errors.js';
 import { projectResponse } from './project-response.js';
 import { ProjectStore } from './project-store.js';
 import { stampOf } from './timestamps.js';
