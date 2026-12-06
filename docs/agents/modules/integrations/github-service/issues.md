@@ -1,7 +1,7 @@
 # Integrations — GitHub service: issues
 
 Part of the [GitHub service](../github-service.md) of the [Integrations module](../../integrations.md).
-The only code that calls GitHub with a user's credential for issues (#554). The product rules are
+The only code that calls GitHub with a user's credential for issues. The product rules are
 in [sync.md](../../issues/sync.md#github-issue-client-operations) and
 [security.md](../../issues/security.md#the-integrations-boundary).
 
@@ -38,8 +38,8 @@ non-`GET` request to GitHub with a user's credential; `IntegrationsGithubService
   loaded or GitHub is called. The body sent is the diff it was given, never a full `PATCH`.
 - A followed rename resends the same body (the values are fixed, so the resend is idempotent).
 - **Boundary (static specs):** `integrations-writer-boundary.spec.ts` fails when a file outside
-  Integrations injects `IntegrationsGithubIssueWriter` (its allowlist is empty in #554; #558 adds
-  the issues sync service), and `integrations-github-get-only.spec.ts` asserts that
+  Integrations injects `IntegrationsGithubIssueWriter` (its allowlist is the issues sync service
+  alone), and `integrations-github-get-only.spec.ts` asserts that
   `IntegrationsGithubService` makes no non-`GET` call.
 
 ## GitHub App token permissions
