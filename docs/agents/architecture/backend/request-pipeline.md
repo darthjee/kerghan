@@ -60,7 +60,7 @@ Both bodies are built by `health/health.service.ts` (`HealthService#liveness` an
 - Keys are additive only: `app`, `status` and `version` keep their names and meanings, and a new
   component is a new `checks` key.
 - `status: "down"` and the check state `"unknown"` are reserved for the Tent fallback for an
-  unreachable backend (#613). The backend never emits them: its own values are
+  unreachable backend. The backend never emits them: its own values are
   `ok | degraded | error` for `status` and `up | down` for `checks.*`.
 
 When the backend is unreachable or hung, Tent's probe rule (`rules/probes.php`, see

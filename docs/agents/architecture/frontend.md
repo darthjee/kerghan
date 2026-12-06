@@ -184,8 +184,8 @@ status-to-code mapping):
 
 ## Projects module (Issues and Projects)
 
-The UI of the [Issues and Projects module](../modules/issues/frontend.md), built by #560 (the shared
-pieces and the project screens); #561 and #562 add the issue screens and the linking.
+The UI of the [Issues and Projects module](../modules/issues/frontend.md): the shared pieces and the
+project screens, the issue screens, and linking and sync.
 
 **Client.** `client/ProjectsClient.js` and `client/IssuesClient.js` cover every route the
 backend exposes (all `POST`, user-scoped). Every id in a path goes through `client/pathId.js`:
@@ -197,7 +197,7 @@ rejects with a 404-shaped `ApiError` **before any request** (S3), so a crafted h
 
 | Route | Page key | Screen |
 |---|---|---|
-| `#/projects` | `projects` | Project list (`pages/Projects.jsx`); an "Open issues" column after Repository shows `openIssueCount` as "N open" (#563) |
+| `#/projects` | `projects` | Project list (`pages/Projects.jsx`); an "Open issues" column after Repository shows `openIssueCount` as "N open" |
 | `#/projects/new` | `project-new` | Creation form (`pages/ProjectNew.jsx`) |
 | `#/projects/:projectId` | `project` | Project header (`pages/ProjectPage.jsx`) |
 | `#/projects/:projectId/edit` | `project-edit` | Management (`pages/ProjectEdit.jsx`) |
@@ -205,8 +205,8 @@ rejects with a 404-shaped `ApiError` **before any request** (S3), so a crafted h
 | `#/projects/:projectId/issues/:issueId` | `issue` | Issue page (`issues/pages/IssuePage.jsx`) |
 | `#/projects/:projectId/issues/:issueId/edit` | `issue-edit` | Issue edit form (`issues/pages/IssueEdit.jsx`) |
 
-The project page shows the header and, under it, the issue list (#561); "Refresh project" and
-"Import" come with #562. The header's "Projects" link shows for logged-in users only.
+The project page shows the header, with "Refresh project" and "Import", and under it the issue
+list. The header's "Projects" link shows for logged-in users only.
 
 **Layout** (`components/resources/projects/`): `pages/` holds one page component per screen,
 with `list/`, `new/`, `show/` and `edit/` for the controllers and helpers of each (the usual
@@ -216,7 +216,7 @@ Controller / Helper split) and `common/` for what pages share (`ProjectLoadContr
 over added repositories, reused by creation and management), `errors/errorMessages.js` (the
 code-to-renderer map: it shows `ApiError.message` and overrides only the codes where the screen
 adds something, and maps each code to its field), `listQuery.js` (hash-query parsing and
-normalization of `search`, `page` and `state`, U6, reused by #561), `ProjectNoticeStore.js` (the
+normalization of `search`, `page` and `state`, U6, reused by the issue list), `ProjectNoticeStore.js` (the
 one-time "Project deleted." notice, in memory), `paths.js` and `RepositoryLabel.jsx`. List state
 (`search`, `page`) lives in the hash query: typing replaces the hash in place, a page change
 pushes an entry, and a `hashchange` re-reads it. The Repositories page gains a "Project"
@@ -241,7 +241,7 @@ spec fails on `dangerouslySetInnerHTML` (S1) or any storage use (S4) in the proj
 `ConfirmModal` and the form guard, and on integration or credential wording on the project
 screens (S5); names, descriptions and error messages render as React text.
 
-### Issue screens (#561)
+### Issue screens
 
 Under `components/resources/issues/`, built on `IssuesClient` and the pieces above:
 
@@ -251,7 +251,7 @@ Under `components/resources/issues/`, built on `IssuesClient` and the pieces abo
   requested one is past the end (U5). The link column is `link/LinkStateBadge` and
   `link/GithubLink` (rendered only for `https://github.com/` URLs); `IssueStateBadge` is shared
   with the issue page.
-- **Bulk close and reopen** (#563, in `list/`): the table has a checkbox column and a "select all
+- **Bulk close and reopen** (in `list/`): the table has a checkbox column and a "select all
   on this page" checkbox (indeterminate when only some rows are checked). `BulkSelectionController`
   holds the selection, a set of issue ids of the current page, in memory only (S4). It is cleared
   by `IssuesController` on every page, state or search change and when the hash brings a new
@@ -268,7 +268,7 @@ Under `components/resources/issues/`, built on `IssuesClient` and the pieces abo
   400 or 404 (a malformed id makes no call). Close and Reopen send only `{ state }` and ignore a
   second click while in flight (U2). Delete is disabled while the issue is linked, goes through
   `ConfirmModal` and treats a 404 as done. The empty slot between the header and the body
-  (`IssueLinkPanelSlotHelper`) is where #562 mounts the link panel.
+  (`IssueLinkPanelSlotHelper`) is where the link panel mounts (see [Linking and sync](#linking-and-sync)).
 - **Forms** (`pages/IssueNew.jsx`, `pages/IssueEdit.jsx`, `pages/form/`): title and body
   validated by `utils/validation/issueValidators.js`; the body has Write and Preview tabs and
   `IssueBody` mounts only while Preview is selected. Errors are form-level and keep the typed
@@ -290,9 +290,9 @@ Under `components/resources/issues/`, built on `IssuesClient` and the pieces abo
   `localStorage`/`sessionStorage` use and integration or credential wording; a `<b>x</b>` title
   renders as escaped text in the list, the page and the forms.
 
-### Linking and sync (#562)
+### Linking and sync
 
-Under `components/resources/issues/link/` and `issues/sync/`, filling the slot #561 left empty:
+Under `components/resources/issues/link/` and `issues/sync/`, mounted in the issue page's link-panel slot:
 
 - **Link panel** (`link/LinkPanel.jsx`, `LinkPanelController.js`, `LinkPanelHelper.jsx`):
   `linkStatePresenter.js` turns the issue's `link` and `states` into the view (state label,

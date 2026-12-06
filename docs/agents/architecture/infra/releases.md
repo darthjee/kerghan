@@ -4,7 +4,7 @@ Release jobs, deploys and image base selection. Part of the [infra architecture 
 
 ## `release-kerghan` — the production image on Docker Hub
 
-`release-kerghan` (#340) runs `bin/release_kerghan.sh release` on semver tags. The script fails if
+`release-kerghan` runs `bin/release_kerghan.sh release` on semver tags. The script fails if
 `CIRCLE_TAG` is empty, reads `production_kerghan-base=<ver>` from the `version` file,
 [sets up QEMU and the builder](#qemu-and-the-buildx-builder), logs in with
 `DOCKER_HUB_USERNAME`/`DOCKER_HUB_PASSWORD`, and runs one
@@ -14,7 +14,7 @@ tagged `$DOCKER_ID_USER/kerghan:<CIRCLE_TAG>` and `:latest`. It then prints
 guard: every release tag publishes the image.
 
 The push records the multi-arch index digest it produced (buildx `--metadata-file`,
-`containerimage.digest`), and the script writes it to `release/kerghan-digest` (#635), then prints
+`containerimage.digest`), and the script writes it to `release/kerghan-digest`, then prints
 it:
 
 ```
@@ -45,15 +45,14 @@ amd64 and arm64, with no `-arm64` suffix. It is versioned by the **git tag**, no
 file (the `version` file only pins its base image).
 
 It requires the five test/lint jobs and `release-production_kerghan-base(-arm64)`, so the pinned
-base tags exist before the build. `release-kerghan-standalone` (#343) requires it, because the
-standalone image ships `darthjee/kerghan:<tag>`, pinned to the digest this job recorded (#635).
-`build-and-release` requires it too, because Render's thin Dockerfile is `FROM` that tag (#341,
-#362).
+base tags exist before the build. `release-kerghan-standalone` requires it, because the
+standalone image ships `darthjee/kerghan:<tag>`, pinned to the digest this job recorded.
+`build-and-release` requires it too, because Render's thin Dockerfile is `FROM` that tag.
 
 ## Render deploy
 
 The Render `kerghan` service is Git-backed: it builds `./dockerfiles/production_kerghan/Dockerfile`
-(context `.`) from its configured branch. That Dockerfile is thin (#362) — a comment and the single
+(context `.`) from its configured branch. That Dockerfile is thin — a comment and the single
 line `FROM darthjee/kerghan:<version>` — so production runs exactly the image `release-kerghan`
 published, and `ENTRYPOINT` (migrations, see "Migrations on production boot") is inherited.
 `scripts/bump_version.sh` rewrites that `FROM` tag along with the other release pins. Render never
@@ -79,7 +78,7 @@ database is external to the service, so no data moves.
 
 ## `release-kerghan-standalone` — the standalone image on Docker Hub
 
-`release-kerghan-standalone` (#343) runs `bin/release_kerghan_standalone.sh release` on semver
+`release-kerghan-standalone` runs `bin/release_kerghan_standalone.sh release` on semver
 tags, after `release-kerghan`. What the image contains is described in
 [../standalone.md](../../standalone.md). It uses the same Docker Hub env vars (`DOCKER_ID_USER`,
 `DOCKER_HUB_USERNAME`, `DOCKER_HUB_PASSWORD`) and the same
@@ -98,7 +97,7 @@ Both targets come from `dockerfiles/kerghan_standalone/Dockerfile`, built with
 `KERGHAN_VERSION=<tag>` and `KERGHAN_DIGEST=<digest>`, the index digest of
 `darthjee/kerghan:<tag>`. The job attaches the CircleCI workspace, and the script reads that digest
 from the `kerghan=` line of `release/kerghan-digest`, written by
-[`release-kerghan`](#release-kerghan--the-production-image-on-docker-hub) (#635). A missing file,
+[`release-kerghan`](#release-kerghan--the-production-image-on-docker-hub). A missing file,
 or a value that is not a single `sha256:<64 hex>`, stops the release before any Docker command. The
 build arg is optional in the Dockerfile (a local build without it is unpinned), but the release
 always sets it. The script runs in this order:
@@ -110,7 +109,8 @@ always sets it. The script runs in this order:
    `darthjee/kerghan:<tag>@<digest>`, with the recorded digest. For each architecture (amd64, then
    arm64) it clears `standalone/images/<arch>/`, then pulls each image by its `linux/<arch>`
    manifest digest and `docker save`s `darthjee/kerghan:<tag>`, the `mysql` pin, the `tent` pin
-   (see [Tent version](#tent-version)), for the #469 migration only the `mysql-legacy` pin, and the
+   (see [Tent version](#tent-version)), the `mysql-legacy` pin (only for the
+   [MySQL 9.3 to 8.4.11 migration](../../standalone/inner-stack.md#mysql-93-to-8411-migration)), and the
    `docker-cli` pin (the log collector), as `kerghan.tar`, `mysql.tar`, `tent.tar`,
    `mysql-legacy.tar` and `docker-cli.tar`. The digest comes from `docker buildx imagetools inspect`
    on the full pinned reference (the matching entry of that index, even if the tag has moved
@@ -123,14 +123,13 @@ always sets it. The script runs in this order:
    images under one tag: a pull by tag with `--platform` adds to the local image, and an inspect
    then reports the host architecture (amd64). Each architecture is saved before the next one is
    pulled. The job logs `docker version` and the storage driver so the image store in use shows in
-   the CI log. (#580's diagnosis of amd64 base images was not the cause of this symptom, #589.) The
-   offline stage copies
+   the CI log. The offline stage copies
    `standalone/images/${TARGETARCH:-amd64}/`, so each platform gets its own tarballs. The folder is
    git-ignored.
 2. **Build and push** `<tag>` and `<tag>-offline`. The offline build reuses the cached frontend and
    online layers. Each push records the multi-arch index digest it produced (buildx
    `--metadata-file`, `containerimage.digest`), and the script writes both to
-   `release/standalone-digests` (#626):
+   `release/standalone-digests`:
 
    ```
    online=sha256:<index digest of <tag>>
@@ -244,7 +243,7 @@ of `bin/image.sh`; the only per-image content left in the Dockerfile is each tar
   `dockerfiles/base/Dockerfile` are copies synced by `scripts/bump_image.sh`. The
   `FROM darthjee/scripts` lines of the leaf Dockerfiles are copies of the same `scripts` pin.
 - The rsync pin (`RSYNC_VERSION`) is an apt version pattern, set per image in `build_args`, not an
-  exact version (#643). `kerghan-base` and `vite_kerghan-base` (Debian bookworm) use
+  exact version. `kerghan-base` and `vite_kerghan-base` (Debian bookworm) use
   `3.2.7-1+deb12u*`: it fixes upstream 3.2.7 and the deb12 revision, and accepts any point build.
   `circleci_kerghan-base` (Ubuntu noble) uses `3.2.*`: it fixes upstream 3.2 and accepts any patch
   and distro build, because Ubuntu moved noble from 3.2.7 to 3.2.8. There are no exact pins because
