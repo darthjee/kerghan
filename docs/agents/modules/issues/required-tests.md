@@ -26,16 +26,16 @@ Every Required test is implemented on its tier, and no gap needs a product decis
 | GitHub link: refusals E3 and E57 to E60, gating | `issue-links.refusals.db-spec.ts` | db |
 | GitHub link: duplicates E4, E45 to E47 | `issue-links.duplicates.db-spec.ts`, `races/link-unique.race.db-spec.ts` | db, race |
 | GitHub link: unlink E63, E64; E62; attach and delete race | `issue-links.unlink.db-spec.ts`, `races/link-repository-change.race.db-spec.ts`, `races/attach-delete.race.db-spec.ts` | db, race |
-| GitHub link: gone, moved, E22, E1, E44, `sync_failed` exits | `issues-sync.service.db-spec.ts`, `issues-sync.race.db-spec.ts` | db, race |
+| GitHub link: gone, moved, E22, E1, E44, `sync_failed` exits | `issues-sync.service.github-answers.db-spec.ts`, `issues-sync.service.commit.db-spec.ts`, `issues-sync.service.sync-failed.db-spec.ts`, `issues-sync.race.db-spec.ts` | db, race |
 | GitHub link: rename and E65 redirect cases | Int. `github-issue-client.service.spec.ts`, `github-issue-redirect.spec.ts`, `github-issue-redirect.contract.spec.ts` | unit, contract |
 | GitHub link: link object and `stale` | `issue-link-presenter.spec.ts`, `issue-link-presenter.db-spec.ts` | unit, db |
-| [Sync](sync.md#required-tests): reconcile table, E6 to E9 | `issue-sync-merge.spec.ts`, `issues-sync.service.db-spec.ts` | unit, db |
+| [Sync](sync.md#required-tests): reconcile table, E6 to E9 | `issue-sync-merge.spec.ts`, `issues-sync.service.reconcile.db-spec.ts` | unit, db |
 | Sync: races E10, E13, E15, E41, commit guard E1, E32, E44 | `issues-sync.race.db-spec.ts` | race |
 | Sync: triggers T1 to T6, E16, dedupe | `issues-sync.triggers.db-spec.ts`, `issues-sync.restart.db-spec.ts`, `issues-sync.bootstrap.spec.ts`, `issue-sync-triggers.service.spec.ts`, `issue-sync-queue.spec.ts` | db, unit |
 | Sync: job mapping and real-engine specs | `issues-reconcile.job.spec.ts`, `issues-reconcile.engine.spec.ts` | unit, engine |
-| Sync: guards, E24, `sync_failed` E18 to E22 | `issues-sync.service.db-spec.ts`, `issue-sync-triggers.service.spec.ts` | db, unit |
-| Sync: rate limits, E17 | `issue-rate-limit-pauses.spec.ts`, `issues-sync.service.db-spec.ts` | unit, db |
-| Sync: integration selection | `issue-candidates.spec.ts`, `issues-sync.service.db-spec.ts` ("candidate walk") | unit, db |
+| Sync: guards, E24, `sync_failed` E18 to E22 | `issues-sync.service.guards.db-spec.ts`, `issues-sync.service.github-answers.db-spec.ts`, `issues-sync.service.candidates.db-spec.ts`, `issues-sync.service.sync-failed.db-spec.ts`, `issue-sync-triggers.service.spec.ts` | db, unit |
+| Sync: rate limits, E17 | `issue-rate-limit-pauses.spec.ts`, `issues-sync.service.rate-limits.db-spec.ts` | unit, db |
+| Sync: integration selection | `issue-candidates.spec.ts`, `issues-sync.service.candidates.db-spec.ts` | unit, db |
 | Sync: staleness, the 60-second fresh skip | `issue-link-presenter.spec.ts`, `issue-links.sync-triggers.db-spec.ts` | unit, db |
 | Sync: client `getIssue`, `updateIssue`, `probeIssues` | Int. `github-issue-client.service.spec.ts`, `integrations-github-issue-writer.service.spec.ts` | unit |
 | [Security](security.md#required-tests): credential and content canaries, log checks | `issues-credential-canary.db-spec.ts`, `issues-content-canary.db-spec.ts`, `issues-unique-index.logging.db-spec.ts` | db |
@@ -60,7 +60,7 @@ Every Required test is implemented on its tier, and no gap needs a product decis
 
 | Edge cases | Spec files |
 |---|---|
-| E1 to E5, E10, E11, E13, E15, E17 to E24, E26, E27, E30, E32, E38, E40, E41, E44, E65 | `issues-sync.service.db-spec.ts`, `issues-sync.race.db-spec.ts` |
+| E1 to E5, E10, E11, E13, E15, E17 to E24, E26, E27, E30, E32, E38, E40, E41, E44, E65 | `issues-sync.service.*.db-spec.ts`, `issues-sync.race.db-spec.ts` |
 | E6 to E9 | `issue-sync-merge.spec.ts` |
 | E12 | `issues.service.edit.db-spec.ts`, `issues.service.bulk-state.db-spec.ts` |
 | E14, E16, E51 | `issues-sync.restart.db-spec.ts`, `issues-sync.triggers.db-spec.ts` |
@@ -73,7 +73,7 @@ Every Required test is implemented on its tier, and no gap needs a product decis
 | E43 | `issues-sync.triggers.db-spec.ts` |
 | E45 to E47 | `issues-tables.db-spec.ts`, `issue-links.duplicates.db-spec.ts`, `races/link-unique.race.db-spec.ts` |
 | E50, E52, E54, E56 | `issues-tables.db-spec.ts`, `issues.service.edit.db-spec.ts` |
-| E55 | `issues-sync.service.db-spec.ts` |
+| E55 | `issues-sync.service.reconcile.db-spec.ts` |
 | E57 to E60 | `issue-links.refusals.db-spec.ts` |
 | E61, E63, E64 | `issue-links.attach.db-spec.ts`, `issue-links.unlink.db-spec.ts` |
 | E66 to E69 | `races/bulk-state.race.db-spec.ts` |
