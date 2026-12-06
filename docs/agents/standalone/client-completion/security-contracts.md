@@ -4,8 +4,6 @@ Part of [Standalone: client completion](../client-completion.md). This page reco
 
 ## Performance and security
 
-Performance and security items 1–9 are from epic #424.
-
 ### Performance
 
 1. Pressing TAB is pure bash: no subprocess (including `kerghan`, Docker, Vault, curl, grep or sed) and no file reads. Word lists are built into the script.

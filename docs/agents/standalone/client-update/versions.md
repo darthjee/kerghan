@@ -70,7 +70,7 @@ The MySQL 8.4.11 release migrated from MySQL 9.3.0 during restart and removes ol
 
 `kerghan up` refuses to recreate a running instance on an older image because older versions may not read data written by newer versions. The update finish step reuses that logic. It installs the older client and (if supported) hands off and pulls the target image, but never restarts, regardless of `restart-on-update` or restart flags. `--restart` adds a warning that it is ignored and is not passed to the new client.
 
-The running image may be a digest reference (`<repo>:<tag>@sha256:<hex>`, #626); the version is always parsed from the reference without the digest, so the downgrade guard behaves as by tag.
+The running image may be a digest reference (`<repo>:<tag>@sha256:<hex>`); the version is always parsed from the reference without the digest, so the downgrade guard behaves as by tag.
 
 For a running instance, the user is told to run `kerghan down && kerghan up` to switch manually, with a warning that the older version may not read newer data. For a stopped instance, the hint is `kerghan up` to start it on the target version. A handoff downgrade prints the result line before this state hint and never prints an old-image cleanup hint.
 

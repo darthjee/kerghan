@@ -53,7 +53,7 @@ vault logs|status|compose --name kerghan ...
 - `<tag>` is the version pinned in the client (`KERGHAN_VERSION`, stamped by
   `scripts/bump_version.sh`), so client `<v>` runs image `<v>`. `image-tag` in the config
   overrides it.
-- `@sha256:<digest>` pins the outer image by digest (#626). The release stamps the multi-arch
+- `@sha256:<digest>` pins the outer image by digest. The release stamps the multi-arch
   index digests of `:<v>` and `:<v>-offline` into the released client's
   `KERGHAN_IMAGE_DIGEST="..."` / `KERGHAN_IMAGE_DIGEST_OFFLINE="..."` lines (right after
   `KERGHAN_VERSION`), and `image_ref` appends the one for the chosen variant when the tag is the
@@ -97,10 +97,10 @@ drift apart.
 
 The backend refuses to boot with automatic login on and no default-user credentials. So when
 `kerghan.env` lacks a non-blank `KERGHAN_DEFAULT_USER_USERNAME`, `KERGHAN_DEFAULT_USER_EMAIL` or
-`KERGHAN_DEFAULT_USER_PASSWORD` (a pre-#371 file):
+`KERGHAN_DEFAULT_USER_PASSWORD` (a file written before 0.7.0):
 
 - with `auto-login` not set (no flag, no config value), `up` resolves it to `false`, so `bind`
-  defaults to `0.0.0.0` (the pre-#371 behavior), and prints a notice to run `kerghan update-env`,
+  defaults to `0.0.0.0` (the behavior before 0.7.0), and prints a notice to run `kerghan update-env`,
   then `kerghan up` again, to turn it on;
 - with `auto-login=true` set by `--auto-login` or the config, `up` fails (exit 1, nothing started)
   with an error and a hint to run `kerghan update-env` or turn automatic login off.
@@ -215,7 +215,7 @@ The URL the client gives out is the address the port is published on, never `loc
 it can reach another process on the same port. `advertised_url <bind> <port>` is the one rule behind
 the URL `up` prints (`Kerghan is running at ...`, `Kerghan is already running at ...`), the derived
 `FRONTEND_BASE_URL`, the wizard's Public URL default, the `0.0.0.0` plain-HTTP hint and
-[`kerghan diagnose`](client-diagnose.md) (#598):
+[`kerghan diagnose`](client-diagnose.md):
 
 | `bind` | Advertised URL | Reaches the instance | Login over plain HTTP |
 |---|---|---|---|
@@ -240,7 +240,7 @@ changed). See [Same origin and `OriginGuard`](inner-stack.md#same-origin-and-ori
 The derived value depends only on `bind` and `port`, which already recreate the instance, and a
 client upgrade changes the wanted image, which recreates it too. The running value is not compared.
 Accepted gap: with `image-tag` pinned and the same `bind` and port, an instance created by a client
-before #598 keeps `FRONTEND_BASE_URL=http://localhost:<port>` until its next recreation. In
+before 0.11.0 keeps `FRONTEND_BASE_URL=http://localhost:<port>` until its next recreation. In
 browsers that send `Sec-Fetch-Site` this is harmless, as the backend accepts their same-origin
 requests anyway. Other browsers get `403` on writes from the newly printed URL until the instance is
 recreated, because behind Tent only a trusted origin admits them (see
@@ -332,7 +332,7 @@ container is created (`kerghan down && kerghan up` applies it now).
 
   It is skipped silently when neither `lsof` nor `ss` is available, or when `DOCKER_HOST` is
   `tcp://` or `ssh://` (a remote engine).
-- **`port_listeners <port>`:** the helper behind that check, shared with `kerghan diagnose` (#597).
+- **`port_listeners <port>`:** the helper behind that check, shared with `kerghan diagnose`.
   It prints one `<address><TAB><process>` line per distinct listener (`*:5000`, `[::1]:5000`; the
   process is empty when unknown) using `lsof +c 0` or else `ss`. Exit `0` means a tool ran (no
   output: no listener); exit `2` means skipped (no tool). Keep this format stable.

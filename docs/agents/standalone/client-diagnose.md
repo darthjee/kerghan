@@ -4,7 +4,7 @@ Part of [Standalone Distribution](../standalone.md). `kerghan diagnose` checks a
 instance end to end from the host and prints a short, paste-friendly report ending in one verdict.
 It is read-only and runs client-side (bash 3.2-safe): the failure it was built for, another service
 answering the port, never reaches the server. The code is `cmd_diagnose` in `standalone/bin/kerghan`;
-the tests are `standalone/test/diagnose.bats`. Added in #597, as part of #594.
+the tests are `standalone/test/diagnose.bats`.
 
 ## What it checks
 
@@ -29,7 +29,7 @@ their lines:
    that exited or is unhealthy fails with exit 4 and points to `kerghan logs` (and the log
    directory when file logs are on).
 4. **Probes** (see below).
-5. **Listeners on the port:** `port_listeners` (#595). Docker's own names (`com.docker.*`,
+5. **Listeners on the port:** `port_listeners`. Docker's own names (`com.docker.*`,
    `docker-proxy`, `vpnkit`, `OrbStack`, `rootlesskit`, `gvproxy`, `limactl`) are `[info]`, an empty
    name is `unknown process`, any other name is `[warn]`. Listeners are supporting evidence only:
    they never change the verdict or the exit code.
@@ -43,7 +43,7 @@ Both read the running container, and use `curl -q --connect-timeout 2 --max-time
 1. **Published address:** `<bind>:<port>`, or `127.0.0.1:<port>` for `0.0.0.0`.
 2. **Advertised URL:** the one `kerghan up` prints, through `advertised_url` (shared with `up`, so
    the two never drift; see [Advertised URL](client.md#advertised-url)). It is probed only when its
-   host:port differs from probe 1; when they are equal (every `bind` since #598) there is no second
+   host:port differs from probe 1; when they are equal (every `bind`) there is no second
    request, and once probe 1 finds Kerghan the report says
    `[ok] advertised URL is the published address`. The second probe and exit 6 remain for the case
    where the two ever differ.
@@ -51,7 +51,7 @@ Both read the running container, and use `curl -q --connect-timeout 2 --max-time
 ### Identification
 
 Kerghan is identified by the marker `"app":"kerghan"` in the body of `GET /health.json`, whatever
-the status code (#609). The body is matched with whitespace stripped, with no JSON parser (no `jq`
+the status code. The body is matched with whitespace stripped, with no JSON parser (no `jq`
 dependency), so key order does not matter. Images released before the marker are still accepted: a
 `200` whose whole body is `{"status":"ok"}`. Everything else, including a different `app`, is
 another service. The `Server` header is printed, never used to decide.
@@ -67,7 +67,7 @@ another service. The `Server` header is printed, never used to decide.
 `<version>` is the `version` field of the body, shown only when it has the form `<n>.<n>.<n>`;
 otherwise (absent, as it may be, or anything else) nothing is shown.
 
-The `5xx` case comes from the Tent fallback (#613): the probe rule
+The `5xx` case comes from the Tent fallback: the probe rule
 `proxy/prod_configuration/rules/probes.php` (its single source, used by the dev, prod and standalone
 configurations) proxies `GET`/`HEAD` on `/health.json` and `/ready.json` to the backend with a 1s
 connect timeout, a 2s total timeout and no cache, and `ProbeFallbackMiddleware` rewrites Tent's
@@ -120,7 +120,7 @@ last, followed by a `hint:` line when one applies.
 | 3 | Docker engine unreachable |
 | 4 | Unhealthy: an inner service is down or unhealthy, `/ready.json` is `503`, or the backend is down behind the proxy (a `5xx` `/health.json` with the Kerghan marker) |
 | 5 | Published address broken |
-| 6 | Advertised URL broken while the published address works (only when the two differ, which no `bind` produces since #598) |
+| 6 | Advertised URL broken while the published address works (only when the two differ, which no `bind` produces) |
 
 Skipped checks never fail the run: a remote `DOCKER_HOST` (`tcp://`, `ssh://`; only scheme and
 host are shown) skips the probes and listeners, a missing `curl` skips the probes, a missing

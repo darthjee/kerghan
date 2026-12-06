@@ -50,8 +50,8 @@ LAN is not supported, by design: the session tokens would cross the network in c
   prints the published address, not the proxy URL.
 - The name in the URL (an mDNS `.local` name or a LAN IP) must match the certificate.
 - Port 443 needs privileges on the host; 8443 does not.
-- Logging in over plain HTTP on the host with a non-loopback bind needs an image with the #601
-  fix (an older backend reads `loopback` as `Secure`).
+- Logging in over plain HTTP on the host with a non-loopback bind needs an image from 0.11.0
+  or later (an older backend reads `loopback` as `Secure`).
 
 ## Security
 
