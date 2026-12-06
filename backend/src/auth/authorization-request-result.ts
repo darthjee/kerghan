@@ -10,7 +10,7 @@ export interface CreatedAuthorizationRequest {
 
 /**
  * An `open`, non-expired authorization request owned by the caller, as
- * returned by `AuthorizationRequestService#listOpenForUser()`.
+ * returned by `AuthorizationRequestApprovalService#listOpenForUser()`.
  */
 export interface OpenAuthorizationRequest {
   uuid: string;

@@ -29,8 +29,9 @@ const DEFAULT_AUTHORIZATION_REQUEST_AUTHORIZE_LOCK_MS = 300000;
 /**
  * Rate-limiting and abuse-hardening logic for the device-authorization flow — per-IP/per-username
  * `create` throttling, a concurrent-`open`-requests-per-user cap, and the `authorize` cool-off
- * lockout — split out of `AuthorizationRequestService` to keep that service focused on the core
- * state machine (per this file's 300-line budget, see `docs/agents/contributing.md`). Not exported
+ * lockout — split out of the authorization-request services to keep them focused on the core
+ * state machine; serves both `AuthorizationRequestService` (`create`) and
+ * `AuthorizationRequestApprovalService` (`authorize`) (per this file's 300-line budget, see `docs/agents/contributing.md`). Not exported
  * from `AuthModule` — an internal collaborator only, like `TokenService`. Depends only on injected
  * repositories/services — never reads env vars or global state directly (per
  * `docs/agents/contributing.md`'s DI rule).
