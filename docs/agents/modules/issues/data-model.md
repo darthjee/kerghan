@@ -82,7 +82,7 @@ Part of the [Issues and Projects module](../issues.md).
 - **Only linked issues get markers** (the epic has no "create a GitHub issue from a Kerghan issue" path). An edit of an unlinked issue creates none, and an edit that changes no value creates no marker and bumps no revision (E12).
 - **Coalesced, no payload.** An edit does `INSERT … ON DUPLICATE KEY UPDATE revision = revision + 1`, in the same transaction as the issue update. The job diffs the current issue against the base snapshot to learn what to push.
 - **Compare-and-clear.** A job reads the revision, pushes, then in one transaction updates the base snapshot (with the values pushed) and deletes the marker `WHERE link_id = ? AND revision = ?`. If no row is deleted, an edit landed during the push and the job re-enqueues itself.
-- **Attempts are in memory** (retry and cooldown, from #479); after a restart the marker is re-enqueued fresh. Exhausted retries set the link `status` to `sync_failed` and keep the marker.
+- **Attempts are in memory** (retry and cooldown); after a restart the marker is re-enqueued fresh. Exhausted retries set the link `status` to `sync_failed` and keep the marker.
 - **Boot.** Every marker is re-enqueued by `link_id`, oldest first (ids only; no credentials or content in job params or logs). Inbound refresh has no marker (it is on demand).
 - **Lifecycle details** (creation for `linked` and `sync_failed` links only, timestamps from the injected `Clock`, compare-and-clear miss re-read, boot enqueues all, markers never expire, several instances) are in [sync.md](sync.md#marker-lifecycle).
 - Cleanup needs no `user_id` on the marker: user cleanup goes marker, then link (links carry `user_id`); project deletion goes through the project's issues.
@@ -163,7 +163,7 @@ Each row is also a required test. The cross-file matrix is [edge-cases.md](edge-
 ## Scope boundaries
 
 - **In scope:** the four tables, constraints and indexes; the logical FKs and ownership; the marker and its compare-and-clear rule; the stored GitHub data and the persistence statement; the cleanup contracts and lock order; the required tests.
-- **Owned elsewhere:** routes, payloads and the issues listing sort are decided in [routes/issues.md](../../backend/routes/issues.md); link states, unlinking and transfers are decided in [github-link.md](github-link.md); encryption at rest, retention of deleted projects, quotas and logs are decided in [security.md](security.md) (#490); UI in [frontend.md](frontend.md) (#491); code and migrations (#553, spawned by #492).
+- **Owned elsewhere:** routes, payloads and the issues listing sort are decided in [routes/issues.md](../../backend/routes/issues.md); link states, unlinking and transfers are decided in [github-link.md](github-link.md); encryption at rest, retention of deleted projects, quotas and logs are decided in [security.md](security.md); UI in [frontend.md](frontend.md).
 - **Not stored in v1:** labels, assignees, milestones, comments and reactions; a per-project issue number; `created_by`; an audit of edits; any schema for sharing, members or roles.
 
 ## Backward compatibility

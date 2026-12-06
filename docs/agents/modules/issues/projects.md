@@ -45,7 +45,7 @@ Routes, payloads and error codes are decided in [routes/issues.md](../../backend
 - A dangling repository reference reads like an Unavailable repository with no summary fields.
 - The future "remove an added repository" feature (not built) must refuse with `409` while a non-deleted project of the user uses the repository. The rule is also recorded in [Repositories](../repositories.md#not-built).
 - If the integration is deleted, the project is unaffected directly.
-- If the user is deleted, their projects (including soft-deleted ones), issues, links and markers are removed for real (the `user.deleted` contract is in [data-model.md](data-model.md#cleanup); remaining cases stay with #493).
+- If the user is deleted, their projects (including soft-deleted ones), issues, links and markers are removed for real (the `user.deleted` contract is in [data-model.md](data-model.md#cleanup); the remaining cases are in [edge-cases.md](edge-cases.md)).
 
 ## Deletion
 
