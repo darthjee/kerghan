@@ -52,7 +52,7 @@ The audit that built this page (#564) found every Required test implemented on i
 | Testing: cache-policy coverage | `core/tests/cache-policy.coverage.spec.ts` | static |
 | Testing: job params, real-engine and restart specs | `issue-sync-queue.spec.ts`, `issues-sync.triggers.db-spec.ts`, `issues-reconcile.engine.spec.ts`, `issues-sync.restart.db-spec.ts` | unit, db, engine |
 | [Routes](../../backend/routes/issues.md#required-tests): access matrix, no internal id | `issues-routes.access-matrix.e2e-spec.ts` | e2e |
-| Routes: outcomes, listing, errors, the four #490 codes | `projects.controller.*.e2e-spec.ts`, `issues.controller.validation.e2e-spec.ts`, `issues-http-errors.spec.ts`, `projects.routes.db-spec.ts`, `issues.routes.db-spec.ts`, `issue-links.routes.db-spec.ts`, `issues.service.listing.db-spec.ts`, `projects.service.listing.db-spec.ts` | e2e, unit, db |
+| Routes: outcomes, listing, errors, the four #490 codes | `projects.controller.*.e2e-spec.ts`, `issues.controller.validation.e2e-spec.ts`, `project-http-errors.spec.ts`, `issue-http-errors.spec.ts`, `issue-link-http-errors.spec.ts`, `projects.routes.db-spec.ts`, `issues.routes.db-spec.ts`, `issue-links.routes.db-spec.ts`, `issues.service.listing.db-spec.ts`, `projects.service.listing.db-spec.ts` | e2e, unit, db |
 | Routes: link object, T2 to T4 | `issue-link-presenter.spec.ts`, `issue-links.controller.triggers.e2e-spec.ts`, `issue-links.sync-triggers.db-spec.ts` | unit, e2e, db |
 | Routes: validation (code points, 4-byte case) | `*.controller.validation.e2e-spec.ts`, `issue-dtos.spec.ts`, `project-dtos.spec.ts` | e2e, unit |
 
