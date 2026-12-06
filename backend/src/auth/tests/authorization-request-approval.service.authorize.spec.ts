@@ -1,14 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
-import {
-  buildFakeAuthorizationRequest,
-  useAuthorizationRequestServiceContext,
-} from './authorization-request.service.test-support.js';
+import { useAuthorizationRequestApprovalServiceContext } from './authorization-request-approval.service.test-support.js';
+import { buildFakeAuthorizationRequest } from './authorization-request.service.test-support.js';
 import { AuthorizationRequest } from '../entities/authorization-request.entity.js';
 import { User } from '../entities/user.entity.js';
 
-describe('AuthorizationRequestService', () => {
-  const ctx = useAuthorizationRequestServiceContext();
+describe('AuthorizationRequestApprovalService', () => {
+  const ctx = useAuthorizationRequestApprovalServiceContext();
 
   describe('authorize', () => {
     const approverPasswordDigest = bcrypt.hashSync('approver-password', 10);

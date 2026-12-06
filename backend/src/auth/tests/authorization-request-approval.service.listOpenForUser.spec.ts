@@ -1,10 +1,8 @@
-import {
-  buildFakeAuthorizationRequest,
-  useAuthorizationRequestServiceContext,
-} from './authorization-request.service.test-support.js';
+import { useAuthorizationRequestApprovalServiceContext } from './authorization-request-approval.service.test-support.js';
+import { buildFakeAuthorizationRequest } from './authorization-request.service.test-support.js';
 
-describe('AuthorizationRequestService', () => {
-  const ctx = useAuthorizationRequestServiceContext();
+describe('AuthorizationRequestApprovalService', () => {
+  const ctx = useAuthorizationRequestApprovalServiceContext();
 
   describe('listOpenForUser', () => {
     const openRow = buildFakeAuthorizationRequest({ id: 1, uuid: 'uuid-open' });
