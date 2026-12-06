@@ -3,7 +3,7 @@ import { DataSource } from 'typeorm';
 import { duplicateEntryIndex, PROJECT_NAME_INDEX } from './duplicate-entry.js';
 import type { IssuesProject } from './entities/issues-project.entity.js';
 import { IssuesAccess } from './issues-access.js';
-import { projectNameTaken, projectNotFound } from './issues-http-errors.js';
+import { projectNameTaken, projectNotFound } from './project-http-errors.js';
 import { ProjectOpenIssueCounts } from './open-issue-count.query.js';
 import { ProjectCreator } from './project-creator.js';
 import { ProjectLinks } from './project-links.js';

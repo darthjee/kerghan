@@ -7,7 +7,8 @@ import { CacheClass } from '../../core/cache-class.js';
 import { CACHE_CLASS_KEY } from '../../core/cache-policy.decorator.js';
 import { ErrorCodes } from '../../core/error-codes.js';
 import { IS_PUBLIC_KEY } from '../../core/public.decorator.js';
-import { issueNotFound, projectNotFound } from '../issues-http-errors.js';
+import { issueNotFound } from '../issue-http-errors.js';
+import { projectNotFound } from '../project-http-errors.js';
 import {
   call,
   expectNeverCached,

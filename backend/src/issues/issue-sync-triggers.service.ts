@@ -9,12 +9,8 @@ import { IssueMarkers } from './issue-markers.js';
 import { IssueReconcileQueue } from './issue-reconcile-queue.js';
 import { issueResponse, type IssueResponse } from './issue-response.js';
 import { IssuesAccess } from './issues-access.js';
-import {
-  issueLinkGone,
-  issueNotLinked,
-  projectHasNoRepository,
-  projectRepositoryUnavailable,
-} from './issues-http-errors.js';
+import { issueLinkGone, issueNotLinked } from './issue-link-http-errors.js';
+import { projectHasNoRepository, projectRepositoryUnavailable } from './project-http-errors.js';
 import { stampOf } from './timestamps.js';
 import type {
   RefreshIssueResponse,

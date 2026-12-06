@@ -11,7 +11,7 @@ import {
   projectRepositoryTaken,
   projectsLimitReached,
   repositoryNotFound,
-} from './issues-http-errors.js';
+} from './project-http-errors.js';
 import { ProjectOpenIssueCounts } from './open-issue-count.query.js';
 import { projectResponse } from './project-response.js';
 import { ProjectStore } from './project-store.js';

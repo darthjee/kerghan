@@ -12,6 +12,7 @@ import { issueResponse, type IssueResponse } from './issue-response.js';
 import { IssueStore } from './issue-store.js';
 import { IssuesAccess } from './issues-access.js';
 import { IssuesConfig } from './issues-config.js';
+import { issuesLimitReached } from './issue-http-errors.js';
 import {
   githubCredentialUnusable,
   githubIssueIsPullRequest,
@@ -19,11 +20,9 @@ import {
   issueAlreadyLinked,
   issueLinkRateLimited,
   issueNotLinked,
-  issuesLimitReached,
   issueUnlinkHasUnsentChanges,
-  projectHasNoRepository,
-  projectRepositoryUnavailable,
-} from './issues-http-errors.js';
+} from './issue-link-http-errors.js';
+import { projectHasNoRepository, projectRepositoryUnavailable } from './project-http-errors.js';
 import type { AttachIssueInput, ImportIssueInput, UnlinkIssueInput, UnlinkIssueResponse } from './types/issues-api.types.js';
 import { githubRateLimited, githubUnavailable } from '../core/github-http-errors.js';
 import type { GithubIssueRepo } from '../integrations/integrations-github.public.js';

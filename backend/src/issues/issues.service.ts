@@ -19,7 +19,7 @@ import { type IssueChanges, IssueStore } from './issue-store.js';
 import { IssueSyncTrigger } from './issue-sync-trigger.js';
 import { IssuesAccess } from './issues-access.js';
 import { IssuesConfig } from './issues-config.js';
-import { issueEditRateLimited, issueLinked, issuesLimitReached } from './issues-http-errors.js';
+import { issueEditRateLimited, issueLinked, issuesLimitReached } from './issue-http-errors.js';
 import { stampOf } from './timestamps.js';
 import { Clock } from '../core/clock.js';
 import { LoggerService } from '../core/logger.service.js';

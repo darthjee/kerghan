@@ -9,7 +9,7 @@ import {
   projectRepositoryNotAdded,
   projectRepositoryTaken,
   repositoryNotFound,
-} from './issues-http-errors.js';
+} from './project-http-errors.js';
 import { ProjectLinks } from './project-links.js';
 import { ProjectStore } from './project-store.js';
 import { stampOf } from './timestamps.js';

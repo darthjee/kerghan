@@ -1,6 +1,6 @@
 import { normalizeBody } from './dto/issue-fields.js';
 import type { IssueState } from './entities/issue.entity.js';
-import type { AttachDifference } from './issues-http-errors.js';
+import type { AttachDifference } from './issue-link-http-errors.js';
 import type { GithubIssue } from '../integrations/integrations-github.public.js';
 
 /** The three synced values of an issue, in their stored form. */
