@@ -25,6 +25,22 @@
   `_Last updated: YYYY-MM-DD_` line to the date of the change. A stale date misleads agents about
   how current the instructions are.
 
+## Documentation
+
+- **Current state only.** `docs/agents` describes how the system works now. It never cites Kerghan
+  issue or PR numbers: no `github.com/darthjee/kerghan/(issues|pull)/N` URLs, no `#NNN`, `issue #N`,
+  `epic #N` or `PR #N`, and no links to a specific file in `docs/agents/issues/` or
+  `docs/agents/plans/`. History lives in GitHub and git.
+- **Rewrite rule.** State the fact without the number. Describe a "before" that is still actionable
+  (for example an old local image tag) by its observable condition or a version, never by an issue
+  number. Link a decision to the doc that defines it (the spec entry or the module page). Describe
+  open work in [future.md](future.md) by what is missing: entries record what and why, with no
+  source issue. Delete purely historical passages.
+- **Exclusions.** `docs/agents/issues/` and `docs/agents/plans/` themselves (working artifacts,
+  history by design); navigation links to those folders as a whole; external references explaining a
+  current caveat (for example `moby/moby#45610`); illustrative example data; code markers quoted
+  verbatim (for example `TODO(#324-migration)`); and Markdown anchors.
+
 ## Definition of Done for PRs
 
 A PR is considered complete when:

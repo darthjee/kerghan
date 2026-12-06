@@ -24,7 +24,7 @@ full file before loading it. For a bare link-only table of contents instead, see
   - **[Mail](modules/mail.md)** — Always-on, general-purpose transactional email sender. No HTTP
     surface; consumed via the exported `MailService`. `KERGHAN_EMAIL_*` config read once at boot;
     disabled by default (log-and-skip). Templated sends via `sendEmailTemplate`, backed by
-    filesystem templates under `mail/templates/` read once at boot. First consumer: #39.
+    filesystem templates under `mail/templates/` read once at boot. Its consumer is the password-recovery email.
   - **[Workers](modules/workers.md)** — Always-on in-process background worker pool
     (`deku-swarm`). No HTTP surface; consumed via the exported `WorkersService` (`register`,
     `enqueue`). In-memory queues, bounded shutdown drain, four optional `KERGHAN_WORKERS_*`
@@ -56,7 +56,8 @@ full file before loading it. For a bare link-only table of contents instead, see
 ## Conventions
 
 - **[Contributing](contributing.md)** — Commit guidelines (atomic, no unrelated changes,
-  separate refactors) and PR standards (descriptive summary, description files when needed).
+  separate refactors) and PR standards (descriptive summary, description files when needed), plus the
+  documentation rule (current state only, no issue or PR numbers).
 - **[Product Definitions](product.md)** — What's decided (login/session, persisted repo
   selection, integrations as the only GitHub credential storage, issues fetched live
   client-side with no persistence of fetched issues by default, Kerghan's own projects and issues) vs. still open (the tracked-repo/label-rule data
