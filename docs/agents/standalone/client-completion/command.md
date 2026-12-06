@@ -13,7 +13,7 @@ The `kerghan` client (`standalone/bin/kerghan`) provides bash completion for its
 
 In scope: bash, including bash 3.2 on macOS; command names and accepted flags; `configure` keys and fixed values; command shape, streams and error cases; installer behavior; performance/security rules, stable contracts and tests. The completion data and exact candidate behavior are documented in [What is completed](behavior.md).
 
-Out of scope (from epic #424): zsh and fish (future epics); network-backed `update [VERSION]` completion; docker compose passthrough completion; vault CLI completion; dynamic Docker, Vault, GitHub, config or env-file lookups; Windows/PowerShell; and uninstalling the completion file. The shell remains a required argument so future shells can be added without changing `completion bash`.
+Out of scope: zsh and fish (future epics); network-backed `update [VERSION]` completion; docker compose passthrough completion; vault CLI completion; dynamic Docker, Vault, GitHub, config or env-file lookups; Windows/PowerShell; and uninstalling the completion file. The shell remains a required argument so future shells can be added without changing `completion bash`.
 
 ## `kerghan completion <shell>`
 

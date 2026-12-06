@@ -2,7 +2,7 @@
 
 Part of [Standalone Distribution](../standalone.md). Defines the two client commands that read
 and write the standalone settings and secrets, the writer they share, and their security rules.
-Product decision: epic #402. Code: `standalone/bin/kerghan` (the "Shared config/env writer"
+Code: `standalone/bin/kerghan` (the "Shared config/env writer"
 section, `configure` and the wizard). Tests: `standalone/test/configure_files.bats`,
 `configure.bats`, `wizard.bats`, `configure_security.bats`.
 

@@ -1,6 +1,6 @@
 # Standalone: client completion (`kerghan completion bash`)
 
-Part of [Standalone Distribution](../standalone.md). This is the hub for bash tab completion in the standalone `kerghan` client. The feature is defined by epic #424; implementation lives in `standalone/bin/kerghan` and `standalone/install.sh`.
+Part of [Standalone Distribution](../standalone.md). This is the hub for bash tab completion in the standalone `kerghan` client. Implementation lives in `standalone/bin/kerghan` and `standalone/install.sh`.
 
 The client prints its built-in completion script with `kerghan completion bash`; `install.sh` installs that script for bash-completion's lazy loading. Bash 3.2 is supported. The completion is static, does no work beyond bash while completing, and never reads config or env files.
 

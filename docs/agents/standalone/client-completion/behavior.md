@@ -1,7 +1,6 @@
 # Bash completion behavior
 
-Part of [Standalone: client completion](../client-completion.md). This page defines the candidates offered by `kerghan completion bash`, the positions where they appear, what is deliberately never completed, and the behavioral test matrix. Product edge-case numbers are from epic #424.
-
+Part of [Standalone: client completion](../client-completion.md). This page defines the candidates offered by `kerghan completion bash`, the positions where they appear, what is deliberately never completed, and the behavioral test matrix.
 ## Registration and spacing
 
 The script defines `_kerghan` (helpers, if any, use the `_kerghan_` prefix) and registers it as:
@@ -99,7 +98,7 @@ The default `COMP_WORDBREAKS` includes `=`. Completion reconstructs `KEY=VALUE` 
 
 ### Edge cases
 
-The numbered behavior from epic #424 is retained:
+The numbered edge cases:
 
 1. Invocation through `./kerghan` or `~/.local/bin/kerghan` works.
 2. An alias/symlink with another name such as `kg` is not registered automatically. Users may run `complete -o nospace -F _kerghan <name>`.

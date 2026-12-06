@@ -14,7 +14,7 @@ The inner compose file is `standalone/vault/docker-compose.yml`, copied to `/vau
 | Service | Image | Notes |
 |---|---|---|
 | `mysql` | `${MYSQL_IMAGE}` (`mysql:8.4.11`) | Internal only, never published. Healthcheck (`mysqladmin ping`). Data in the inner `mysql84-data` volume. |
-| `mysql-legacy` | `${MYSQL_LEGACY_IMAGE}` (`mysql:9.3.0`) | Profile `migrate-mysql-9`: never started by `compose up`. Only used to migrate pre-#469 data from the old `mysql-data` volume (see [MySQL 9.3 to 8.4.11 migration](#mysql-93-to-8411-migration)). No restart policy. Removed in a later release. |
+| `mysql-legacy` | `${MYSQL_LEGACY_IMAGE}` (`mysql:9.3.0`) | Profile `migrate-mysql-9`: never started by `compose up`. Only used to migrate data from the old `mysql-data` volume (written by releases before 0.9.0; see [MySQL 9.3 to 8.4.11 migration](#mysql-93-to-8411-migration)). No restart policy. Removed in a later release. |
 | `kerghan` | `${KERGHAN_IMAGE}` (`darthjee/kerghan:<v>`) | Runs migrations on boot. Waits for `mysql` to be healthy. Receives only the allowlisted environment (see [environment-variables/standalone.md](../environment-variables/standalone.md)). |
 | `tent` | `${TENT_IMAGE}` (stock `darthjee/tent:1.5.0`) | Published on Vault port 80. Serves the frontend and proxies `*.json` to `http://kerghan:3000/`. |
 | `logs` | `${LOGS_IMAGE}` (`docker:27.5.1-cli`) | The log collector (see [Log files](#log-files)). `init: true`, `restart: unless-stopped`, mounts the inner Docker socket (it is the only service that does), `./logs` at `/logs` and `./logs-collector` at `/collector` (read-only). Env: `KERGHAN_FILE_LOGS`, `KERGHAN_HOST_UID`, `KERGHAN_HOST_GID`. Nothing depends on it. |
@@ -50,7 +50,9 @@ the client mounts from the host `log-dir` (default `~/.kerghan/logs`). MySQL is 
 - The files are appended to, so they survive `kerghan down`, `reset` and restarts.
 
 The collector runs `LOGS_IMAGE`, one of the [image variables](#vaultenv-and-image-pins). The outer
-Vault container's own log is not bounded (darthjee/vault#81).
+Vault container's own log is not bounded: the client does not use Vault's `--log-opt` option
+([darthjee/vault#81](https://github.com/darthjee/vault/issues/81)) yet, so set `log-opts` in Docker's
+`daemon.json` to cap it.
 
 #### Access log shape
 
@@ -108,7 +110,7 @@ The smoke test checks the access lines and the error lines (see
 
 ### MySQL 9.3 to 8.4.11 migration
 
-Releases before #469 ran MySQL 9.3.0 (inner volume `mysql-data`); the stack now runs 8.4.11, the
+Releases before 0.9.0 ran MySQL 9.3.0 (inner volume `mysql-data`); the stack now runs 8.4.11, the
 production version, on a new volume `mysql84-data`. A 9.x data directory cannot be opened by 8.4,
 so the data is dumped and restored.
 
@@ -275,7 +277,7 @@ excludes env files.
   by tag). `mysql:9.3.0` is pulled only when a migration needs it.
 - **Offline** (`darthjee/kerghan-standalone:<v>-offline`): the inner images are preloaded as
   tarballs (`kerghan.tar`, `mysql.tar`, `tent.tar`, `docker-cli.tar`, plus `mysql-legacy.tar`
-  (`mysql:9.3.0`) for the #469 migration release only, one set per architecture, written by
+  (`mysql:9.3.0`) for the 0.9.0 migration release only, one set per architecture, written by
   `bin/release_kerghan_standalone.sh` with `docker save`; each tarball is single-architecture, as the
   images are pulled by per-platform digest). Vault runs `docker load` on every
   start, and `--pull never` keeps it off the network. Use it on hosts without access to Docker
@@ -315,7 +317,7 @@ own `REMOTE_ADDR` (one entry), and the backend reads it with `KERGHAN_TRUSTED_PR
 default of `1`, so the backend sees exactly the address Tent's socket sees. That is why
 `KERGHAN_TRUSTED_PROXY_HOPS` is not passed to the stack.
 
-Measured by #371 (2026-10-14, Docker Desktop for macOS, arm64) with `darthjee/vault:0.4.0`
+Measured on 2026-10-14 (Docker Desktop for macOS, arm64) with `darthjee/vault:0.4.0`
 running a probe inner service published like Tent (`ports: ["80:80"]`):
 
 | Outer publish | Request from | Address seen by the inner service |
@@ -342,16 +344,17 @@ under [Caveats](release-and-caveats.md#caveats).
 
 ### Verifying the effective client IP
 
-`standalone/scripts/verify_client_ip.sh` runs the checks still open in #384. Run it from the repo
+`standalone/scripts/verify_client_ip.sh` repeats the effective client IP measurement on other hosts and
+checks the default-user login end to end. Run it from the repo
 root; it only uses `docker` and `curl` (plus the installed `kerghan` client for the end-to-end
 check) and never installs anything. Each run prints one block between
 `----- BEGIN kerghan client-IP report (#384) -----` and `----- END ... -----` on stdout, with the
 platform (`uname -sm`), Docker Engine version, Docker Desktop or native, runtime, bind and date.
-Paste the whole block into the issue or PR. The header comment of the script lists every input.
+Paste the whole block into a bug report or PR. The header comment of the script lists every input.
 
 | Mode | What it does |
 |---|---|
-| `probe` (default) | Repeats the #371 measurement: starts `darthjee/vault:0.4.0` (`VAULT_IMAGE`) with a probe inner service (`traefik/whoami`, `standalone/scripts/verify_client_ip/docker-compose.yml`) published like Tent (`ports: ["80:80"]`), with the outer container on `BIND:PORT:80` (`BIND` defaults to `127.0.0.1`, `PORT` to `3090`). Requests it from the host (from `127.0.0.1`, plus each non-loopback address when `BIND=0.0.0.0`) and reports the address the probe saw and whether it is inside the allowlist (`DEFAULT_USER_ALLOWED_IPS`, read from `standalone/bin/kerghan`). |
+| `probe` (default) | Repeats the measurement above: starts `darthjee/vault:0.4.0` (`VAULT_IMAGE`) with a probe inner service (`traefik/whoami`, `standalone/scripts/verify_client_ip/docker-compose.yml`) published like Tent (`ports: ["80:80"]`), with the outer container on `BIND:PORT:80` (`BIND` defaults to `127.0.0.1`, `PORT` to `3090`). Requests it from the host (from `127.0.0.1`, plus each non-loopback address when `BIND=0.0.0.0`) and reports the address the probe saw and whether it is inside the allowlist (`DEFAULT_USER_ALLOWED_IPS`, read from `standalone/bin/kerghan`). |
 | `reach` | Starts the same probe on `127.0.0.1:PORT`, tries each non-loopback address of the host (`ip -o addr` on Linux, `ifconfig` on macOS), and prints the commands a second LAN machine runs: the host port, and the moby#45610 route to the Vault container's address. |
 | `e2e` | No container management. POSTs `/auth/status.json` on `BASE_URL` (default `http://127.0.0.1:<port>`, the port from `~/.kerghan/config`, else `3000`) without cookies, and reports `loggedIn`, the user (from the `access_token` cookie), `isAdmin`, and the image, published address, runtime, auto-login variables and `KERGHAN_COOKIE_SECURE` of the `vault-kerghan` container. Exits 1 unless the answer matches `EXPECT_LOGGED_IN` (default `true`) and `EXPECT_USER` (default `admin`). |
 
@@ -361,7 +364,8 @@ Paste the whole block into the issue or PR. The header comment of the script lis
   command. `LAN_IP` overrides the host LAN address used in those commands.
 - `probe` and `reach` always remove their container and data volume, also on failure or Ctrl-C.
 
-Checks (one report per run; record each result in [Effective client IP](#effective-client-ip)):
+Checks, none of which has a recorded result yet (one report per run; record each result in
+[Effective client IP](#effective-client-ip) and update the matching caveat):
 
 1. **Linux, native Docker, Sysbox.**
    `RUNTIME=sysbox BIND=127.0.0.1 standalone/scripts/verify_client_ip.sh probe`, then
@@ -376,7 +380,7 @@ Checks (one report per run; record each result in [Effective client IP](#effecti
    `HOLD=true standalone/scripts/verify_client_ip.sh reach`, then on a second LAN machine both
    printed commands (the moby#45610 one needs a Linux LAN machine on the same segment and root).
    Pass: every non-loopback address is `not reachable`, and neither LAN command gets an answer.
-5. **End to end.** With the first released `kerghan-standalone` tag that includes #368–#372 (not
+5. **End to end.** With a released `kerghan-standalone` tag from 0.7.0 or later (not
    a locally built image): `kerghan up` with the default settings (no `~/.kerghan/config` changes,
    a `kerghan.env` with the default-user values), then
    `standalone/scripts/verify_client_ip.sh e2e`, and open the URL in the host browser. Pass: the
@@ -389,6 +393,6 @@ Checks (one report per run; record each result in [Effective client IP](#effecti
    non-private address) reproduces, and which change, if any, makes it go away.
 
 If a result shows that `KERGHAN_DEFAULT_USER_ALLOWED_IPS`, `KERGHAN_TRUSTED_PROXY_HOPS` or the
-default `bind` is wrong, open a separate issue and link it from here; the verification does not
+default `bind` is wrong, open a separate issue to change it; the verification does not
 change behavior.
 

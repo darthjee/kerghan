@@ -53,7 +53,7 @@ recheck. How the references reach the inner stack, and how a user can override t
   `linux/arm64`. `scripts/bump_image.sh` refuses another one at bump time, and the release checks
   the inner images again before saving them (the multi-platform build itself fails if the
   `vault` base lacks a platform).
-- The outer image is pinned by digest in released clients (#626). The release records the
+- The outer image is pinned by digest in released clients. The release records the
   multi-arch index digests of `darthjee/kerghan-standalone:<v>` and `:<v>-offline` as it pushes
   them, smoke-tests the offline image by its digest, and stamps both into the `kerghan` asset's
   `KERGHAN_IMAGE_DIGEST` / `KERGHAN_IMAGE_DIGEST_OFFLINE` lines before `SHA256SUMS` is computed.
@@ -79,7 +79,7 @@ The CI jobs that build and publish the images and the client assets (`release-ke
   `http://127.0.0.1:<port>` in every browser, and over `http://localhost:<port>` in browsers that
   send `Sec-Fetch-Site` (others get `403` on writes from `localhost`, see
   [Same origin and `OriginGuard`](inner-stack.md#same-origin-and-originguard)). This needs a
-  Kerghan image with the #601 fix; an older backend reads `loopback` as `Secure`. Hosts
+  Kerghan image from 0.11.0 or later; an older backend reads `loopback` as `Secure`. Hosts
   reaching it by a LAN address still get `Secure` cookies and plain-HTTP login fails silently:
   put your own TLS reverse proxy in front of it and set `FRONTEND_BASE_URL` to the `https` URL
   (`kerghan configure FRONTEND_BASE_URL=https://...`; the client then passes `true`), as described
@@ -93,7 +93,7 @@ The CI jobs that build and publish the images and the client assets (`release-ke
   `~/.kerghan/logs` (or `log-dir`), 10 MB per file, 5 rotated copies. They survive `kerghan down`
   and `kerghan reset`; delete them with `rm -r ~/.kerghan/logs`. On Docker Desktop for macOS a
   custom `log-dir` must be inside a shared file path. The outer Vault container's own log is
-  unbounded until darthjee/vault#81; set `log-opts` in Docker's `daemon.json` to cap it. Needs an
+  unbounded (the client does not use Vault's `--log-opt` option, [darthjee/vault#81](https://github.com/darthjee/vault/issues/81), yet); set `log-opts` in Docker's `daemon.json` to cap it. Needs an
   image from the release that ships the collector; see [Log files](inner-stack.md#log-files).
 - **Query strings in `tent.log`.** The access log records no query string or `Referer`, but lines
   logged by an older Tent stay in `tent.log*` until rotation: access lines from before Tent 1.4.0,
@@ -106,8 +106,7 @@ The CI jobs that build and publish the images and the client assets (`release-ke
   automatic login, so on Linux use Docker Engine 28.0 or later (check with
   `docker version --format '{{.Server.Version}}'`), or turn automatic login off.
 - **Effective client IP only measured on Docker Desktop for macOS.** The
-  [Effective client IP](inner-stack.md#effective-client-ip) findings are not verified yet for (tracked in
-  [#384](https://github.com/darthjee/kerghan/issues/384)):
+  [Effective client IP](inner-stack.md#effective-client-ip) findings are not verified yet for:
   - a Linux host with native Docker, with and without Sysbox;
   - a full end-to-end check with a `kerghan-standalone` image that contains the default-user
     backend (`status.json` reports `admin` from the host browser with the default settings); only
@@ -144,10 +143,10 @@ The CI jobs that build and publish the images and the client assets (`release-ke
   a base OS security fix); it arrives with a Kerghan release after a deliberate bump (see
   [Drift and security patches](../architecture/infra/ci-setup.md#drift-and-security-patches)).
 - **Some images are still pulled by tag.** A released client pulls
-  `darthjee/kerghan-standalone:<v>[-offline]` by the digest stamped at release
-  ([#626](https://github.com/darthjee/kerghan/issues/626)), but an unstamped client (run from the
+  `darthjee/kerghan-standalone:<v>[-offline]` by the digest stamped at release,
+  but an unstamped client (run from the
   repository) and an `image-tag` override pull it by tag, and a locally built online image without
-  `KERGHAN_DIGEST` pulls the stack `darthjee/kerghan:<v>` by tag (released images pin it, #635).
+  `KERGHAN_DIGEST` pulls the stack `darthjee/kerghan:<v>` by tag (released images pin it).
 - **Overriding an image variable** (`TENT_IMAGE`, `KERGHAN_IMAGE`, `LOGS_IMAGE`, `MYSQL_IMAGE`,
   `MYSQL_LEGACY_IMAGE` in `kerghan.env`) runs an unpinned image, at the user's own responsibility;
   see [Overriding an image](inner-stack.md#overriding-an-image).
@@ -169,7 +168,7 @@ The CI jobs that build and publish the images and the client assets (`release-ke
   `::1` first and reaches AirPlay, which answers `403` with `Server: AirTunes`. To tell which one
   answers, `curl -si http://127.0.0.1:<port>` shows `Server: Apache` when it is Kerghan's Tent.
   Fixes: pick another port (`kerghan up -p <port>`), or turn off System Settings > General >
-  AirDrop & Handoff > AirPlay Receiver. Since #598 the client advertises the published address
+  AirDrop & Handoff > AirPlay Receiver. The client advertises the published address
   (`http://127.0.0.1:<port>` with the default bind, see
   [Advertised URL](client.md#advertised-url)), so only a hand-typed `localhost` (or an old
   `localhost` bookmark) hits AirPlay. `kerghan up` still warns about this clash, and
