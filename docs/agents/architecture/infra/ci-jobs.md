@@ -72,9 +72,9 @@ all use `mysql:8.4.11`, which matches production. The standalone image also uses
 (`mysql:9.3.0` is bundled as `mysql-legacy.tar` only for the one-time migration; see the
 migration section in [standalone.md](../../standalone/inner-stack.md#mysql-93-to-8411-migration)).
 
-**One-time dev reset.** #462 moved `kerghan_mysql` from `9.3.0` to `8.4.11`. MySQL cannot
-downgrade a data directory, so an existing `docker_volumes/mysql_data` will not start on the new
-image. Recreate it once (this deletes your local dev data):
+**One-time dev reset.** `kerghan_mysql` runs MySQL `8.4.11`. MySQL cannot downgrade a data
+directory, so an existing `docker_volumes/mysql_data` created by the earlier `9.3.0` image will
+not start on it. Recreate it once (this deletes your local dev data):
 
 ```sh
 docker-compose stop kerghan_mysql
@@ -109,7 +109,7 @@ for which Docker Hub credentials are actually wired up.
 
 ### Leaf image tags and the one-time stale-image cleanup
 
-The leaf images keep their `dockerfiles/` folder names but are tagged differently (#339):
+The leaf images keep their `dockerfiles/` folder names but are tagged differently:
 `dockerfiles/kerghan/` builds the local dev image `darthjee/dev_kerghan` (compose `base` /
 `base_build`, `make build`), and `dockerfiles/release_kerghan/` builds the production image
 `darthjee/kerghan` (compose `base_prod` / `base_prod_build`). `dockerfiles/production_kerghan/`
@@ -117,7 +117,7 @@ only holds the thin Dockerfile Render builds (`FROM darthjee/kerghan:<tag>`, see
 deploy"). `darthjee/kerghan` is published to Docker Hub by `release-kerghan` (see below);
 `darthjee/dev_kerghan` is never pushed.
 
-Before #339 the dev image was tagged `darthjee/kerghan`. A developer who still has that old local
+Older checkouts tagged the dev image `darthjee/kerghan`. A developer who still has that old local
 tag would have `base_prod` run the stale dev image under the production tag, so remove it and
 rebuild once:
 

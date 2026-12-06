@@ -21,9 +21,9 @@ The proxy's HMAC cache tokens (`core/cache-token.service.ts`) are a per-user cac
    the login e2e spec). `Secure` is on by default and is dropped only when
    `KERGHAN_COOKIE_SECURE` is exactly `false`, or exactly `loopback` and the request's raw `Host`
    header is a loopback host (`localhost`, `127.0.0.0/8`, `[::1]`) with no `https` in
-   `X-Forwarded-Proto` (issue #601). The standalone client sets `false` for a loopback bind and
-   `loopback` for a non-loopback bind, only when the effective `FRONTEND_BASE_URL` is not `https`
-   (issues #600, #601), and `true` otherwise. A spoofed `Host` or `X-Forwarded-Proto` only affects
+   `X-Forwarded-Proto`. The standalone client sets `false` for a loopback bind and
+   `loopback` for a non-loopback bind, only when the effective `FRONTEND_BASE_URL` is not `https`,
+   and `true` otherwise. A spoofed `Host` or `X-Forwarded-Proto` only affects
    the spoofing client's own response, and `X-Forwarded-Proto` can only add `Secure`, never remove
    it. Accepted exposure: a non-`Secure` cookie on `127.0.0.1` is not port-scoped, so another
    local service on that host can see it. `httpOnly` and `SameSite=Strict` never change. Browsers never send them on a cross-site request, so a forged request
@@ -88,7 +88,7 @@ recovery emails. `OriginGuard` covers these routes too, because it applies to ev
 method regardless of `@Public()`.
 
 The `@Public()` routes that act on the `refresh_token` cookie (`refresh.json`, `logoff.json`,
-`status.json`) need no guard change (#324): a cross-site request never carries the
+`status.json`) need no extra guard: a cross-site request never carries the
 `SameSite=Strict` cookie, so it can only reach them without a token (a `401`, a no-op logoff or
 `loggedIn: false`), and `OriginGuard` rejects it with `403` before that anyway. The cookie's
 `Path=/auth` also keeps it off every non-`/auth` request. The one exception is the temporary
@@ -222,7 +222,8 @@ computed from it, beyond the masked `secretHint` of the Integrations routes.** D
   only**, inside the Integrations module (in a `Secret`), never in the database, a log or a
   response, and minted with the least permission each operation needs (`metadata: read` for listings; `issues` read or write for linked issues, per operation)
   ([installation tokens](../modules/integrations/github-service/api.md#github-app-installation-tokens)). Any other persistence
-  needs its own product decision (`CLAUDE.md`, #295).
+  needs its own product decision (see the `CLAUDE.md` boundaries and the integrations entry in
+  [`specs.md`](../specs.md), [Integrations](../modules/integrations.md)).
 - Repo responses carry no integration field beyond its `uuid` and label
   ([routes](../backend/routes/repositories/errors-and-access.md#access)).
 - **The `secret_iv` compare value stays inside the Integrations module.** The status

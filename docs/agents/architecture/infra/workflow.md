@@ -67,13 +67,13 @@ Separate from the CircleCI coverage upload above, Codacy's GitHub App also runs 
 analysis directly against every PR (the "Codacy Static Code Analysis" check-run), gating on zero
 new issues of at least minor severity. `.codacy.yml` (repo root) is Codacy's own supported,
 version-controlled configuration file for narrowly excluding specific tool/path combinations from
-that analysis — introduced in PR #33 (issue #30) to resolve a real block: PMD's ecmascript module
+that analysis. It exists because PMD's ecmascript module
 misparses this codebase's private class methods/fields (`static async #method() {}`) as a
 redundant "Unnecessary block", flagging the method body itself. Confirmed as a PMD parser
 limitation with this JS syntax, not a real code smell, this is scoped to only the three files that
 use private methods heavily (`ApiClient.js`, `AccountsClient.js`, `HeaderController.js`) via
 `engines.pmd.exclude_paths`, rather than disabling PMD (or any rule) repository-wide. Other
-confirmed false positives from that same PR (Codacy's `xss/no-mixed-html` firing on
+confirmed false positives (Codacy's `xss/no-mixed-html` firing on
 `renderToStaticMarkup`-based Jasmine spec assertions, and `security/detect-object-injection`
 firing on bracket-notation access with a compile-time-fixed key) were resolved with narrower,
 per-line `// eslint-disable-next-line <rule>` comments instead, since Codacy's ESLint-based tool
@@ -85,13 +85,12 @@ it doesn't.
 
 ### Why `build-and-release` requires `release-kerghan`
 
-`build-and-release` deploys the release to Render (#341, #362): Render builds the thin
+`build-and-release` deploys the release to Render: Render builds the thin
 `dockerfiles/production_kerghan/Dockerfile`, which is only `FROM darthjee/kerghan:<CIRCLE_TAG>`.
 That tag only exists once `release-kerghan` has pushed it, so `build-and-release` requires
-`release-kerghan`. Render no longer builds the full image itself (that is
-`dockerfiles/release_kerghan/Dockerfile`, built by `release-kerghan`), so `build-and-release` no
-longer needs a direct dependency on `release-production_kerghan-base(-arm64)` (added by #17 when
-Render built from `:latest`): `release-kerghan` already requires those jobs to pin its base image,
+`release-kerghan`. Render does not build the full image itself (that is
+`dockerfiles/release_kerghan/Dockerfile`, built by `release-kerghan`), so `build-and-release` has
+no direct dependency on `release-production_kerghan-base(-arm64)`: `release-kerghan` already requires those jobs to pin its base image,
 so the ordering holds transitively. It also requires `scripts_tests`, the bats suite for the deploy scripts. The
 same pattern exists for `upload_fe_files`, which requires `release-vite_kerghan-base(-arm64)`.
 

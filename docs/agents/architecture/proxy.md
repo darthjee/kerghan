@@ -27,7 +27,7 @@ There is no `rules/admin.php` — Kerghan has no admin UI (see `docs/agents/prod
 ## Dev vs. prod configuration
 
 `proxy/prod_configuration/rules/` is the single source of `frontend.php`, `probes.php`,
-`backend.php` and `redirects.php` (#630):
+`backend.php` and `redirects.php`:
 
 - **Prod** loads all four from its own `rules/` folder.
 - **Dev** keeps only its own `proxy/dev_configuration/rules/frontend.php` (Vite proxy or local
@@ -132,7 +132,7 @@ shipped timeout is always 10s.
 ## Health probes
 
 `rules/probes.php` keeps the Kerghan identity marker on the probes when the backend is down, so
-`kerghan diagnose` can report "Kerghan, backend down" instead of "not Kerghan" (#613).
+`kerghan diagnose` can report "Kerghan, backend down" instead of "not Kerghan".
 
 - **Matchers:** `GET` and `HEAD` on exactly `/health.json` and `/ready.json` (`exact`, so the
   query string is ignored and `/HEALTH.json` does not match). Any other method falls through to
