@@ -5,16 +5,16 @@ import { duplicateEntryIndex, LINK_ISSUE_INDEX, LINK_USER_GITHUB_ISSUE_INDEX } f
 import type { Issue } from './entities/issue.entity.js';
 import type { IssuesProject } from './entities/issues-project.entity.js';
 import { differencesOf, githubValues, type IssueValues } from './github-values.js';
-import { IssueLinkStore } from './issue-link-store.js';
-import { IssueStore } from './issue-store.js';
-import { IssuesAccess } from './issues-access.js';
-import { IssuesConfig } from './issues-config.js';
 import { issuesLimitReached } from './issue-http-errors.js';
 import {
   githubIssueAlreadyLinked,
   issueAlreadyLinked,
   issueAttachConfirmationRequired,
 } from './issue-link-http-errors.js';
+import { IssueLinkStore } from './issue-link-store.js';
+import { IssueStore } from './issue-store.js';
+import { IssuesAccess } from './issues-access.js';
+import { IssuesConfig } from './issues-config.js';
 import { projectRepositoryChanged } from './project-http-errors.js';
 import { stampOf } from './timestamps.js';
 import { Clock } from '../core/clock.js';

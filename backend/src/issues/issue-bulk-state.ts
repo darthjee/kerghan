@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
+import { issueEditRateLimited } from './issue-http-errors.js';
 import { IssueMarkers } from './issue-markers.js';
 import { bulkStateResponse } from './issue-response.js';
 import { IssueStore } from './issue-store.js';
 import { IssueSyncTrigger } from './issue-sync-trigger.js';
 import { IssuesAccess } from './issues-access.js';
-import { issueEditRateLimited } from './issue-http-errors.js';
 import { wholeSeconds } from './timestamps.js';
 import { Clock } from '../core/clock.js';
 import { LoggerService } from '../core/logger.service.js';
