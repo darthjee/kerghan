@@ -266,8 +266,9 @@ Backend (`backend/src/`):
   and `auth/tests/auth.controller.session-gate.e2e-spec.ts` (pending and denied users get the
   invalid-token `401` byte-for-byte, and a pending session passes once approved) — the gate's
   `approved` requirement and its non-disclosure.
-- `auth/tests/admin.service.spec.ts` and `auth/tests/admin.controller.e2e-spec.ts` — search
-  filter, approve, deny and the session revocation.
+- `auth/tests/admin.service.search-users.spec.ts`, `auth/tests/admin.service.approve-deny.spec.ts`
+  and `auth/tests/admin.controller.e2e-spec.ts` — search filter, approve, deny and the session
+  revocation.
 - `auth/tests/auth.controller.login.e2e-spec.ts`, `auth.controller.register.e2e-spec.ts`,
   `auth.controller.recovery.e2e-spec.ts`, `auth.controller.refresh-logout.e2e-spec.ts` and
   `auth.controller.auto-login.e2e-spec.ts` — the status-aware auth endpoints.
