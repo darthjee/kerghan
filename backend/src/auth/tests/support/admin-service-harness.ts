@@ -1,14 +1,14 @@
+import {
+  asDefaultUserService,
+  defaultUserServiceDouble,
+  DefaultUserServiceDouble,
+} from './default-user-service-double.js';
 import { MailService } from '../../../mail/mail.service.js';
 import { AdminService } from '../../admin.service.js';
 import { AuthService } from '../../auth.service.js';
 import { PasswordResetService } from '../../password-reset.service.js';
 import { TokenService } from '../../token.service.js';
 import { UserUpdateService } from '../../user-update.service.js';
-import {
-  asDefaultUserService,
-  defaultUserServiceDouble,
-  DefaultUserServiceDouble,
-} from './default-user-service-double.js';
 
 /**
  * The user-repository stand-in used by the `AdminService` unit specs.
