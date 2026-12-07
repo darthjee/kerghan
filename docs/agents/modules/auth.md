@@ -21,8 +21,21 @@ Kerghan's lightweight per-user login (username/password, independent of any GitH
 
 ## Testing
 
-- `auth/tests/auth.service.spec.ts` — unit specs, mocked repositories, port of the old
-  `Authenticator_spec.js`/`Registrar_spec.js` coverage plus the JWT/refresh/logout behavior.
+- `auth/tests/auth.service.<method>.spec.ts` — `AuthService` unit specs, mocked repositories,
+  port of the old `Authenticator_spec.js`/`Registrar_spec.js` coverage plus the
+  JWT/refresh/logout behavior, split by method:
+  - `auth.service.login.spec.ts` — `login` (password checks, pending/denied users, session kind).
+  - `auth.service.register.spec.ts` — `register` (approval on/off, taken username/email) and
+    `assertAvailableForUpdate`.
+  - `auth.service.refresh.spec.ts` — `refresh` (rotation, concurrent revocation, replay
+    detection and token-family revocation, expiry), with its local revoked/expired token stubs.
+  - `auth.service.status.spec.ts` — `status` and the automatic-login fallback.
+  - `auth.service.password.spec.ts` — `recover`, `logout` and `resetPassword`.
+- `auth/tests/support/auth-service-harness.ts` — the shared `AuthService` spec harness:
+  `buildAuthServiceHarness()` returns fresh doubles (the user/refresh-token repository mocks from
+  `repo-mock.test-support.ts`, `TokenService`, `EventEmitter2`, `PasswordResetService`,
+  `DefaultUserService`), a `UserApprovalConfig(false)`, the built `service` and a `buildService()`
+  to rebuild it after swapping a collaborator, plus the `activeToken`/`activeSession` fixtures.
 - `auth/tests/auth.controller.e2e-spec.ts` — e2e specs via `supertest` against a real
   `INestApplication` with in-memory fake repositories (see `architecture/backend/testing.md`'s Testing
   section): login flow, refresh-token rotation (including replay/expiry rejection), logout, and
