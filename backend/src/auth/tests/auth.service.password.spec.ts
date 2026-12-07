@@ -10,7 +10,7 @@ describe('AuthService', () => {
   });
 
   // Detailed recover() behavior (token creation, event shape,
-  // enumeration-safety) is covered by `password-reset.service.spec.ts`,
+  // enumeration-safety) is covered by `password-reset.service.recover.spec.ts`,
   // where that logic actually lives — this only proves the delegation.
   describe('recover', () => {
     it('delegates to PasswordResetService#recover with the given dto', async () => {
@@ -35,7 +35,7 @@ describe('AuthService', () => {
   });
 
   // Detailed token-validation/rejection-reason behavior is covered by
-  // `password-reset.service.spec.ts` — this proves AuthService's own
+  // `password-reset.service.reset-password.spec.ts` — this proves AuthService's own
   // contribution: revoking the user's other sessions on success, and
   // never revoking anything when the token is rejected.
   describe('resetPassword', () => {
