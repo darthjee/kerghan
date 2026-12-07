@@ -60,6 +60,24 @@ Kerghan's lightweight per-user login (username/password, independent of any GitH
   `TokenService`), the built `service` (default-user feature disabled) and a
   `buildService(defaultUserService?)` that can be called again to rebuild `service` with a
   different `defaultUserServiceDouble(...)`.
+- `auth/tests/password-reset.service.<concern>.spec.ts` — `PasswordResetService` unit specs,
+  mocked repositories, split by concern:
+  - `password-reset.service.recover.spec.ts` — `recover` (matching, pending, denied and unknown
+    emails; the plaintext token is never persisted).
+  - `password-reset.service.issue-token.spec.ts` — `issueToken`, including expired/used-row
+    pruning against an in-memory token store.
+  - `password-reset.service.reset-password.spec.ts` — `resetPassword` (active, denied/pending
+    owner, and the uniform `Invalid or expired token` error for unknown, used and expired tokens).
+  - `password-reset.service.default-user.spec.ts` — the default-user guard on `recover` and
+    `resetPassword` (`409` for a valid default-user token), and the feature-disabled case.
+- `auth/tests/support/password-reset-service-harness.ts` — the shared `PasswordResetService` spec
+  harness: `createPasswordResetServiceHarness()` returns fresh doubles (the user/token repository
+  mocks from `repo-mock.test-support.ts`, `EventEmitter2`, a `ConfigService` returning
+  `http://localhost:3000` for `FRONTEND_BASE_URL`, a logger), the built `service` (default-user
+  feature disabled) and a `buildService(overrides?)` that returns another service over the same
+  doubles, swapping the token repository (`tokenRepository`, e.g. `createInMemoryRepo()`) and/or
+  the `defaultUserService` double; it does not reassign `service`. It also exports the
+  `passwordResetUser` fixture and the `activePasswordResetToken(userId, overrides?)` builder.
 - `auth/tests/support/in-memory-repo.ts` — the single shared in-memory fake TypeORM repository
   (`createInMemoryRepo`/`matchesCondition`), re-exported by
   `auth/tests/auth.controller.e2e-test-support.ts` and
