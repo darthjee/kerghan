@@ -41,9 +41,25 @@ Kerghan's lightweight per-user login (username/password, independent of any GitH
   section): login flow, refresh-token rotation (including replay/expiry rejection), logout, and
   the global `JwtGuard` (public routes, missing/invalid/valid access token) against two
   throwaway controllers defined in the spec itself.
-- `auth/tests/admin.service.spec.ts` — unit specs, mocked repositories: `searchUsers`
-  with/without a query, `generateRecoveryLink`/`sendRecoveryEmail` user-found/not-found paths,
-  and the mail `sent`/`skipped`/throwing outcomes for `sendRecoveryEmail`.
+- `auth/tests/admin.service.<concern>.spec.ts` — `AdminService` unit specs, mocked
+  repositories, split by concern:
+  - `admin.service.search-users.spec.ts` — `searchUsers` with/without a query and status filter.
+  - `admin.service.recovery.spec.ts` — `generateRecoveryLink`/`sendRecoveryEmail`
+    user-found/not-found paths, and the mail `sent`/`skipped`/throwing outcomes for
+    `sendRecoveryEmail`.
+  - `admin.service.edit-user.spec.ts` — `editUser` (availability checks, conflicts, and
+    refresh-token revocation on password changes only).
+  - `admin.service.approve-deny.spec.ts` — `approveUser`/`denyUser` (guarded pending-status
+    write, concurrent deny, `CANNOT_DENY_SELF`, `DEFAULT_USER_MANAGED` over `422`), with its local
+    stateful `seed()` repository and `expectUnprocessable()`.
+  - `admin.service.default-user.spec.ts` — the default-user guard on `editUser`,
+    `generateRecoveryLink` and `sendRecoveryEmail`, with the feature enabled and disabled.
+- `auth/tests/support/admin-service-harness.ts` — the shared `AdminService` spec harness:
+  `buildAdminServiceHarness()` returns fresh collaborator doubles (a `find`/`findOneBy`/`update`
+  user repository, `AuthService`, `PasswordResetService`, `MailService`, `UserUpdateService`,
+  `TokenService`), the built `service` (default-user feature disabled) and a
+  `buildService(defaultUserService?)` that can be called again to rebuild `service` with a
+  different `defaultUserServiceDouble(...)`.
 - `auth/tests/support/in-memory-repo.ts` — the single shared in-memory fake TypeORM repository
   (`createInMemoryRepo`/`matchesCondition`), re-exported by
   `auth/tests/auth.controller.e2e-test-support.ts` and
