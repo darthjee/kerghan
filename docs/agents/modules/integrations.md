@@ -46,6 +46,11 @@ credential) and emits the awaited `integration.deleted` event, both described in
 reference. Every route requires `JwtGuard`, ends in `.json` and is cache class `never`
 (`X-Skip-Cache`), so Navi's warm-up never touches it.
 
+**Test support:** `backend/src/integrations/tests/support/integrations-github-fixtures.ts` holds the
+shared fixtures (`USER`, `INTRUDER`, `minted()`, `stored()`, the issue-read repo, number and canaries)
+for the `integrations-github.service.<concern>.spec.ts` files (`listing`, `status`, `canary`,
+`issues`), all built on `buildGithubServiceHarness()` from `support/integrations-github-harness.ts`.
+
 **Not built yet (non-binding intent):**
 
 - A backend proxy may pick a user's "default" integration, or one integration per tracked repo,
