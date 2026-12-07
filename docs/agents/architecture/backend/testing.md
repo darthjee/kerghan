@@ -19,7 +19,11 @@ specs inject mocked/fake TypeORM repositories rather than hitting MySQL:
   understanding the `isNull`/`moreThan`/`ilike` find operators and auto-filling `createdAt` on
   insert); the auth e2e specs get it wired up via `auth/tests/auth.controller.e2e-test-support.ts`'s
   `buildTestApp()`. This exercises real controller/service/DTO-validation/guard behavior without a
-  real database.
+  real database. Admin endpoint specs (`auth/tests/admin.controller.<area>.e2e-spec.ts`) reuse
+  `auth/tests/support/admin-e2e.ts`: `registerAndLogin(app, username, email)` for a plain
+  signed-in caller, and `useAdminCaller(ctx)`, which registers a `beforeEach` seeding the
+  `darthjee` target and the `obi-wan` admin, and returns a getter-backed `adminCookie`,
+  `targetUserId`, `target()`, `admin()` and `post(path, body?)` (sent with the admin cookie).
 - **`LazyModuleLoader`-dependent specs**: need a real Nest application context
   (`NestFactory.createApplicationContext`), not a bare `Test.createTestingModule` — the loader's
   internals (module scanning) aren't fully wired by the lightweight testing container.
