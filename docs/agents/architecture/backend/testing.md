@@ -9,7 +9,14 @@ The default suite (`yarn test`/`yarn coverage`, CI job `backend_tests`) never to
 specs inject mocked/fake TypeORM repositories rather than hitting MySQL:
 
 - **Unit specs** (`*.spec.ts`): plain `jest.fn()`-based repository doubles, service instantiated
-  directly (no `TestingModule` needed when there's no DI graph to exercise).
+  directly (no `TestingModule` needed when there's no DI graph to exercise). Specs that share a
+  service's setup take it from a module-local `tests/support/` harness instead of copying it. For
+  example, `auth/tests/support/account-service-harness.ts` builds a real `AccountService` (over a
+  real `UserUpdateService`) on typed doubles. Its `useAccountServiceHarness(userOverrides?)`
+  registers a `beforeEach` and returns getter-backed `user` (the `darthjee` fixture, password
+  `current-password`, `githubHandle: null`), `userRepository`, `authService`, `abuseGuard`,
+  `tokenService` and `service`, plus `rebuildService(defaultUserServiceDouble(...))` to swap the
+  default-user double. Every `auth/tests/account.service.*.spec.ts` uses it.
 - **e2e specs** (`*.e2e-spec.ts`): a real `INestApplication` built via `Test.createTestingModule`,
   with each entity's repository token overridden
   (`.overrideProvider(getRepositoryToken(Entity)).useValue(fakeRepo)`) by a small in-memory fake
