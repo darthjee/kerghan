@@ -67,6 +67,13 @@ redeclared), HTTP helpers (`start`, `callback`, `startState`, `connect`, `expect
 Every enabled-type spec must call that hook right after `useIntegrationsTestApp({ oauthApp: true })`:
 it registers the `afterEach` asserting no canary or full token reached a stored row's `metadata` or
 `secretHint`.
+The OAuth App flow service specs (`oauth-app-flow.service.<method>.spec.ts`: `start`, `callback`)
+share `support/oauth-app-flow-harness.ts`: the config (`CLIENT_ID`, `CANARY_CLIENT_SECRET`,
+`CALLBACK_URL`, `ENABLED`), `FlowHarness`/`buildFlow()`, `startState`, `connect`, and
+`useOauthAppFlow(assign, current)`, which builds a harness before each test and, after it, asserts
+no canary reached a log call or a stored row's `metadata`. The specs take `OWNER`, `INTRUDER`,
+`CANARY_CODE`, `MISSING_UUID`, `rejection` and `expectHttp` from `support/github-app-flow-helpers.ts`
+and `CANARY_NEW_TOKEN` from `support/oauth-app-e2e.ts`, without redeclaring them.
 
 **Not built yet (non-binding intent):**
 
