@@ -1,9 +1,9 @@
 import { QueryFailedError } from 'typeorm';
+import { createInMemoryRepo } from './in-memory-repo.js';
 import { DefaultUserConfig, DefaultUserSettings } from '../../default-user.config.js';
 import { DefaultUserService } from '../../default-user.service.js';
 import { User } from '../../entities/user.entity.js';
 import { TokenService } from '../../token.service.js';
-import { createInMemoryRepo } from './in-memory-repo.js';
 
 /**
  * The plain-text password the default user is configured with in the
