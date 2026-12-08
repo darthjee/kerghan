@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, HttpException, UnauthorizedException } from '@nestjs/common';
-import { LockedException } from '../../core/locked.exception.js';
 import { useAccountServiceHarness } from './support/account-service-harness.js';
+import { LockedException } from '../../core/locked.exception.js';
 
 describe('AccountService', () => {
   const harness = useAccountServiceHarness();
