@@ -1,3 +1,8 @@
+/**
+ * Shared support for the fake fidelity contract specs (`integrations-github.contract.*.spec.ts`):
+ * the builder rows, the operation callers and the fake answers that the real
+ * `IntegrationsGithubService` / `IntegrationsGithubIssueWriter` must match.
+ */
 import { FakeIntegrationsGithubService } from './fake-integrations-github.service.js';
 import {
   forbidden,

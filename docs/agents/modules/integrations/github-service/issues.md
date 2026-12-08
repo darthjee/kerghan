@@ -77,7 +77,7 @@ No call follows a redirect automatically (`redirect: 'manual'`); classification 
 - **Fake and builders:** `FakeIntegrationsGithubService` answers the three operations (`asWriter()`
   gives the writer view); the builders are in `tests/support/github-issue-builders.ts`
   ([Repositories testing](../../repositories/testing.md#repositories-typed-fake)).
-- **Fidelity contract spec:** `integrations-github.contract.spec.ts` runs every builder case of each
+- **Fidelity contract spec:** `integrations-github.contract.issues.spec.ts` runs every builder case of each
   issue operation through the real service at the `fetch` level and compares it with the fake.
 - **Redirect and `Location` contract spec:** `github-issue-redirect.contract.spec.ts` records GitHub's
   `200`, `404`, `410` and `301` answers (including the rename form) and runs in CI. Its **opt-in
