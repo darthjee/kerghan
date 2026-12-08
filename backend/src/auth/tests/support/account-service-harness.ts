@@ -15,7 +15,7 @@ import { UserUpdateService } from '../../user-update.service.js';
  * The plain-text password the `AccountService` fixture user's digest is
  * built from.
  */
-export const ACCOUNT_CURRENT_PASSWORD = 'current-password';
+const ACCOUNT_CURRENT_PASSWORD = 'current-password';
 
 /**
  * The user-repository stand-in used by the `AccountService` unit specs:
@@ -61,7 +61,7 @@ export interface AccountServiceHarness {
  * @param overrides attributes replacing the fixture defaults.
  * @returns a fresh user fixture.
  */
-export async function accountUser(overrides: Partial<User> = {}): Promise<User> {
+async function accountUser(overrides: Partial<User>): Promise<User> {
   return {
     id: 1,
     username: 'darthjee',
@@ -88,7 +88,7 @@ export async function accountUser(overrides: Partial<User> = {}): Promise<User> 
  * @param userOverrides attributes replacing the fixture user's defaults.
  * @returns a fresh harness whose `service` is already built.
  */
-export async function createAccountServiceHarness(userOverrides: Partial<User> = {}): Promise<AccountServiceHarness> {
+async function createAccountServiceHarness(userOverrides: Partial<User>): Promise<AccountServiceHarness> {
   const user = await accountUser(userOverrides);
 
   const harness = {
