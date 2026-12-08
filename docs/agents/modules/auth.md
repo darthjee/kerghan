@@ -60,6 +60,16 @@ Kerghan's lightweight per-user login (username/password, independent of any GitH
   `TokenService`), the built `service` (default-user feature disabled) and a
   `buildService(defaultUserService?)` that can be called again to rebuild `service` with a
   different `defaultUserServiceDouble(...)`.
+- `auth/tests/account.service.<concern>.spec.ts` — `AccountService` unit specs, split by concern:
+  - `account.service.update.spec.ts` — `updateAccount` success paths (username, email,
+    newPassword with session revocation and its ordering, all three, self-exclusion).
+  - `account.service.rejections.spec.ts` — `updateAccount` rejections (wrong current password,
+    taken username/email, `423` lockout, empty body, unknown session user).
+  - `account.service.default-user.spec.ts` — the default-user `409` block, feature enabled and
+    disabled.
+  - `account.service.github-handle.spec.ts` — the GitHub handle edits and `getAccount`.
+- `auth/tests/support/account-service-harness.ts` — the shared `AccountService` spec harness
+  (`useAccountServiceHarness()`); see `architecture/backend/testing.md`'s Unit specs entry.
 - `auth/tests/password-reset.service.<concern>.spec.ts` — `PasswordResetService` unit specs,
   mocked repositories, split by concern:
   - `password-reset.service.recover.spec.ts` — `recover` (matching, pending, denied and unknown
