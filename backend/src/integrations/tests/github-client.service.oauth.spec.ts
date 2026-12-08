@@ -1,5 +1,14 @@
 import { inspect } from 'node:util';
 import {
+  UNRECOGNIZED_OAUTH_ERROR,
+  GITHUB_API_VERSION,
+  GITHUB_MAX_BODY_BYTES,
+  GithubClientError,
+  GithubClientService,
+  GITHUB_USER_AGENT,
+} from '../github-client.service.js';
+import { Secret } from '../secret.js';
+import {
   CANARY_CLIENT_SECRET,
   CANARY_CODE,
   CANARY_OAUTH,
@@ -13,15 +22,6 @@ import {
   thrown,
   useGithubClientFetch,
 } from './support/github-client-harness.js';
-import {
-  UNRECOGNIZED_OAUTH_ERROR,
-  GITHUB_API_VERSION,
-  GITHUB_MAX_BODY_BYTES,
-  GithubClientError,
-  GithubClientService,
-  GITHUB_USER_AGENT,
-} from '../github-client.service.js';
-import { Secret } from '../secret.js';
 
 describe('GithubClientService', () => {
   const github = useGithubClientFetch();

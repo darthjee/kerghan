@@ -1,5 +1,4 @@
 import { inspect } from 'node:util';
-import { CANARY, reply, thrown, useGithubClientFetch } from './support/github-client-harness.js';
 import {
   GITHUB_API_VERSION,
   GITHUB_MAX_BODY_BYTES,
@@ -8,6 +7,7 @@ import {
   GITHUB_USER_AGENT,
 } from '../github-client.service.js';
 import { Secret } from '../secret.js';
+import { CANARY, reply, thrown, useGithubClientFetch } from './support/github-client-harness.js';
 
 describe('GithubClientService', () => {
   const github = useGithubClientFetch();

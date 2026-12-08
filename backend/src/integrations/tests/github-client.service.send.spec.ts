@@ -1,7 +1,7 @@
-import { CANARY, exchangeRequest, reply, revokeRequest, thrown, useGithubClientFetch } from './support/github-client-harness.js';
 import { GithubAppClientService } from '../github-app-client.service.js';
 import { GithubClientService, send } from '../github-client.service.js';
 import { Secret } from '../secret.js';
+import { CANARY, exchangeRequest, reply, revokeRequest, thrown, useGithubClientFetch } from './support/github-client-harness.js';
 
 describe('send redirect option', () => {
   const github = useGithubClientFetch();
