@@ -58,6 +58,15 @@ constants (`START`, `CALLBACK`, `SELECT`), canaries (`CANARY_CODE`, `CANARY_STAT
 Every enabled-app spec must call that hook right after `useIntegrationsTestApp({ githubApp: true })`:
 it registers the `afterEach` asserting no JWT or private key reached a log line and no canary
 reached a stored row or state.
+The OAuth App controller e2e specs (`oauth-app.controller.<concern>.e2e-spec.ts`: `happy-path`,
+`validation`, `state`, `callback-errors`, `generic-routes`, `checks`, `disabled`) share
+`support/oauth-app-e2e.ts`: the route constants (`START`, `CALLBACK`), canaries (`CANARY_CODE`,
+`CANARY_STATE`, `CANARY_NEW_TOKEN`) and `MISSING` (re-exported from the GitHub App support, not
+redeclared), HTTP helpers (`start`, `callback`, `startState`, `connect`, `expectNoCanary`), the
+`seedOauthAppRow()` builder for an encrypted `oauth_app` row, and `useOauthAppLeakChecks(ctx)`.
+Every enabled-type spec must call that hook right after `useIntegrationsTestApp({ oauthApp: true })`:
+it registers the `afterEach` asserting no canary or full token reached a stored row's `metadata` or
+`secretHint`.
 
 **Not built yet (non-binding intent):**
 
