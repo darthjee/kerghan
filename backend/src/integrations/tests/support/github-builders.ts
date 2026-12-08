@@ -33,7 +33,7 @@ export {
  * `X-RateLimit-*` headers) the Integrations specs reply with, and the typed
  * result the real service answers for it — which is what
  * `FakeIntegrationsGithubService` returns for the same case. The contract
- * spec (`integrations-github.contract.spec.ts`) keeps the two in step.
+ * specs (`integrations-github.contract.*.spec.ts`) keep the two in step.
  *
  * Authenticated cases assume a `pat` / `oauth_app` integration (a
  * `github_app` call's `401` follows the installation-token retry rule).

@@ -46,7 +46,7 @@ Every Required test is implemented on its tier, and no gap needs a product decis
 | Security: quotas and request rate limits | `projects.service.create.db-spec.ts`, `issues.service.create.db-spec.ts`, `issue-links.import.db-spec.ts`, `issue-links.rate-limit.db-spec.ts`, `issues.routes.db-spec.ts`, `issues-config.spec.ts`, `races/project-cap.race.db-spec.ts`, `races/issue-cap.race.db-spec.ts` | db, unit, race |
 | Security: bulk weight boundary, E74 | `issue-edit-rate-limiter.spec.ts`, `issues.service.bulk-state.db-spec.ts` | unit, db |
 | [Edge cases](edge-cases.md#required-tests): one test per row | See the E-id map below; `edge-cases.coverage.spec.ts` fails when an id is cited by no spec | static |
-| [Testing](testing.md#required-tests): fidelity contract | Int. `integrations-github.contract.spec.ts` | unit |
+| [Testing](testing.md#required-tests): fidelity contract | Int. `integrations-github.contract.issues.spec.ts` | unit |
 | Testing: no-network guard | `installNoNetworkGuard()`, installed in the Integrations GitHub specs | unit |
 | Testing: access matrix and completeness | `issues-routes.access-matrix.e2e-spec.ts` | e2e |
 | Testing: cache-policy coverage | `core/tests/cache-policy.coverage.spec.ts` | static |
