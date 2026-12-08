@@ -23,7 +23,7 @@ Suggested split, following the spec's existing top-level `describe` blocks (the 
 | `default-user.service.boot-sync.spec.ts` | `onApplicationBootstrap` (create, update, password change, email conflict, unique-constraint race, non-duplicate error, disabled) | 19 |
 | `default-user.service.guards.spec.ts` | `isDefaultUser` and `assertNotDefaultUser` | 3 |
 | `default-user.service.boot-warning.spec.ts` | the always-authenticated boot warning | 5 |
-| `default-user.service.auto-login.spec.ts` | `autoLogin` | 7 |
+| `default-user.service.auto-login.spec.ts` | `autoLogin` (including one `it.each` over 3 disallowed IPs) | 8 |
 
 Shared setup moves to a new `support/default-user-service-harness.ts`: the `PASSWORD` and `ENABLED_SETTINGS` fixtures, the `duplicateEntryError()` factory, the `TokenService` and logger doubles, `buildService(overrides)` and `seedUser(attrs)`. It builds on `support/in-memory-repo.ts`.
 
@@ -32,7 +32,7 @@ The existing `support/default-user-service-double.ts` is a stand-in **for** `Def
 ## Acceptance criteria
 
 - No resulting spec or helper file is over 300 lines, and the original `default-user.service.spec.ts` is gone or at 300 lines or less.
-- The number of tests (`it` blocks) covering the subject is the same before and after (34 today). The only exception is a duplicated case merged into a shared behavior, which the PR must call out.
+- The number of tests (`it` blocks) covering the subject is the same before and after (35 today: 34 `it` plus 1 `it.each` running 3 cases, so 37 test cases). The only exception is a duplicated case merged into a shared behavior, which the PR must call out.
 - Every assertion is kept. In particular, the security-relevant assertions are neither dropped nor weakened: the password never appears in boot errors or log lines, the password is hashed with bcrypt, sessions are revoked on an admin password change, `409 DEFAULT_USER_MANAGED` is thrown for the default user, and `autoLogin` only issues a session from an allowed IP and never revokes anything.
 - Backend coverage does not drop.
 - If a new helper is meant for other specs to reuse, it is documented in `docs/agents/architecture/backend/testing.md` or `docs/agents/modules/auth.md`.
