@@ -50,6 +50,14 @@ reference. Every route requires `JwtGuard`, ends in `.json` and is cache class `
 shared fixtures (`USER`, `INTRUDER`, `minted()`, `stored()`, the issue-read repo, number and canaries)
 for the `integrations-github.service.<concern>.spec.ts` files (`listing`, `status`, `canary`,
 `issues`), all built on `buildGithubServiceHarness()` from `support/integrations-github-harness.ts`.
+The GitHub App controller e2e specs (`github-app.controller.<concern>.e2e-spec.ts`: `happy-path`,
+`validation`, `checks`, `generic-routes`, `disabled`) share `support/github-app-e2e.ts`: the route
+constants (`START`, `CALLBACK`, `SELECT`), canaries (`CANARY_CODE`, `CANARY_STATE`), HTTP helpers
+(`post`, `startState`, `connect`, `resetGithub`, `failuresOf`, `expectNoSecrets`), the
+`seedGithubAppRow()` builder for an encrypted `github_app` row, and `useGithubAppLeakChecks(ctx, spies)`.
+Every enabled-app spec must call that hook right after `useIntegrationsTestApp({ githubApp: true })`:
+it registers the `afterEach` asserting no JWT or private key reached a log line and no canary
+reached a stored row or state.
 
 **Not built yet (non-binding intent):**
 
