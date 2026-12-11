@@ -16,14 +16,15 @@ export const MISSING_UUID = '0b6c1f8e-3a52-4c1b-9d5a-6f2e7c8d9a10';
 
 /**
  * Captures what a call throws.
+ * @template T - The expected error type, `HttpException` by default.
  * @param {Promise<unknown>} promise - The call.
- * @returns {Promise<HttpException>} The thrown exception.
+ * @returns {Promise<T>} The thrown error.
  */
-export async function rejection(promise: Promise<unknown>): Promise<HttpException> {
+export async function rejection<T extends Error = HttpException>(promise: Promise<unknown>): Promise<T> {
   try {
     await promise;
   } catch (error) {
-    return error as HttpException;
+    return error as T;
   }
 
   throw new Error('expected the call to throw');
