@@ -83,6 +83,15 @@ stored row's `metadata` or `secretHint`, or a GitHub App state row; every new Gi
 service spec must call it. `INSTALL` (the default install callback query) and `failures(h, userId)`
 (the abuse-guard failed-attempt count) come from the same helpers file and must not be redeclared.
 
+The `IntegrationsService` create and replace-credential specs
+(`integrations.service.<concern>.spec.ts`: `create`, `create-failures`, `replace-credential`) share
+`support/integrations-service-spec.ts`: `USER`, `envelope(overrides)`, `httpError(promise)`,
+`expectNoCanary(value)`, and `useIntegrationsServiceHarness()`. The hook builds a fresh
+`buildIntegrationsHarness()` before each test, returns a getter for it (with `rebuild(options)` to
+swap in a harness built with custom limits), and, after each test, asserts no canary leaked into a
+logger call or a stored row's `metadata`, `secretHint`, `githubLogin` or `label`. Every new
+`IntegrationsService` spec of that kind must call it and must not redeclare these helpers.
+
 **Not built yet (non-binding intent):**
 
 - A backend proxy may pick a user's "default" integration, or one integration per tracked repo,
