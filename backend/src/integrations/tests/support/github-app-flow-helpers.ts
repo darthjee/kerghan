@@ -1,7 +1,7 @@
 import { inspect } from 'node:util';
 import { HttpException } from '@nestjs/common';
 import { githubAppExchangeResponse } from './fake-github-answers.js';
-import type { GithubAppHarness } from './github-app-harness.js';
+import { buildGithubAppHarness, GithubAppHarness } from './github-app-harness.js';
 import { CANARY_FRAGMENT } from './integrations-harness.js';
 import type { GithubUserInstallation } from '../../github-app-client.service.js';
 
@@ -103,4 +103,41 @@ export function entry(installationId: number, accountLogin: string, appId = 1234
 export function resetGithub(h: GithubAppHarness): void {
   h.github.reset();
   h.github.exchangeRespondByDefault(githubAppExchangeResponse());
+}
+
+/** The default callback query of an installation. */
+export const INSTALL = { installationId: 12345678, setupAction: 'install' as const };
+
+/**
+ * Reads the abuse guard's failed-attempt counter.
+ * @param {GithubAppHarness} h - The harness.
+ * @param {number} [userId] - The caller.
+ * @returns {number} The number of counted failures.
+ */
+export function failures(h: GithubAppHarness, userId = OWNER): number {
+  return h.guard.state.get(userId)?.failedAttempts ?? 0;
+}
+
+/**
+ * Registers the shared hooks: a fresh enabled harness before every test and,
+ * after it, no canary in any logger call, stored row's `metadata` or `secretHint`,
+ * or state row. The check reads the harness through `current`, so a test that
+ * reassigns its harness is checked against the new one.
+ * @param {Function} assign - Receives the harness built before each test.
+ * @param {Function} current - Returns the harness to check after each test.
+ * @returns {void}
+ */
+export function useGithubAppFlow(assign: (h: GithubAppHarness) => void, current: () => GithubAppHarness): void {
+  beforeEach(() => {
+    assign(buildGithubAppHarness());
+  });
+
+  afterEach(() => {
+    const h = current();
+    const logged = Object.values(h.logger).flatMap((mock) => mock.mock.calls);
+
+    expect(inspect(logged, { depth: 10 })).not.toContain(CANARY_FRAGMENT);
+    expect(JSON.stringify(h.repo.rows.map((row) => [row.metadata, row.secretHint]))).not.toContain(CANARY_FRAGMENT);
+    expect(JSON.stringify(h.states.rows)).not.toContain(CANARY_FRAGMENT);
+  });
 }
