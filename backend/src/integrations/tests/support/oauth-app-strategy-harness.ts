@@ -1,8 +1,8 @@
 import { inspect } from 'node:util';
 import { FakeGithubClient } from './fake-github-client.js';
-import { CANARY_CLIENT_SECRET, CLIENT_ID, ENABLED } from './oauth-app-flow-harness.js';
 import { CANARY_CODE, CANARY_VERIFIER } from './github-client-harness.js';
 import { CANARY_FRAGMENT } from './integrations-harness.js';
+import { CANARY_CLIENT_SECRET, CLIENT_ID, ENABLED } from './oauth-app-flow-harness.js';
 import type { LoggerService } from '../../../core/logger.service.js';
 import type { GithubClientService } from '../../github-client.service.js';
 import { Secret } from '../../secret.js';
