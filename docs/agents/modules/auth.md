@@ -95,6 +95,8 @@ Kerghan's lightweight per-user login (username/password, independent of any GitH
 - `auth/tests/support/session-requests.ts` — shared e2e request builders for refresh, logoff and
   status (`refreshRequest`, `logoffRequest`, `statusRequest`) and the `expectSessionCookiesCleared`
   cookie-clearing assertion.
+- `auth/tests/support/account-requests.ts` — shared e2e request builder for `PATCH
+  /auth/account.json` (`patchAccountRequest`) and the lockout setup (`exhaustAccountAttempts`).
 - `auth/tests/admin.controller.e2e-spec.ts` — e2e specs, built via the shared `buildTestApp({
   adminGuard: true, registerDefaultUser: false })` from `auth.controller.e2e-test-support.ts`,
   plus the global `JwtGuard`/`AdminGuard` pair registered as `APP_GUARD`s: unauthenticated (`401`)
