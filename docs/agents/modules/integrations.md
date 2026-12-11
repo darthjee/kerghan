@@ -75,6 +75,14 @@ no canary reached a log call or a stored row's `metadata`. The specs take `OWNER
 `CANARY_CODE`, `MISSING_UUID`, `rejection` and `expectHttp` from `support/github-app-flow-helpers.ts`
 and `CANARY_NEW_TOKEN` from `support/oauth-app-e2e.ts`, without redeclaring them.
 
+The GitHub App flow service specs (`github-app-flow.service.<concern>.spec.ts`: `start`,
+`callback`, `callback-errors`) share `support/github-app-flow-helpers.ts` and
+`support/github-app-harness.ts`. `useGithubAppFlow(assign, current)` builds
+`buildGithubAppHarness()` before each test and, after it, asserts no canary reached a log call, a
+stored row's `metadata` or `secretHint`, or a GitHub App state row; every new GitHub App flow
+service spec must call it. `INSTALL` (the default install callback query) and `failures(h, userId)`
+(the abuse-guard failed-attempt count) come from the same helpers file and must not be redeclared.
+
 **Not built yet (non-binding intent):**
 
 - A backend proxy may pick a user's "default" integration, or one integration per tracked repo,
