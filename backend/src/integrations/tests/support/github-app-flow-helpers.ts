@@ -1,5 +1,6 @@
 import { inspect } from 'node:util';
 import { HttpException } from '@nestjs/common';
+import { expectNoCanaryLeak } from './canary-leak-check.js';
 import { githubAppExchangeResponse } from './fake-github-answers.js';
 import { buildGithubAppHarness, GithubAppHarness } from './github-app-harness.js';
 import { CANARY_FRAGMENT } from './integrations-harness.js';
@@ -134,11 +135,6 @@ export function useGithubAppFlow(assign: (h: GithubAppHarness) => void, current:
   });
 
   afterEach(() => {
-    const h = current();
-    const logged = Object.values(h.logger).flatMap((mock) => mock.mock.calls);
-
-    expect(inspect(logged, { depth: 10 })).not.toContain(CANARY_FRAGMENT);
-    expect(JSON.stringify(h.repo.rows.map((row) => [row.metadata, row.secretHint]))).not.toContain(CANARY_FRAGMENT);
-    expect(JSON.stringify(h.states.rows)).not.toContain(CANARY_FRAGMENT);
+    expectNoCanaryLeak(current());
   });
 }
