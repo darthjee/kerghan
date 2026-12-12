@@ -1,7 +1,7 @@
+import { installNoNetworkGuard } from './no-network-guard.js';
 import { FakeClock } from '../../../core/tests/support/fake-clock.js';
 import { GithubRepoClientService } from '../../github-repo-client.service.js';
 import { Secret } from '../../secret.js';
-import { installNoNetworkGuard } from './no-network-guard.js';
 
 /** A recognisable token that must never leak anywhere. */
 export const TOKEN = new Secret('ghp_CANARYcanaryCLIENT00000000000000000a1b2');
