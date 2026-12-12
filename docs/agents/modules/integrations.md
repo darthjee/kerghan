@@ -70,18 +70,19 @@ it registers the `afterEach` asserting no canary or full token reached a stored 
 The OAuth App flow service specs (`oauth-app-flow.service.<method>.spec.ts`: `start`, `callback`)
 share `support/oauth-app-flow-harness.ts`: the config (`CLIENT_ID`, `CANARY_CLIENT_SECRET`,
 `CALLBACK_URL`, `ENABLED`), `FlowHarness`/`buildFlow()`, `startState`, `connect`, and
-`useOauthAppFlow(assign, current)`, which builds a harness before each test and, after it, asserts
-no canary reached a log call or a stored row's `metadata`. The specs take `OWNER`, `INTRUDER`,
+`useOauthAppFlow(assign, current)`, which builds a harness before each test and, after it, runs
+`expectNoCanaryLeak(h)` from `support/canary-leak-check.ts`: no canary reached a log call, a stored
+row's `metadata` or `secretHint`, or a state row. The specs take `OWNER`, `INTRUDER`,
 `CANARY_CODE`, `MISSING_UUID`, `rejection` and `expectHttp` from `support/github-app-flow-helpers.ts`
 and `CANARY_NEW_TOKEN` from `support/oauth-app-e2e.ts`, without redeclaring them.
 
 The GitHub App flow service specs (`github-app-flow.service.<concern>.spec.ts`: `start`,
 `callback`, `callback-errors`) share `support/github-app-flow-helpers.ts` and
 `support/github-app-harness.ts`. `useGithubAppFlow(assign, current)` builds
-`buildGithubAppHarness()` before each test and, after it, asserts no canary reached a log call, a
-stored row's `metadata` or `secretHint`, or a GitHub App state row; every new GitHub App flow
-service spec must call it. `INSTALL` (the default install callback query) and `failures(h, userId)`
-(the abuse-guard failed-attempt count) come from the same helpers file and must not be redeclared.
+`buildGithubAppHarness()` before each test and, after it, runs the same `expectNoCanaryLeak(h)`
+check; every new GitHub App flow service spec must call the hook, and every new flow hook must
+reuse the check. `INSTALL` (the default install callback query) and `failures(h, userId)` (the
+abuse-guard failed-attempt count) come from the same helpers file and must not be redeclared.
 
 The `IntegrationsService` create and replace-credential specs
 (`integrations.service.<concern>.spec.ts`: `create`, `create-failures`, `replace-credential`) share

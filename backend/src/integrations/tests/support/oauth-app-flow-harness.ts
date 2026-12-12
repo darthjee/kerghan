@@ -1,7 +1,7 @@
-import { inspect } from 'node:util';
+import { expectNoCanaryLeak } from './canary-leak-check.js';
 import { CANARY_CODE, OWNER } from './github-app-flow-helpers.js';
 import { createInMemoryOauthStateRepo, InMemoryOauthStateRepo } from './in-memory-oauth-states.js';
-import { buildIntegrationsHarness, CANARY_FRAGMENT, IntegrationsHarness } from './integrations-harness.js';
+import { buildIntegrationsHarness, IntegrationsHarness } from './integrations-harness.js';
 import type { LoggerService } from '../../../core/logger.service.js';
 import type { GithubClientService } from '../../github-client.service.js';
 import { Secret } from '../../secret.js';
@@ -95,8 +95,8 @@ export async function connect(h: FlowHarness, label = 'Work'): Promise<string> {
 
 /**
  * Registers the shared hooks: a fresh enabled harness before every test and,
- * after it, no canary in any logger call or stored row's `metadata`.
- * The check reads the harness through `current`, so a test that reassigns its
+ * after it, no canary in any logger call, stored row's `metadata` or `secretHint`,
+ * or state row. The check reads the harness through `current`, so a test that reassigns its
  * harness is checked against the new one.
  * @param {Function} assign - Receives the harness built before each test.
  * @param {Function} current - Returns the harness to check after each test.
@@ -108,10 +108,6 @@ export function useOauthAppFlow(assign: (h: FlowHarness) => void, current: () =>
   });
 
   afterEach(() => {
-    const h = current();
-    const logged = Object.values(h.logger).flatMap((mock) => mock.mock.calls);
-
-    expect(inspect(logged, { depth: 10 })).not.toContain(CANARY_FRAGMENT);
-    expect(JSON.stringify(h.repo.rows.map((row) => row.metadata))).not.toContain(CANARY_FRAGMENT);
+    expectNoCanaryLeak(current());
   });
 }
