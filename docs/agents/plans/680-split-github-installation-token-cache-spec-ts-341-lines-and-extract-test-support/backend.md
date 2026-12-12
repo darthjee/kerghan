@@ -23,8 +23,8 @@ Split the 341-line `github-installation-token-cache.spec.ts` into five `github-i
 - [03 — Verify counts, lint and the test tiers](backend/03-verify.md)
 
 ## CI Checks
-- `backend`: `docker-compose run --rm kerghan_tests npm run lint` (CI job: lint)
-- `backend`: `docker-compose run --rm kerghan_tests npm test` (CI job: backend tests, with coverage)
+- `backend`: `docker-compose run --rm kerghan_tests yarn lint` (CI job: lint)
+- `backend`: `docker-compose run --rm kerghan_tests yarn test` (CI job: backend tests, with coverage)
 - `backend`: `docker-compose run --rm kerghan_db_tests` (CI job: db tests). These specs are not db specs, but run the tier to confirm nothing else broke.
 
 ## Notes
