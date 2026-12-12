@@ -237,9 +237,5 @@ export default [
         ...globals.jest,
       },
     },
-    rules: {
-      // Test doubles/fixtures legitimately grow past the source file limit.
-      'max-lines': 'off',
-    },
   },
 ];
