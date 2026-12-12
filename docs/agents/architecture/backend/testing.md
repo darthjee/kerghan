@@ -17,6 +17,12 @@ specs inject mocked/fake TypeORM repositories rather than hitting MySQL:
   `current-password`, `githubHandle: null`), `userRepository`, `authService`, `abuseGuard`,
   `tokenService` and `service`, plus `rebuildService(defaultUserServiceDouble(...))` to swap the
   default-user double. Every `auth/tests/account.service.*.spec.ts` uses it.
+  Likewise `auth/tests/support/auth-controller-harness.ts` builds an `AuthController` directly over
+  `jest.fn()` doubles: its `useAuthControllerHarness()` registers a `beforeEach` and returns
+  getter-backed `user` (the `darthjee` fixture), `authService` and `res` (a mocked Express
+  `Response`), plus `buildController({ configService?, accountService? })`. It also exports the
+  `authResult`, `requestWith` and `defaultConfigService` helpers. Every
+  `auth/tests/auth.controller.*.spec.ts` (unit, not e2e) uses it.
 - **e2e specs** (`*.e2e-spec.ts`): a real `INestApplication` built via `Test.createTestingModule`,
   with each entity's repository token overridden
   (`.overrideProvider(getRepositoryToken(Entity)).useValue(fakeRepo)`) by a small in-memory fake
