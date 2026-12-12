@@ -15,7 +15,8 @@ one — must follow. See `docs/agents/modules/auth.md` for the Auth module itsel
   `poolSize: 5` (per ward's precedent and the issue's performance considerations)
 - Jest + `@swc/jest` (transform) + `supertest` (e2e HTTP assertions) + `@nestjs/testing`
 - ESLint (flat config, `typescript-eslint` + the same `complexity`/`jsdoc`/`import`/
-  `sort-class-members` plugins used project-wide)
+  `sort-class-members` plugins used project-wide; max complexity 10, max 300 lines/file, and
+  the line limit applies to spec files too)
 - Yarn (package manager)
 
 ## Layout

@@ -23,6 +23,9 @@ specs inject mocked/fake TypeORM repositories rather than hitting MySQL:
   `Response`), plus `buildController({ configService?, accountService? })`. It also exports the
   `authResult`, `requestWith` and `defaultConfigService` helpers. Every
   `auth/tests/auth.controller.*.spec.ts` (unit, not e2e) uses it.
+  Spec files (`*.spec.ts`, `*.e2e-spec.ts`, `*.db-spec.ts`) fall under the same 300-line
+  `max-lines` warning as source files: an oversized spec is split by concern into several spec
+  files, with shared setup moved into the module's `tests/support/` harness.
 - **e2e specs** (`*.e2e-spec.ts`): a real `INestApplication` built via `Test.createTestingModule`,
   with each entity's repository token overridden
   (`.overrideProvider(getRepositoryToken(Entity)).useValue(fakeRepo)`) by a small in-memory fake
