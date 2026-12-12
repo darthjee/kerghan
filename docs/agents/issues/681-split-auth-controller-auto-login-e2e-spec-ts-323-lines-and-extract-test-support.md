@@ -2,7 +2,7 @@
 
 ## Description
 
-`backend/src/auth/tests/auth.controller.auto-login.e2e-spec.ts` has **323 lines**, more than the backend ESLint `max-lines` limit of 300. It holds 25 `it` blocks plus about 50 lines of local helpers (`status`, `maxAgeOf`, `expectSessionCookiesCleared`, `expectLoggedOutResponse`, `cookieAttributes`, and the `ALWAYS_AUTHENTICATED` / `REGULAR_TTL_S` / `ACCESS_TTL_S` / `SESSION_COOKIES` constants). This is part of Epic #653 (reduce oversized backend files). Responsible agent: `backend`.
+`backend/src/auth/tests/auth.controller.auto-login.e2e-spec.ts` has **323 lines**, more than the backend ESLint `max-lines` limit of 300. It holds 23 `it` blocks plus about 50 lines of local helpers (`status`, `maxAgeOf`, `expectSessionCookiesCleared`, `expectLoggedOutResponse`, `cookieAttributes`, and the `ALWAYS_AUTHENTICATED` / `REGULAR_TTL_S` / `ACCESS_TTL_S` / `SESSION_COOKIES` constants). This is part of Epic #653 (reduce oversized backend files). Responsible agent: `backend`.
 
 ## Problem
 
@@ -24,7 +24,7 @@
 ## Acceptance criteria
 
 - No resulting spec or helper file is over 300 lines.
-- The spec still has 25 `it` blocks in total, and every assertion is kept. Security-relevant assertions are neither dropped nor weakened: the cookie attributes and TTLs, never-cacheable, the IP allowlist and trusted-proxy hops, `admin_denied` revocation, and pending users never being logged in automatically.
+- The spec still has 23 `it` blocks in total, and every assertion is kept. Security-relevant assertions are neither dropped nor weakened: the cookie attributes and TTLs, never-cacheable, the IP allowlist and trusted-proxy hops, `admin_denied` revocation, and pending users never being logged in automatically.
 - The local copy of `expectSessionCookiesCleared` is removed in favour of the shared one.
 - Backend coverage does not drop.
 - Lint, unit, e2e and db specs pass, run through `docker-compose` (never on the host).
