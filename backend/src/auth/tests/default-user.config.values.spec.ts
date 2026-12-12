@@ -1,5 +1,5 @@
-import { DEFAULT_USER_PASSWORD as SECRET } from './support/default-user-service-harness.js';
 import { VALID, build } from './support/default-user-config.js';
+import { DEFAULT_USER_PASSWORD as SECRET } from './support/default-user-service-harness.js';
 
 describe('DefaultUserConfig', () => {
   describe('isEnabled', () => {

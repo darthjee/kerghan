@@ -1,7 +1,7 @@
 import { BlockList } from 'node:net';
 import { PASSWORD_MIN_LENGTH } from '../password-rules.js';
-import { DEFAULT_USER_PASSWORD as SECRET } from './support/default-user-service-harness.js';
 import { VALID, allowlist, build, errorOf } from './support/default-user-config.js';
+import { DEFAULT_USER_PASSWORD as SECRET } from './support/default-user-service-harness.js';
 
 describe('DefaultUserConfig', () => {
   describe('validation when enabled', () => {
