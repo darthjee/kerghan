@@ -1,5 +1,5 @@
-import type { Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
+import type { Request, Response } from 'express';
 import { AccountService } from '../../account.service.js';
 import { AuthController } from '../../auth.controller.js';
 import { AuthService } from '../../auth.service.js';
