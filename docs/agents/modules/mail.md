@@ -126,14 +126,24 @@ transporter, and injects it into `MailService` as `MAIL_METHODS`.
   port/TLS/auth/timeout mapping, with a fake `ConfigService`.
 - `mail/tests/mail.method.spec.ts` — unit specs for `NativeEmailMethod.deliver`: the `sendMail`
   call shape, the resolved `messageId`, and the recipient-rejection throw.
-- `mail/tests/mail.service.spec.ts` — unit specs that `new MailService(config, fakeMethods,
-  fakeTemplates, logger)`: successful `sendEmail` (default and per-call `method`), `from`
-  fallback/override, the disabled skip path, delivery-failure logging (asserting the bodies are
-  not leaked), recipient rejection, the `to`/header-injection guards, and the unknown-method
-  throw (both enabled and disabled). Also the `sendEmailTemplate` cases: render + delegate,
-  `from`/`method` passthrough, disabled-skips-before-rendering, unknown template, missing
-  variable, unknown method, the header-injection guard on the rendered subject, and non-leaking
-  failure logs.
+- `mail/tests/mail.service.entry-points.spec.ts` — unit specs for the behaviors shared by
+  `sendEmail` and `sendEmailTemplate` (each case runs against both): `from`/`method` override,
+  the debug line before sending, the disabled skip path, the unknown-method throw (both enabled
+  and disabled), and delivery-failure logging (asserting the bodies are not leaked).
+- `mail/tests/mail.service.send-email.spec.ts` — unit specs for `sendEmail`: the delivered
+  message fields, the `from` fallback, delivery rejection with non-leaking failure logs,
+  recipient rejection, and the `to`/header-injection guards.
+- `mail/tests/mail.service.send-email-template.spec.ts` — unit specs for `sendEmailTemplate`:
+  render + delegate, unknown template, missing variable, the header-injection guard on the
+  rendered subject, and disabled-skips-before-rendering.
+- `mail/tests/support/mail-service-harness.ts` — shared by the `MailService` specs and reusable
+  by other mail specs. It exports the fixtures (`enabledConfig`, `disabledConfig`, `validParams`,
+  `templates`, `templateParams`, `entryPoints`) and `useMailServiceHarness()`. Call the latter
+  inside a `describe`: it creates fresh `deliver`/`methods`/`logger` mocks before each test,
+  restores mocks after each one, and exposes them along with
+  `makeService(config, methods?, templates?)`. Read the mocks through the returned object
+  (`harness.deliver`) inside tests or hooks; do not destructure them, as they are replaced on
+  every test.
 - `mail/tests/render-template.spec.ts` — unit specs for `renderTemplate` against a synthetic
   in-memory registry: verbatim vs. HTML-escaped substitution, spaced placeholders, missing
   variable / unknown template throws, ignored extra keys, and the absent-`html` branch.
