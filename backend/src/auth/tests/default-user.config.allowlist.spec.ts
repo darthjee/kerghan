@@ -91,4 +91,5 @@ describe('DefaultUserConfig', () => {
 
       expect(config.allowedIps()).toEqual(['10.0.0.1']);
     });
+  });
 });
