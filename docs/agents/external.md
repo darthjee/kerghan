@@ -11,7 +11,7 @@ before making changes involving that tool.
 - [How to Use Navi](external/navi/README.md) — the cache warmer Kerghan runs after each
   release (`navi/`). Consulted by the `cache` agent for `navi_config.yaml`/resource-file
   changes — see [Cache Warmer](cache-warmer.md) for how Kerghan specifically uses it.
-- [How to Use navi-hey-client](external/HOW_TO_USE_NAVI-CLIENT.md) — the CLI/library used by the
+- [How to Use navi-hey-client](external/navi-client/README.md) — the CLI/library used by the
   `warm-up-cache` CircleCI job to push config into and trigger a warm-up run against a running
   Navi instance.
 - [Vault](external/vault.md) — the Docker-in-Docker image that runs a `docker compose` stack
