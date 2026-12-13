@@ -5,7 +5,7 @@ under `docs/agents/external/` and are kept out of the rest of `docs/agents/` so 
 context isn't loaded with reference material for a tool it isn't touching. Read the linked guide
 before making changes involving that tool.
 
-- [How to Use Tent](external/how-to-use-tent.md) — the PHP reverse proxy Kerghan runs as its
+- [How to Use Tent](external/tent/README.md) — the PHP reverse proxy Kerghan runs as its
   single entry point (`proxy/`). Consulted by the `proxy` agent for rule, middleware, or
   cache-configuration changes.
 - [How to Use Navi](external/navi/README.md) — the cache warmer Kerghan runs after each
