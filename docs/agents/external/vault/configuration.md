@@ -1,7 +1,7 @@
 # Configuration
 
 How to configure a Vault stack with environment variables, and how to keep its secrets safe.
-Back to the [Vault guides index](../vault.md).
+Back to the [Vault guides index](README.md).
 
 Examples use the `darthjee/vault:<version>` placeholder (replace `<version>` with a published
 tag). `docker run` examples map host port `8080` to Vault's port `80` (`-p 8080:80`); CLI

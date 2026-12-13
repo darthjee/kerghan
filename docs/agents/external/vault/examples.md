@@ -1,6 +1,6 @@
 # Examples
 
-Complete setups you can copy whole. Back to the [Vault guides index](../vault.md).
+Complete setups you can copy whole. Back to the [Vault guides index](README.md).
 
 Each setup has a `docker run` variant and a CLI variant:
 

@@ -1,7 +1,7 @@
 # Troubleshooting
 
 How to diagnose a Vault stack that fails: error messages, exit codes and common mistakes.
-Back to the [Vault guides index](../vault.md).
+Back to the [Vault guides index](README.md).
 
 `docker run` examples use the `darthjee/vault:<version>` placeholder (replace `<version>` with
 a published tag) and map host port `8080` to Vault's port `80` (`-p 8080:80`); CLI examples use

@@ -1,7 +1,7 @@
 # Using Vault as a base image
 
 How to ship your compose stack as its own image, built on Vault.
-Back to the [Vault guides index](../vault.md).
+Back to the [Vault guides index](README.md).
 
 The examples use the `darthjee/vault:<version>` placeholder (replace `<version>` with a
 published tag) and map host port `8080` to Vault's port `80` (`-p 8080:80`).
