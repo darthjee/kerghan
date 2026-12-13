@@ -8,7 +8,7 @@ before making changes involving that tool.
 - [How to Use Tent](external/how-to-use-tent.md) — the PHP reverse proxy Kerghan runs as its
   single entry point (`proxy/`). Consulted by the `proxy` agent for rule, middleware, or
   cache-configuration changes.
-- [How to Use Navi](external/HOW_TO_USE_NAVI.md) — the cache warmer Kerghan runs after each
+- [How to Use Navi](external/navi/README.md) — the cache warmer Kerghan runs after each
   release (`navi/`). Consulted by the `cache` agent for `navi_config.yaml`/resource-file
   changes — see [Cache Warmer](cache-warmer.md) for how Kerghan specifically uses it.
 - [How to Use navi-hey-client](external/HOW_TO_USE_NAVI-CLIENT.md) — the CLI/library used by the
