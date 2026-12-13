@@ -1,7 +1,7 @@
 # Running the image with docker run
 
 How to run your compose project with the published image directly, without the `vault` CLI.
-Back to the [Vault guides index](../vault.md).
+Back to the [Vault guides index](README.md).
 
 Every example on this page maps host port `8080` to Vault's port `80` (`-p 8080:80`) and uses
 the `darthjee/vault:<version>` placeholder: replace `<version>` with a published tag.

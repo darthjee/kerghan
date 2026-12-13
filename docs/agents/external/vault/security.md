@@ -1,7 +1,7 @@
 # Security
 
 The privileges Vault needs, their risks, and where Vault runs and does not run.
-Back to the [Vault guides index](../vault.md).
+Back to the [Vault guides index](README.md).
 
 Running a Docker daemon inside a container needs elevated privileges. Know the trade-offs
 before you deploy Vault.

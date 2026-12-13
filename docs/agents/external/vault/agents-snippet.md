@@ -2,10 +2,9 @@
 
 A ready-to-paste block for your repository's `AGENTS.md` (or `CLAUDE.md`), so coding agents
 know where the Vault guides are and which rules to follow.
-Back to the [Vault guides index](../vault.md).
+Back to the [Vault guides index](README.md).
 
-- Copy the whole `docs/guides/` tree (`vault.md` and `vault/`) into your repository first; see
-  [the guides index](../vault.md).
+- Copy this whole `vault/` directory into your repository first; see [the guides index](README.md).
 - The paths in the block assume the tree lives at `docs/guides/` from your repository root.
   If you copied it somewhere else, adjust every path in the block.
 - Each rule names the guide page that covers it: [security.md](security.md),
@@ -15,8 +14,8 @@ Back to the [Vault guides index](../vault.md).
 ## Vault
 
 This project runs its `docker compose` stack inside Vault (Docker-in-Docker). Vault usage is
-documented in `docs/guides/vault.md` and `docs/guides/vault/` (adjust the path if the guides
-live elsewhere); read them before changing how the stack runs.
+documented in `docs/guides/vault/` (adjust the path if the guides live elsewhere); read
+these guides before changing how the stack runs.
 
 - **Privileges:** run Vault with the Sysbox runtime (`--runtime=sysbox-runc`, preferred) or
   `--privileged` (fallback). Never `--cap-add` subsets, rootless Docker, or the host's

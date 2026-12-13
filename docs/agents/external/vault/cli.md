@@ -1,7 +1,7 @@
 # Using the vault CLI
 
 How to install and use the `vault` client, which runs a Vault image on your host for you.
-Back to the [Vault guides index](../vault.md).
+Back to the [Vault guides index](README.md).
 
 The `vault` CLI builds the `docker run` command (runtime, mounts, data volume, ports, env) from
 a project directory and manages the resulting container:
@@ -171,7 +171,7 @@ vault help                   # the usage
 ```
 name:     vault-my-stack
 state:    running
-image:    darthjee/vault:0.4.0
+image:    darthjee/vault:0.0.1
 runtime:  sysbox-runc
 ports:    3000->80/tcp
 volume:   vault-my-stack-data
@@ -363,7 +363,7 @@ Per-project defaults live in `.vaultrc`, read from `[dir]` (else from the curren
 ```
 # .vaultrc
 name=my-app
-image=darthjee/vault:0.4.0
+image=darthjee/vault:0.0.1
 runtime=sysbox
 port=3000:80
 port=3443:443

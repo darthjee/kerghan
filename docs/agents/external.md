@@ -14,7 +14,7 @@ before making changes involving that tool.
 - [How to Use navi-hey-client](external/navi-client/README.md) — the CLI/library used by the
   `warm-up-cache` CircleCI job to push config into and trigger a warm-up run against a running
   Navi instance.
-- [Vault](external/vault.md) — the Docker-in-Docker image that runs a `docker compose` stack
+- [Vault](external/vault/README.md) — the Docker-in-Docker image that runs a `docker compose` stack
   inside a single container, shipping an app and its dependencies as one image exposing one
   port. Kerghan uses it as the base of `darthjee/kerghan-standalone` (see
   [Standalone Distribution](standalone.md)). Consulted by the `standalone` agent, which owns the

@@ -1,7 +1,7 @@
 # Concepts
 
 How Vault works: Docker-in-Docker, `/vault`, ports, bind mounts, persistence and startup.
-Back to the [Vault guides index](../vault.md).
+Back to the [Vault guides index](README.md).
 
 ## Docker-in-Docker
 
