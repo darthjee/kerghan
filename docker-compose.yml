@@ -204,7 +204,7 @@ services:
     command: vendor/bin/phpcs --standard=/repo/phpcs.xml
 
   kerghan_navi:
-    image: darthjee/navi-hey:1.6.1@sha256:8c2a6cf99d45c11d5fe955b76501c0ff9c504c18425d0312f3b45bb066d954d4
+    image: darthjee/navi-hey:1.14.4@sha256:a081149c80693fecaea70ef6d93b16250079164ebe44e5261e09fab4e9e20be7
     volumes:
       - ./navi/:/home/node/app
     command: navi-hey --config navi_config.yaml

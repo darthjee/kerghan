@@ -44,7 +44,7 @@ through `docker-compose run` or the relevant image.
 | `kerghan_proxy` | `darthjee/tent:1.5.0` | 3000 | Reverse proxy (single entry point) |
 | `proxy_lint` | `darthjee/tent-test:1.5.0` | — | PSR-12 PHPCS check for `proxy/` (ruleset: root `phpcs.xml`) |
 | `kerghan_mysql` | `mysql:8.4.11` | configurable | Database |
-| `kerghan_navi` | `darthjee/navi-hey:1.6.1` | 3100 | Cache warmer (local) |
+| `kerghan_navi` | `darthjee/navi-hey:1.14.4` | 3100 | Cache warmer (local) |
 | `kerghan_phpmyadmin` | `phpmyadmin/phpmyadmin` | 3050 | DB admin UI |
 
 ## Backend image publishing
