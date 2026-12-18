@@ -2702,21 +2702,43 @@ diag_classify() {
 diag_service() {
   local name="$1" state="$2" health="$3" logs_hint="$4" label
   if [ -z "$state" ]; then
-    diag_line "[info]" "$(printf '%-8s unknown' "$name")"
+    diag_line "[info]" "$(printf '%-10s unknown' "$name")"
     return 0
   fi
   label="$state"
   [ -z "$health" ] || label="$health"
   case "$state/$health" in
     running/ | running/healthy)
-      diag_line "[ok]" "$(printf '%-8s %s' "$name" "$label")"
+      diag_line "[ok]" "$(printf '%-10s %s' "$name" "$label")"
       ;;
     running/starting)
-      diag_line "[warn]" "$(printf '%-8s %s' "$name" "$label")"
+      diag_line "[warn]" "$(printf '%-10s %s' "$name" "$label")"
       ;;
     *)
-      diag_line "[FAIL]" "$(printf '%-8s %s' "$name" "$label")"
+      diag_line "[FAIL]" "$(printf '%-10s %s' "$name" "$label")"
       diag_fail 4 "$name is $label; $logs_hint"
+      ;;
+  esac
+}
+
+# diag_optional_service <service> <state> <health> - prints the line of an
+# optional inner service (phpMyAdmin): [ok] when running, [warn] otherwise
+# (stopped, missing or unhealthy). Never records a failure: Kerghan works
+# without it, so it never changes the verdict or the exit code.
+diag_optional_service() {
+  local name="$1" state="$2" health="$3" label
+  if [ -z "$state" ]; then
+    diag_line "[warn]" "$(printf '%-10s not found' "$name")"
+    return 0
+  fi
+  label="$state"
+  [ -z "$health" ] || label="$health"
+  case "$state/$health" in
+    running/ | running/healthy)
+      diag_line "[ok]" "$(printf '%-10s %s' "$name" "$label")"
+      ;;
+    *)
+      diag_line "[warn]" "$(printf '%-10s %s' "$name" "$label")"
       ;;
   esac
 }
@@ -2786,6 +2808,20 @@ cmd_diagnose() {
   fi
   diag_line "[ok]" "$CONTAINER is running ($image)"
   diag_line "[info]" "published on $bind:$port, auto-login $auto_login"
+  # phpMyAdmin: "" (off), <ip>:<port>, or unknown (inspect failed: nothing said).
+  local pma_running pma_ip pma_port
+  pma_running="$(running_phpmyadmin)"
+  if [ -n "$pma_running" ] && [ "$pma_running" != "unknown" ]; then
+    pma_ip="${pma_running%:*}"
+    pma_port="${pma_running##*:}"
+    [ -n "$pma_ip" ] || pma_ip="0.0.0.0"
+    pma_running="$pma_ip:$pma_port"
+    if is_loopback "$pma_ip"; then
+      diag_line "[info]" "phpMyAdmin published on $pma_running"
+    else
+      diag_line "[warn]" "phpMyAdmin published on $pma_running (reachable from other machines)"
+    fi
+  fi
 
   # E7: the config differs from what is running.
   local want_port want_offline=false want_image
@@ -2799,6 +2835,19 @@ cmd_diagnose() {
   fi
   if [ -n "$CFG_BIND" ] && [ "$CFG_BIND" != "$bind" ]; then
     diag_line "[info]" "config wants bind $CFG_BIND; applies on the next 'kerghan up'"
+  fi
+  if [ "$pma_running" != "unknown" ]; then
+    local want_pma=""
+    if [ "${CFG_PHPMYADMIN:-$DEFAULT_PHPMYADMIN}" = "true" ]; then
+      want_pma="${CFG_PHPMYADMIN_BIND:-$DEFAULT_PHPMYADMIN_BIND}:${CFG_PHPMYADMIN_PORT:-$DEFAULT_PHPMYADMIN_PORT}"
+    fi
+    if [ "$want_pma" != "$pma_running" ]; then
+      if [ -z "$want_pma" ]; then
+        diag_line "[info]" "config wants phpMyAdmin off; applies on the next 'kerghan up'"
+      else
+        diag_line "[info]" "config wants phpMyAdmin on $want_pma; applies on the next 'kerghan up'"
+      fi
+    fi
   fi
   if ! image_matches "$image" "$want_image"; then
     diag_line "[info]" "config wants image $want_image; applies on the next 'kerghan up'"
@@ -2822,7 +2871,11 @@ cmd_diagnose() {
   fi
   ps_out="$( (cd "$KERGHAN_HOME" 2>/dev/null &&
     with_timeout 10 vault compose --name "$INSTANCE" ps -a --format '{{.Service}} {{.State}} {{.Health}}') 2>/dev/null)" || ps_out=""
-  for svc in tent kerghan mysql; do
+  local services="tent kerghan mysql"
+  if [ -n "$pma_running" ] && [ "$pma_running" != "unknown" ]; then
+    services="$services phpmyadmin"
+  fi
+  for svc in $services; do
     r_state=""
     r_health=""
     while IFS= read -r line; do
@@ -2841,7 +2894,11 @@ EOF
     done <<EOF
 $ps_out
 EOF
-    diag_service "$svc" "$(sanitize_header "$r_state")" "$(sanitize_header "$r_health")" "$logs_hint"
+    if [ "$svc" = "phpmyadmin" ]; then
+      diag_optional_service "$svc" "$(sanitize_header "$r_state")" "$(sanitize_header "$r_health")"
+    else
+      diag_service "$svc" "$(sanitize_header "$r_state")" "$(sanitize_header "$r_health")" "$logs_hint"
+    fi
   done
 
   # 4. Probes (E3, E6, E10); the listeners are read first (E9) because the
