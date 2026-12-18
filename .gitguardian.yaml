@@ -76,3 +76,15 @@ secret:
       match: KERGHAN_MYSQL_PASSWORD=inl1nePassw0rd
     - name: Standalone default MySQL password written to the env file in a bats fixture (issue #728) — the publicly known default, documented in the standalone docs
       match: KERGHAN_MYSQL_PASSWORD=kerghan
+    - name: Same phpMyAdmin bats fixture (issue #728), as captured with its closing quote
+      match: "s3cret-value\""
+    - name: Same phpMyAdmin bats fixture (issue #728), as captured with its closing quote
+      match: "KERGHAN_MYSQL_PASSWORD=s3cret-value\""
+    - name: Same phpMyAdmin bats fixture (issue #728), as captured with its closing quote
+      match: "N3wPassw0rdXyz'"
+    - name: Same phpMyAdmin bats fixture (issue #728), as captured with its closing quote
+      match: "KERGHAN_MYSQL_PASSWORD=N3wPassw0rdXyz'"
+    - name: Same phpMyAdmin bats fixture (issue #728), as captured with its closing quote
+      match: "0ldPassw0rdXyz\""
+    - name: Same phpMyAdmin bats fixture (issue #728), as captured with its closing quote
+      match: "KERGHAN_MYSQL_PASSWORD=0ldPassw0rdXyz\""
