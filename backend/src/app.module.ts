@@ -15,6 +15,7 @@ import { LoggingModule } from './core/logging.module.js';
 import { OriginGuard } from './core/origin.guard.js';
 import { RequestContextMiddleware } from './core/request-context.middleware.js';
 import { buildSecretKeys } from './core/secret-keys.js';
+import { buildTypeOrmOptions } from './database/typeorm-options.js';
 import { HealthController } from './health/health.controller.js';
 import { HealthService } from './health/health.service.js';
 import { IntegrationsModule } from './integrations/integrations.module.js';
@@ -100,17 +101,7 @@ export function buildJwtSignOptions(configService: ConfigService): { expiresIn: 
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        type: 'mysql' as const,
-        host: configService.get<string>('KERGHAN_MYSQL_HOST'),
-        port: configService.get<number>('KERGHAN_MYSQL_PORT', 3306),
-        username: configService.get<string>('KERGHAN_MYSQL_USER'),
-        password: configService.get<string>('KERGHAN_MYSQL_PASSWORD'),
-        database: configService.get<string>('KERGHAN_MYSQL_NAME'),
-        autoLoadEntities: true,
-        synchronize: false,
-        poolSize: 5,
-      }),
+      useFactory: buildTypeOrmOptions,
     }),
     JwtModule.registerAsync({
       global: true,
