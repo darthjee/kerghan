@@ -58,3 +58,21 @@ secret:
       match: long-enough
     - name: Same UpdateAccountDto spec fixture (issue #460) — fake currentPassword on the same flagged line, a non-secret placeholder
       match: secret
+    - name: Standalone phpMyAdmin bats fixture MySQL passwords (issue #728) — fake values used only in standalone/test/phpmyadmin.bats to exercise the default-password warning and the masking of KERGHAN_MYSQL_PASSWORD in configure
+      match: s3cret-value
+    - name: Same phpMyAdmin bats fixture (issue #728), as captured with its key prefix
+      match: KERGHAN_MYSQL_PASSWORD=s3cret-value
+    - name: Same phpMyAdmin bats fixture (issue #728) — fake new MySQL password piped to configure
+      match: N3wPassw0rdXyz
+    - name: Same phpMyAdmin bats fixture (issue #728), as captured with its key prefix
+      match: KERGHAN_MYSQL_PASSWORD=N3wPassw0rdXyz
+    - name: Same phpMyAdmin bats fixture (issue #728) — fake old MySQL password in the env file
+      match: 0ldPassw0rdXyz
+    - name: Same phpMyAdmin bats fixture (issue #728), as captured with its key prefix
+      match: KERGHAN_MYSQL_PASSWORD=0ldPassw0rdXyz
+    - name: Same phpMyAdmin bats fixture (issue #728) — fake inline MySQL password given to configure to assert it is never printed
+      match: inl1nePassw0rd
+    - name: Same phpMyAdmin bats fixture (issue #728), as captured with its key prefix
+      match: KERGHAN_MYSQL_PASSWORD=inl1nePassw0rd
+    - name: Standalone default MySQL password written to the env file in a bats fixture (issue #728) — the publicly known default, documented in the standalone docs
+      match: KERGHAN_MYSQL_PASSWORD=kerghan
