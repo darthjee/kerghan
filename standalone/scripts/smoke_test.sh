@@ -12,10 +12,10 @@
 # in /vault/.env when that tag is a release version (so an inner image released
 # before the marker fails).
 #
-# /vault/.env must hold only the five *_IMAGE variables. KERGHAN_IMAGE must be
+# /vault/.env must hold only the six *_IMAGE variables. KERGHAN_IMAGE must be
 # darthjee/kerghan:$KERGHAN_VERSION, with an optional @sha256:<digest> in the
 # online image (none in a local unpinned build) and never in the offline one
-# (SMOKE_EXPECT_OFFLINE=true). The other four must equal their pins in the
+# (SMOKE_EXPECT_OFFLINE=true). The other five must equal their pins in the
 # `images` file of this checkout: the full <repo>:<tag>@sha256:<digest>
 # reference in the online image, and <repo>:<tag> alone in the offline one. In
 # the online image it also checks, after the first boot, that the inner mysql,
@@ -23,11 +23,22 @@
 # images holding the pinned digest in their RepoDigests, and that the
 # MYSQL_LEGACY_IMAGE was not pulled.
 #
+# phpMyAdmin is off by default: in both variants no phpmyadmin container exists
+# and its image (PHPMYADMIN_IMAGE) is not in the inner daemon. In the online
+# image the test then recreates the container with COMPOSE_PROFILES=phpmyadmin
+# and a second published port (127.0.0.1:$SMOKE_PHPMYADMIN_PORT), on the same
+# data volume, and checks that the login page answers, that the container runs
+# the pinned digest, that `kerghan` can log in and `root` is refused, and that
+# /health.json still answers, also with phpMyAdmin stopped. It finally recreates
+# the container without the profile and checks that phpMyAdmin is gone (container
+# and port) and that the data is still there.
+#
 # Env inputs (all optional):
 #   IMAGE            tag to test           (default darthjee/kerghan-standalone:dev)
 #   KERGHAN_VERSION  build arg             (default latest)
 #   SMOKE_PORT       host port for port 80 (default 3080)
 #   SKIP_BUILD       true to test an already-built IMAGE
+#   SMOKE_PHPMYADMIN_PORT  host port for phpMyAdmin (default 3081, online only)
 #   SMOKE_TIMEOUT    seconds to wait for /health.json (default 300)
 #   SMOKE_PRELOAD_DIR  host folder of `docker save` tarballs mounted at
 #                    /vault/images (Vault loads them before compose up), e.g.
@@ -41,7 +52,7 @@
 #                    daemon must have the KERGHAN_IMAGE, MYSQL_IMAGE and
 #                    TENT_IMAGE from /vault/.env, i.e. the stack started from the
 #                    preloaded tarballs, plus the logs collector's LOGS_IMAGE
-#                    (default false)
+#                    (default false; the phpMyAdmin run is then skipped)
 #
 # It also mounts a host directory at /vault/logs with KERGHAN_FILE_LOGS=true and
 # checks the collector: tent.log and kerghan.log appear (RFC 3339 timestamps,
@@ -61,6 +72,7 @@ set -euo pipefail
 IMAGE="${IMAGE:-darthjee/kerghan-standalone:dev}"
 KERGHAN_VERSION="${KERGHAN_VERSION:-latest}"
 SMOKE_PORT="${SMOKE_PORT:-3080}"
+SMOKE_PHPMYADMIN_PORT="${SMOKE_PHPMYADMIN_PORT:-3081}"
 SKIP_BUILD="${SKIP_BUILD:-false}"
 SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-300}"
 SMOKE_PRELOAD_DIR="${SMOKE_PRELOAD_DIR:-}"
@@ -70,6 +82,7 @@ RUN_ID="$$-$(date +%s)"
 CONTAINER="kerghan-standalone-smoke-$RUN_ID"
 VOLUME="kerghan-standalone-smoke-data-$RUN_ID"
 BASE_URL="http://127.0.0.1:$SMOKE_PORT"
+PMA_URL="http://127.0.0.1:$SMOKE_PHPMYADMIN_PORT"
 # HTTP Basic credentials sent by the access-log probe; never a real secret.
 PROBE_CREDENTIALS="smoke:SMOKE_PASS_$RUN_ID"
 SUCCESS=false
@@ -199,13 +212,14 @@ check_kerghan_image() {
 check_vault_env() {
   local unexpected
   unexpected=$(printf '%s\n' "$vault_env" \
-    | grep -vE '^(TENT_IMAGE|KERGHAN_IMAGE|LOGS_IMAGE|MYSQL_IMAGE|MYSQL_LEGACY_IMAGE)=' || true)
+    | grep -vE '^(TENT_IMAGE|KERGHAN_IMAGE|LOGS_IMAGE|MYSQL_IMAGE|MYSQL_LEGACY_IMAGE|PHPMYADMIN_IMAGE)=' || true)
   [ -z "$unexpected" ] || fail "/vault/.env holds unexpected entries: $unexpected"
   check_kerghan_image
   check_env_image TENT_IMAGE tent
   check_env_image LOGS_IMAGE docker-cli
   check_env_image MYSQL_IMAGE mysql
   check_env_image MYSQL_LEGACY_IMAGE mysql-legacy
+  check_env_image PHPMYADMIN_IMAGE phpmyadmin
 }
 
 inner_mysql() {
@@ -230,6 +244,15 @@ check_offline() {
     docker exec "$CONTAINER" docker image inspect "$image" >/dev/null 2>&1 \
       || fail "inner image $image is missing from the inner daemon (not preloaded)"
   done
+}
+
+# check_repo_digest_ref <service> <repo:tag@sha256:digest> - check_ref_digest for
+# a reference that carries a digest; skipped for one that does not.
+check_repo_digest_ref() {
+  case "$2" in
+    *@sha256:*) check_ref_digest "$1" "$2" ;;
+    *) log "skipping the $1 digest check: not pinned ($2)" ;;
+  esac
 }
 
 # check_repo_digest <service> <images key> - check_ref_digest with the pin of
@@ -278,17 +301,40 @@ check_repo_digests() {
   check_env_repo_digest kerghan KERGHAN_IMAGE
 }
 
-# A fresh install never starts mysql-legacy (profile migrate-mysql-9), so the
-# online image must not have pulled it (#469). Both names are tried: a pull by
-# digest leaves no tag behind.
-check_legacy_not_pulled() {
+# check_not_pulled <variable> <what> - the image <variable> of /vault/.env is not
+# in the inner daemon: <what> is a profile-gated service that a default run never
+# starts. Both names are tried: a pull by digest leaves no tag behind.
+check_not_pulled() {
   local ref image
-  ref=$(vault_env_value MYSQL_LEGACY_IMAGE)
+  ref=$(vault_env_value "$1")
   for image in "$(digest_ref "$ref")" "${ref%@*}"; do
     if docker exec "$CONTAINER" docker image inspect "$image" >/dev/null 2>&1; then
-      fail "$image was pulled on a fresh install; mysql-legacy must stay off"
+      fail "$image was pulled on a fresh install; $2 must stay off"
     fi
   done
+}
+
+# A fresh install never starts mysql-legacy (profile migrate-mysql-9), so the
+# online image must not have pulled it (#469).
+check_legacy_not_pulled() {
+  check_not_pulled MYSQL_LEGACY_IMAGE mysql-legacy
+}
+
+# inner_containers - the names of every inner container, running or not.
+inner_containers() {
+  docker exec "$CONTAINER" docker ps -a --format '{{.Names}}'
+}
+
+# check_phpmyadmin_absent - phpMyAdmin is off: no inner phpmyadmin container
+# exists. Also, in the online image, its image was not pulled (the offline image
+# never bundles it).
+check_phpmyadmin_absent() {
+  local names
+  names=$(inner_containers) || fail "could not list the inner containers"
+  if grep -q 'phpmyadmin' <<<"$names"; then
+    fail "an inner phpmyadmin container exists while phpMyAdmin is off: $names"
+  fi
+  check_not_pulled PHPMYADMIN_IMAGE phpmyadmin
 }
 
 # file_mode <path> - permission bits in octal (GNU or BSD stat).
@@ -477,6 +523,81 @@ check_log_files() {
   [ "$(file_mode "$LOG_DIR")" = "700" ] || fail "$LOG_DIR is not mode 700"
 }
 
+# pma_field <page> <name> - the value of the hidden input <name> of a
+# phpMyAdmin page.
+pma_field() {
+  printf '%s' "$1" | tr '\n' ' ' \
+    | sed -n "s/.*name=\"$2\" value=\"\([^\"]*\)\".*/\1/p"
+}
+
+# pma_login <user> <password> - logs in through phpMyAdmin's login form with a
+# cookie jar and the page's session and token fields, and prints the page it
+# lands on. A page that still holds the login form means the login failed.
+pma_login() {
+  local jar page token set_session
+  jar=$(mktemp)
+  page=$(curl -s --max-time 30 -c "$jar" -b "$jar" "$PMA_URL/index.php?route=/") \
+    || { rm -f "$jar"; fail "phpMyAdmin's login page did not answer"; }
+  token=$(pma_field "$page" token)
+  set_session=$(pma_field "$page" set_session)
+  [ -n "$token" ] || { rm -f "$jar"; fail "phpMyAdmin's login page has no token field"; }
+  curl -s --max-time 60 -L -c "$jar" -b "$jar" \
+    --data-urlencode "set_session=$set_session" --data-urlencode "pma_username=$1" \
+    --data-urlencode "pma_password=$2" --data-urlencode "server=1" \
+    --data-urlencode "route=/" --data-urlencode "token=$token" \
+    "$PMA_URL/index.php?route=/" || true
+  rm -f "$jar"
+}
+
+# pma_logged_in <page> - the page is not the login form.
+pma_logged_in() {
+  case "$1" in
+    *'name="pma_username"'*) return 1 ;;
+  esac
+  case "$1" in
+    *phpMyAdmin*) return 0 ;;
+  esac
+  return 1
+}
+
+# check_phpmyadmin - recreates the container with phpMyAdmin on, on the same data
+# volume, checks it, and recreates it without it (online image only).
+check_phpmyadmin() {
+  local password="${KERGHAN_MYSQL_PASSWORD:-kerghan}" page code names
+  log "recreating $CONTAINER with phpMyAdmin on port $SMOKE_PHPMYADMIN_PORT"
+  recreate_container -e COMPOSE_PROFILES=phpmyadmin -p "127.0.0.1:$SMOKE_PHPMYADMIN_PORT:8081"
+  wait_for_200 "$BASE_URL/health.json"
+  log "waiting for phpMyAdmin's login page (the first start pulls its image)"
+  wait_for_200 "$PMA_URL/index.php"
+  check_identity
+  check_repo_digest_ref phpmyadmin "$(vault_env_value PHPMYADMIN_IMAGE)"
+
+  log "checking that kerghan can log in to phpMyAdmin and root is refused"
+  page=$(pma_login kerghan "$password")
+  pma_logged_in "$page" || fail "kerghan could not log in to phpMyAdmin"
+  page=$(pma_login root "$password")
+  if pma_logged_in "$page"; then
+    fail "root logged in to phpMyAdmin; AllowRoot must be false"
+  fi
+
+  log "stopping phpMyAdmin: Kerghan must keep answering"
+  docker exec -w /vault "$CONTAINER" docker compose stop phpmyadmin >/dev/null \
+    || fail "could not stop the inner phpmyadmin service"
+  wait_for_200 "$BASE_URL/health.json"
+
+  log "recreating $CONTAINER without phpMyAdmin, keeping the data volume"
+  recreate_container
+  wait_for_200 "$BASE_URL/health.json"
+  names=$(inner_containers) || fail "could not list the inner containers"
+  if grep -q 'phpmyadmin' <<<"$names"; then
+    fail "the inner phpmyadmin container is still there after turning phpMyAdmin off: $names"
+  fi
+  code=$(curl -s -o /dev/null --max-time 5 -w '%{http_code}' "$PMA_URL/index.php" || true)
+  [ "$code" = "000" ] || fail "port $SMOKE_PHPMYADMIN_PORT still answers ($code) with phpMyAdmin off"
+  marker=$(inner_mysql "SELECT run_id FROM smoke_marker;" || true)
+  [ "$marker" = "$RUN_ID" ] || fail "data did not survive turning phpMyAdmin off (marker: '${marker}')"
+}
+
 if [ "$SKIP_BUILD" != "true" ]; then
   log "building $IMAGE (KERGHAN_VERSION=$KERGHAN_VERSION)"
   docker build -f dockerfiles/kerghan_standalone/Dockerfile --target standalone \
@@ -507,14 +628,30 @@ fi
 
 LOG_DIR="$(mktemp -d)"
 
+# start_container [docker run args...] - starts $CONTAINER on the data volume
+# $VOLUME, with the extra arguments (e.g. the phpMyAdmin profile and port).
+start_container() {
+  docker run -d --privileged --name "$CONTAINER" ${preload_args[@]+"${preload_args[@]}"} \
+    -v "$VOLUME:/var/lib/docker" -p "$SMOKE_PORT:80" \
+    -v "$LOG_DIR:/vault/logs" -e KERGHAN_FILE_LOGS=true \
+    -e KERGHAN_HOST_UID="$(id -u)" -e KERGHAN_HOST_GID="$(id -g)" \
+    -e KERGHAN_SECRET_KEY -e KERGHAN_INTEGRATIONS_KEY \
+    -e FRONTEND_BASE_URL="$BASE_URL" \
+    ${@+"$@"} \
+    "$IMAGE" >/dev/null
+}
+
+# recreate_container [docker run args...] - stops $CONTAINER gracefully (Vault
+# shuts the inner stack down), removes it and starts a new one on the same data
+# volume.
+recreate_container() {
+  docker stop -t 60 "$CONTAINER" >/dev/null
+  docker rm "$CONTAINER" >/dev/null
+  start_container ${@+"$@"}
+}
+
 log "starting $CONTAINER on port $SMOKE_PORT"
-docker run -d --privileged --name "$CONTAINER" ${preload_args[@]+"${preload_args[@]}"} \
-  -v "$VOLUME:/var/lib/docker" -p "$SMOKE_PORT:80" \
-  -v "$LOG_DIR:/vault/logs" -e KERGHAN_FILE_LOGS=true \
-  -e KERGHAN_HOST_UID="$(id -u)" -e KERGHAN_HOST_GID="$(id -g)" \
-  -e KERGHAN_SECRET_KEY -e KERGHAN_INTEGRATIONS_KEY \
-  -e FRONTEND_BASE_URL="$BASE_URL" \
-  "$IMAGE" >/dev/null
+start_container
 
 log "waiting for $BASE_URL/health.json (first boot pulls images and initializes MySQL)"
 wait_for_200 "$BASE_URL/health.json"
@@ -528,6 +665,7 @@ else
   check_repo_digests
   check_legacy_not_pulled
 fi
+check_phpmyadmin_absent
 
 log "checking the frontend at $BASE_URL/"
 body=$(curl -s -w '\n%{http_code}' "$BASE_URL/")
@@ -562,6 +700,10 @@ marker=$(inner_mysql "SELECT run_id FROM smoke_marker;" || true)
 
 wait_for_log_line "$LOG_DIR/tent.log" "$log_path"
 wait_for_log_line "$LOG_DIR/tent.log" "$log_path2"
+
+if [ "$SMOKE_EXPECT_OFFLINE" != "true" ]; then
+  check_phpmyadmin
+fi
 
 SUCCESS=true
 log "OK: $IMAGE boots, identifies as Kerghan on /health.json, serves /, keeps query strings, Referer and Basic passwords out of the access logs, and Referer and query strings out of the error log, and keeps data across a restart"
