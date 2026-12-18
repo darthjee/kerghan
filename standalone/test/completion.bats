@@ -350,6 +350,26 @@ load helpers/completion
   assert_reply "true "
 }
 
+@test "matrix cfg-value: edge 13: phpmyadmin= offers true and false, the port and bind offer nothing" {
+  source_completion
+  complete_words "kerghan configure phpmyadmin=" -- kerghan configure phpmyadmin =
+  assert_reply "true " "false "
+  complete_words "kerghan configure phpmyadmin-port=" -- kerghan configure phpmyadmin-port =
+  assert_reply
+  complete_words "kerghan configure phpmyadmin-bind=" -- kerghan configure phpmyadmin-bind =
+  assert_reply
+}
+
+@test "edge 10: mutually exclusive pair (up-flags): --phpmyadmin removes both phpmyadmin flags" {
+  source_completion
+  complete_line "kerghan up --phpmyadmin "
+  minus UP_FLAGS "--phpmyadmin " "--no-phpmyadmin "
+  assert_reply "${EXPECTED[@]}"
+  complete_line "kerghan up --no-phpmyadmin "
+  minus UP_FLAGS "--phpmyadmin " "--no-phpmyadmin "
+  assert_reply "${EXPECTED[@]}"
+}
+
 @test "matrix cfg-value: edge 13: restart-on-update= offers ask, always and never (both shapes)" {
   source_completion
   complete_words "kerghan configure restart-on-update=" -- kerghan configure restart-on-update =
