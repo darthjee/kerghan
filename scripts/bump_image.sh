@@ -35,7 +35,7 @@ set -euo pipefail
 
 # Keys of the images that ship inside the standalone distribution: only a
 # multi-arch (linux/amd64 and linux/arm64) tag can be pinned for them.
-MULTI_ARCH_KEYS="tent mysql mysql-legacy docker-cli vault"
+MULTI_ARCH_KEYS="tent mysql mysql-legacy docker-cli vault phpmyadmin"
 
 # Images deliberately referenced without a pin, so accepted on image:, FROM and
 # --from= lines: "<repo>" allows any tag, "<repo>:<tag>" only that reference.
@@ -54,7 +54,8 @@ ALLOWED_IMAGES=(
   # Provided and updated by CircleCI.
   ubuntu-2204:current
   cimg/base:stable
-  # Database UI, for development only.
+  # Database UI of the development stack only (unpinned); the standalone one is the
+  # pinned `phpmyadmin` key of images.
   phpmyadmin/phpmyadmin
 )
 

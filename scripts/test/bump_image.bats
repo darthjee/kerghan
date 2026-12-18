@@ -71,6 +71,7 @@ write_tree() {
   local alpine=${ALPINE:-alpine:3.20.1@$(digest c)}
   local bash_pin=bash:3.2@$(digest d)
   local cli=circleci/circleci-cli:1.0.50849-alpine@$(digest e)
+  local phpmyadmin=phpmyadmin:5.2.3@$(digest 0)
 
   mkdir -p "$dir/.circleci" "$dir/.claude/agents" "$dir/bin" "$dir/dockerfiles/base" \
     "$dir/dockerfiles/kerghan_standalone" "$dir/standalone/scripts" \
@@ -91,6 +92,7 @@ circleci-node-executor=$executor
 alpine=$alpine
 bash=$bash_pin
 circleci-cli=$cli
+phpmyadmin=$phpmyadmin
 EOF
 
   cat >"$dir/docker-compose.yml" <<EOF
@@ -352,7 +354,7 @@ assert_guard_refuses() {
   local key
 
   snapshot
-  for key in tent mysql mysql-legacy docker-cli vault; do
+  for key in tent mysql mysql-legacy docker-cli vault phpmyadmin; do
     if [ -n "$1" ]; then
       fixture "$(sed -n "s/^$key=\([^@]*\):[^:@]*@.*/\1/p" "$ROOT/images"):1.0.0" "$1"
     fi
@@ -488,14 +490,14 @@ assert_guard_refuses() {
   edit images "s|^tent=.*|tent=darthjee/tent:9.1.0|"
   edit images "s|^bats=.*|bats=bats/bats:1.11.0@sha256:abc|"
   append images 'broken line'
-  assert_check_fails "images:1: malformed pin" "images:7: malformed pin" "images:15: malformed pin 'broken line'"
+  assert_check_fails "images:1: malformed pin" "images:7: malformed pin" "images:16: malformed pin 'broken line'"
 }
 
 @test "--check fails on duplicated keys and on two keys pinning one tag" {
   append images "alpine=alpine:3.21.0@$(digest c)"
   append images "again=darthjee/tent:9.1.0@$(digest 0)"
-  assert_check_fails "images:15: duplicated key alpine" \
-    "images:16: darthjee/tent:9.1.0 is already pinned by another key"
+  assert_check_fails "images:16: duplicated key alpine" \
+    "images:17: darthjee/tent:9.1.0 is already pinned by another key"
 }
 
 @test "--check fails on an unpinned tagged reference in code" {
@@ -727,7 +729,7 @@ resolve_all() {
   bump --drift
   [ "$status" -eq 0 ]
   assert_output_contains "Every pin matches its tag."
-  [ "$(grep -c '^docker buildx imagetools inspect' "$STUB_LOG")" -eq 14 ]
+  [ "$(grep -c '^docker buildx imagetools inspect' "$STUB_LOG")" -eq 15 ]
   assert_unchanged
 }
 

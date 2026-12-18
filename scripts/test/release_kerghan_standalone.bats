@@ -175,6 +175,13 @@ stub_save_image() {
   done
 }
 
+@test "save_images: never saves the phpmyadmin image (online variant only)" {
+  stub_save_image
+  run save_images 1.2.3 "$KERGHAN_DIGEST"
+  [ "$status" -eq 0 ]
+  ! grep -q phpmyadmin "$STUB_LOG"
+}
+
 @test "save_images: guards every pinned image, the kerghan one included" {
   stub_save_image
   run save_images 1.2.3 "$KERGHAN_DIGEST"
@@ -246,7 +253,7 @@ release_with() {
 }
 
 @test "a missing pin aborts the release before any docker call" {
-  for key in tent mysql mysql-legacy docker-cli binfmt buildkit; do
+  for key in tent mysql mysql-legacy docker-cli binfmt buildkit phpmyadmin; do
     release_with "$(images_lines | grep -v "^$key=")"
     [ "$status" -eq 1 ]
     [[ "$output" == *"images file has no $key= entry"* ]]
@@ -255,7 +262,7 @@ release_with() {
 }
 
 @test "an empty pin aborts the release before any docker call" {
-  for key in tent mysql mysql-legacy docker-cli binfmt buildkit; do
+  for key in tent mysql mysql-legacy docker-cli binfmt buildkit phpmyadmin; do
     release_with "$(images_lines | sed "s/^$key=.*/$key=/")"
     [ "$status" -eq 1 ]
     [[ "$output" == *"images file has no $key= entry"* ]]

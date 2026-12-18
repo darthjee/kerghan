@@ -104,7 +104,7 @@ always sets it. The script runs in this order:
 
 1. **Save the inner images.** The external references come from the root
    [`images`](ci-setup.md#image-pins) file (a missing, empty or digest-less `tent`, `mysql`,
-   `mysql-legacy`, `docker-cli`, `binfmt` or `buildkit` entry stops the release before any Docker
+   `mysql-legacy`, `docker-cli`, `binfmt`, `buildkit` or `phpmyadmin` entry stops the release before any Docker
    command). `darthjee/kerghan`, which this repository builds, has no entry there: its reference is
    `darthjee/kerghan:<tag>@<digest>`, with the recorded digest. For each architecture (amd64, then
    arm64) it clears `standalone/images/<arch>/`, then pulls each image by its `linux/<arch>`
@@ -112,7 +112,9 @@ always sets it. The script runs in this order:
    (see [Tent version](#tent-version)), the `mysql-legacy` pin (only for the
    [MySQL 9.3 to 8.4.11 migration](../../standalone/inner-stack.md#mysql-93-to-8411-migration)), and the
    `docker-cli` pin (the log collector), as `kerghan.tar`, `mysql.tar`, `tent.tar`,
-   `mysql-legacy.tar` and `docker-cli.tar`. The digest comes from `docker buildx imagetools inspect`
+   `mysql-legacy.tar` and `docker-cli.tar`. The `phpmyadmin` pin (the optional database UI) is
+   required but never saved: only the online variant runs it, and the offline one has no such
+   tarball. The digest comes from `docker buildx imagetools inspect`
    on the full pinned reference (the matching entry of that index, even if the tag has moved
    upstream). Before saving each image, `require_platform_manifest` fails the release, naming the
    image and the architecture, when the pin has no `linux/<arch>` manifest or is a

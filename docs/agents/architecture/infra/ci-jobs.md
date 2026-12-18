@@ -71,6 +71,7 @@ Dev (`kerghan_mysql`), the local test database (`kerghan_mysql_test`) and CI (`b
 all use `mysql:8.4.11`, which matches production. The standalone image also uses `mysql:8.4.11`
 (`mysql:9.3.0` is bundled as `mysql-legacy.tar` only for the one-time migration; see the
 migration section in [standalone.md](../../standalone/inner-stack.md#mysql-93-to-8411-migration)).
+The optional standalone phpMyAdmin (`phpmyadmin:5.2.3`) is pinned in `images` but never bundled.
 
 **One-time dev reset.** `kerghan_mysql` runs MySQL `8.4.11`. MySQL cannot downgrade a data
 directory, so an existing `docker_volumes/mysql_data` created by the earlier `9.3.0` image will
