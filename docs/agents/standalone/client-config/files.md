@@ -6,7 +6,7 @@ Part of [Client config](../client-config.md).
 
 | File | Keys | Read by | Mode |
 |------|------|---------|------|
-| `~/.kerghan/config` | lower-case: `port`, `variant`, `runtime`, `stop-timeout`, `image-tag`, `auto-login`, `bind`, `restart-on-update`, `file-logs`, `log-dir` | the client's `load_config` (`up`, `down`, `reset`, `update`, `update-env`) | whatever it has (usually `644`) |
+| `~/.kerghan/config` | lower-case: `port`, `variant`, `runtime`, `stop-timeout`, `image-tag`, `auto-login`, `bind`, `restart-on-update`, `file-logs`, `log-dir`, `phpmyadmin`, `phpmyadmin-port`, `phpmyadmin-bind` | the client's `load_config` (`up`, `down`, `reset`, `update`, `update-env`) | whatever it has (usually `644`) |
 | `~/.kerghan/kerghan.env` | upper-case: any environment variable | Docker's env-file parser, through Vault, on `up` | `600` |
 
 When the commands read a value, they read it the way its consumer does:
@@ -152,7 +152,7 @@ After the change list, both commands print the hint for the keys that changed:
 
 | Keys changed | Hint |
 |--------------|------|
-| `port`, `variant`, `image-tag`, `auto-login`, `bind`, `file-logs`, `log-dir` | `Run 'kerghan up' to apply (recreates the instance; data is kept).` |
+| `port`, `variant`, `image-tag`, `auto-login`, `bind`, `file-logs`, `log-dir`, `phpmyadmin`, `phpmyadmin-port`, `phpmyadmin-bind` | `Run 'kerghan up' to apply (recreates the instance; data is kept).` |
 | `runtime`, `stop-timeout` | `Run 'kerghan down && kerghan up' to apply.` |
 | Any env key | `Run 'kerghan down && kerghan up' to apply.` |
 | Only `restart-on-update` | `Takes effect on the next 'kerghan update'.` (see [Client update](../client-update.md#apply-hint)) |

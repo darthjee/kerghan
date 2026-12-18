@@ -14,8 +14,9 @@
 #
 # Precedence: command-line flag, then this file, then the default.
 #
-# A changed port, variant, image-tag, auto-login, bind, file-logs or log-dir
-# recreates the instance on the next `kerghan up` (the data volume is kept). A changed runtime or
+# A changed port, variant, image-tag, auto-login, bind, file-logs, log-dir or
+# phpmyadmin (and, while it is on, its port or bind) recreates the instance on
+# the next `kerghan up` (the data volume is kept). A changed runtime or
 # stop-timeout applies the next time the container is created; run
 # `kerghan down && kerghan up` to apply it now.
 
@@ -86,3 +87,26 @@
 # and the files with mode 600. On Docker Desktop for macOS it must be inside a
 # shared file path.
 #log-dir=
+
+# phpMyAdmin, a database UI to inspect and change Kerghan's data (for example to
+# make a user an admin): true | false. Off by default: with it off, nothing is
+# started, published or downloaded. Online variant only: with variant=offline
+# (or `kerghan up --offline`), `kerghan up` fails. `kerghan up` prints its URL.
+# Log in as `kerghan` with the MySQL password (KERGHAN_MYSQL_PASSWORD in
+# kerghan.env, `kerghan` by default); the MySQL root account is refused.
+# Overridden by `kerghan up --phpmyadmin` / `kerghan up --no-phpmyadmin`.
+# Editing data directly bypasses the application's validation and events: back
+# up first.
+#phpmyadmin=false
+
+# Host port phpMyAdmin is published on, 1-65535. It must differ from the port.
+# Only used while phpmyadmin is on.
+#phpmyadmin-port=3050
+
+# Host address (IPv4) phpMyAdmin is published on. Defaults to 127.0.0.1 (this
+# machine only), whatever bind is: opening Kerghan to the LAN never opens
+# phpMyAdmin. Only use another address if you mean it: other machines then reach
+# a database UI over plain HTTP, and the default MySQL password (`kerghan`) is
+# publicly known; `kerghan up` warns. Safer ways in remotely: an SSH tunnel, or
+# an HTTPS reverse proxy in front of it.
+#phpmyadmin-bind=

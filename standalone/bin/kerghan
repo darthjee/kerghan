@@ -7,7 +7,8 @@
 # `vault-kerghan-data`, secrets in ~/.kerghan/kerghan.env.
 #
 # Persistent settings (port, variant, runtime, stop-timeout, image-tag,
-# auto-login, bind, restart-on-update, file-logs, log-dir) are read from the optional
+# auto-login, bind, restart-on-update, file-logs, log-dir, phpmyadmin, phpmyadmin-port,
+# phpmyadmin-bind) are read from the optional
 # ~/.kerghan/config (flat key=value, see config.example); CLI flags override
 # it, built-in defaults fill the rest. It is only loaded by up, down, reset, update and update-env, so a broken
 # config never blocks the other commands.
@@ -58,9 +59,14 @@ FIRST_UPDATE_VERSION="0.8.3"
 # FIRST_FILE_LOGS_VERSION - the first image release that ships the logs
 # collector (file-logs). An older image ignores the -e / -v the client passes.
 FIRST_FILE_LOGS_VERSION="0.11.0"
+# FIRST_PHPMYADMIN_VERSION - the first image release that ships the phpmyadmin
+# service. An older image ignores the -e / -p the client passes, so an explicit
+# image-tag below it gets a hint and phpMyAdmin is not started.
+FIRST_PHPMYADMIN_VERSION="0.14.0"
 # RELEASES_URL - where `kerghan update` downloads the release's install.sh.
 RELEASES_URL="https://github.com/darthjee/kerghan/releases"
 HTTPS_DOCS_URL="https://github.com/darthjee/kerghan/blob/main/docs/agents/standalone/https.md"
+PHPMYADMIN_DOCS_URL="https://github.com/darthjee/kerghan/blob/main/docs/agents/standalone/phpmyadmin.md"
 
 IMAGE_REPO="darthjee/kerghan-standalone"
 INSTANCE="kerghan"
@@ -73,6 +79,11 @@ DEFAULT_STOP_TIMEOUT=60
 DEFAULT_AUTO_LOGIN=true
 DEFAULT_RESTART_ON_UPDATE=ask
 DEFAULT_FILE_LOGS=true
+# phpMyAdmin is optional and off by default. It has its own host port and bind,
+# independent of the Kerghan ones; the default bind is loopback whatever `bind`.
+DEFAULT_PHPMYADMIN=false
+DEFAULT_PHPMYADMIN_PORT=3050
+DEFAULT_PHPMYADMIN_BIND=127.0.0.1
 # The default bind depends on auto-login: loopback when it is on, every
 # interface when it is off.
 DEFAULT_BIND_AUTO_LOGIN=127.0.0.1
@@ -102,13 +113,16 @@ CFG_BIND=""
 CFG_RESTART_ON_UPDATE=""
 CFG_FILE_LOGS=""
 CFG_LOG_DIR=""
+CFG_PHPMYADMIN=""
+CFG_PHPMYADMIN_PORT=""
+CFG_PHPMYADMIN_BIND=""
 
 usage() {
   cat <<USAGE
 Usage: kerghan <command> [options]
 
 Commands:
-  up [--offline] [-p PORT] [--[no-]auto-login] [--bind ADDRESS] [-f]
+  up [--offline] [-p PORT] [--[no-]auto-login] [--bind ADDRESS] [--[no-]phpmyadmin] [-f]
                                   start Kerghan (detached by default) on http://127.0.0.1:$DEFAULT_PORT
   down                            stop and remove the container; data is kept
   logs [-f]                       show (or follow) the logs
@@ -135,6 +149,8 @@ Options for up:
   --no-auto-login    require a manual login (admin password in kerghan.env)
   --bind ADDRESS     host IPv4 address to publish on (default $DEFAULT_BIND_AUTO_LOGIN with
                      auto-login, $DEFAULT_BIND_NO_AUTO_LOGIN without)
+  --phpmyadmin       also start phpMyAdmin (online variant only; see phpmyadmin below)
+  --no-phpmyadmin    do not start phpMyAdmin
   -f                 run in the foreground
 
 Options for update:
@@ -155,9 +171,12 @@ Settings are read from ~/.kerghan/config (optional, one key=value per line):
   restart-on-update=$DEFAULT_RESTART_ON_UPDATE  ask | always | never (overridden by update --[no-]restart)
   file-logs=$DEFAULT_FILE_LOGS      true | false, write the tent and kerghan logs to log-dir
   log-dir=             host directory for the logs (default $DEFAULT_LOG_DIR)
+  phpmyadmin=$DEFAULT_PHPMYADMIN     true | false, a database UI (online variant only; overridden by --[no-]phpmyadmin)
+  phpmyadmin-port=$DEFAULT_PHPMYADMIN_PORT  host port of phpMyAdmin (1-65535)
+  phpmyadmin-bind=$DEFAULT_PHPMYADMIN_BIND  host address of phpMyAdmin (default loopback, whatever bind is)
 Flags override the file; an empty value uses the default. A changed port,
-variant, image-tag, auto-login, bind, file-logs or log-dir recreates the instance on the next
-'kerghan up'; a changed runtime or stop-timeout applies the next time the
+variant, image-tag, auto-login, bind, file-logs, log-dir or phpmyadmin (and, while it is on, its port
+or bind) recreates the instance on the next 'kerghan up'; a changed runtime or stop-timeout applies the next time the
 container is created ('kerghan down && kerghan up').
 A changed restart-on-update applies to the next 'kerghan update'.
 With auto-login on, anyone who can reach the port is logged in as admin; a
@@ -388,6 +407,7 @@ RUNTIME_VALUES="auto sysbox privileged"
 AUTO_LOGIN_VALUES="true false"
 RESTART_ON_UPDATE_VALUES="ask always never"
 FILE_LOGS_VALUES="true false"
+PHPMYADMIN_VALUES="true false"
 
 # in_values <value> <space-separated list> - <value> is one of the words of the
 # list. Empty values and values holding whitespace never match (so a value
@@ -470,6 +490,9 @@ valid_restart_on_update() { in_values "$1" "$RESTART_ON_UPDATE_VALUES"; }
 # valid_file_logs <value> - one of FILE_LOGS_VALUES.
 valid_file_logs() { in_values "$1" "$FILE_LOGS_VALUES"; }
 
+# valid_phpmyadmin <value> - one of PHPMYADMIN_VALUES.
+valid_phpmyadmin() { in_values "$1" "$PHPMYADMIN_VALUES"; }
+
 # valid_log_dir <path> - an absolute path or ~/path, without ':' (it would
 # break the -v SRC:DST mount), whitespace, '#' or '..' segments.
 valid_log_dir() {
@@ -528,6 +551,9 @@ load_config() {
   CFG_RESTART_ON_UPDATE=""
   CFG_FILE_LOGS=""
   CFG_LOG_DIR=""
+  CFG_PHPMYADMIN=""
+  CFG_PHPMYADMIN_PORT=""
+  CFG_PHPMYADMIN_BIND=""
   [ -e "$CONFIG_FILE" ] || return 0
   if [ ! -r "$CONFIG_FILE" ] || [ -d "$CONFIG_FILE" ]; then
     error "$CONFIG_FILE: cannot be read"
@@ -595,6 +621,19 @@ load_config() {
         [ -z "$value" ] || valid_log_dir "$value" ||
           config_invalid "$n" "$key" "$value" "$(config_expected "$key")"
         CFG_LOG_DIR="$value"
+        ;;
+      phpmyadmin)
+        [ -z "$value" ] || valid_phpmyadmin "$value" ||
+          config_invalid "$n" "$key" "$value" "$(config_expected "$key")"
+        CFG_PHPMYADMIN="$value"
+        ;;
+      phpmyadmin-port)
+        [ -z "$value" ] || valid_port "$value" || config_invalid "$n" "$key" "$value" "1-65535"
+        CFG_PHPMYADMIN_PORT="$value"
+        ;;
+      phpmyadmin-bind)
+        [ -z "$value" ] || valid_bind "$value" || config_invalid "$n" "$key" "$value" "an IPv4 address"
+        CFG_PHPMYADMIN_BIND="$value"
         ;;
       *)
         warn "$CONFIG_FILE:$n: unknown key '$key' (ignored)"
@@ -679,6 +718,31 @@ env_file_sets() {
   grep -qE "^[[:space:]]*$1=.*[^[:space:]]" "$ENV_FILE" 2>/dev/null
 }
 
+# mysql_password_is_default - the MySQL password of the instance is the
+# well-known default: kerghan.env does not set KERGHAN_MYSQL_PASSWORD (or sets it
+# to an empty value, which compose treats as unset) or sets it to `kerghan`.
+# The last line wins, as in Docker's env-file parser.
+mysql_password_is_default() {
+  local value
+  value="$(grep -E "^[[:space:]]*KERGHAN_MYSQL_PASSWORD=" "$ENV_FILE" 2>/dev/null | tail -n 1 |
+    sed -e 's/^[[:space:]]*KERGHAN_MYSQL_PASSWORD=//')" || true
+  [ -z "$value" ] || [ "$value" = "kerghan" ]
+}
+
+# phpmyadmin_exposure_warning <bind> - warns when phpMyAdmin is published on a
+# non-loopback address: other machines can reach the database UI and the MySQL
+# password crosses the network unencrypted. With the default MySQL password it
+# also says that the password is publicly known. Only warns; prints nothing for
+# a loopback address.
+phpmyadmin_exposure_warning() {
+  is_loopback "$1" && return 0
+  warn "phpMyAdmin is published on $1: other machines can reach the database UI, and the MySQL password crosses the network unencrypted"
+  if mysql_password_is_default; then
+    warn "the MySQL password is still the default one, which is publicly known: anyone who can reach phpMyAdmin can log in as 'kerghan' and change or delete all of Kerghan's data"
+    hint "change the MySQL password first (see $PHPMYADMIN_DOCS_URL), or keep phpmyadmin-bind=$DEFAULT_PHPMYADMIN_BIND and use an SSH tunnel"
+  fi
+}
+
 # has_default_user_credentials - kerghan.env sets the default user's username,
 # email and password, which the backend requires whenever
 # KERGHAN_DEFAULT_USER_ALWAYS_AUTHENTICATED is true (it refuses to boot
@@ -703,7 +767,7 @@ refuse_client_managed_keys() {
   done
   [ -n "$found" ] || return 0
   error "$ENV_FILE sets${found}, which the client manages itself"
-  hint "remove the line(s) from kerghan.env; use auto-login (--[no-]auto-login) and bind (--bind) instead; to keep the session cookies Secure, set an https FRONTEND_BASE_URL"
+  hint "remove the line(s) from kerghan.env; use auto-login (--[no-]auto-login), bind (--bind) and phpmyadmin (--[no-]phpmyadmin) instead; to keep the session cookies Secure, set an https FRONTEND_BASE_URL"
   exit 1
 }
 
@@ -876,6 +940,98 @@ running_log_dir() {
     "$CONTAINER" 2>/dev/null || true
 }
 
+# running_phpmyadmin - prints the <host ip>:<host port> published for port 8081
+# (phpMyAdmin) of the running container, or nothing when phpMyAdmin is off.
+# "unknown" when the inspect fails, which never matches the wanted state, so the
+# instance is recreated and phpMyAdmin is never left on by mistake.
+running_phpmyadmin() {
+  local address
+  address="$(docker inspect -f '{{with index .NetworkSettings.Ports "8081/tcp"}}{{(index . 0).HostIp}}:{{(index . 0).HostPort}}{{end}}' \
+    "$CONTAINER" 2>/dev/null)" || {
+    echo unknown
+    return 0
+  }
+  echo "$address"
+}
+
+# prepare_phpmyadmin <flag> <offline> <port> - sets EFFECTIVE_PHPMYADMIN
+# (true|false), EFFECTIVE_PHPMYADMIN_BIND and EFFECTIVE_PHPMYADMIN_PORT from the
+# flag (--[no-]phpmyadmin, may be empty), the config and the defaults. Exits 1,
+# before anything is touched, when phpMyAdmin is on and the variant is offline
+# (the offline image does not bundle it) or its port is the Kerghan port
+# <port>. An explicit image-tag older than FIRST_PHPMYADMIN_VERSION only gets a
+# hint, and phpMyAdmin stays off.
+EFFECTIVE_PHPMYADMIN=false
+EFFECTIVE_PHPMYADMIN_BIND=""
+EFFECTIVE_PHPMYADMIN_PORT=""
+# PHPMYADMIN_FIRST_START - true unless the instance being recreated already ran
+# phpMyAdmin (then its image is already downloaded).
+PHPMYADMIN_FIRST_START=true
+prepare_phpmyadmin() {
+  local flag="$1" offline="$2" port="$3" pma_port tag="${CFG_IMAGE_TAG:-}"
+  EFFECTIVE_PHPMYADMIN=false
+  EFFECTIVE_PHPMYADMIN_BIND=""
+  EFFECTIVE_PHPMYADMIN_PORT=""
+  [ "${flag:-${CFG_PHPMYADMIN:-$DEFAULT_PHPMYADMIN}}" = "true" ] || return 0
+  if [ "$offline" = "true" ]; then
+    error "phpMyAdmin needs the online variant: the offline image does not bundle it"
+    hint "use 'kerghan up --no-phpmyadmin' (or phpmyadmin=false in ~/.kerghan/config), or the online variant (variant=online, without --offline)"
+    exit 1
+  fi
+  pma_port="${CFG_PHPMYADMIN_PORT:-$DEFAULT_PHPMYADMIN_PORT}"
+  if [ "$pma_port" = "$port" ]; then
+    error "phpmyadmin-port ($pma_port) is the same as the Kerghan port"
+    hint "set a different phpmyadmin-port in ~/.kerghan/config"
+    exit 1
+  fi
+  if [ -n "$tag" ] && is_semver "$tag" &&
+    [ "$(version_compare "$tag" "$FIRST_PHPMYADMIN_VERSION")" = "lt" ]; then
+    hint "phpMyAdmin needs image $FIRST_PHPMYADMIN_VERSION or newer; image-tag $tag does not have it, so it is not started"
+    return 0
+  fi
+  EFFECTIVE_PHPMYADMIN=true
+  EFFECTIVE_PHPMYADMIN_BIND="${CFG_PHPMYADMIN_BIND:-$DEFAULT_PHPMYADMIN_BIND}"
+  EFFECTIVE_PHPMYADMIN_PORT="$pma_port"
+}
+
+# phpmyadmin_wanted_address - the <ip>:<port> phpMyAdmin must be published on,
+# or nothing when it is off (uses EFFECTIVE_PHPMYADMIN*).
+phpmyadmin_wanted_address() {
+  if [ "$EFFECTIVE_PHPMYADMIN" = "true" ]; then
+    echo "$EFFECTIVE_PHPMYADMIN_BIND:$EFFECTIVE_PHPMYADMIN_PORT"
+  fi
+}
+
+# phpmyadmin_reason - prints why the running instance must be recreated for a
+# changed phpmyadmin / phpmyadmin-port / phpmyadmin-bind (uses EFFECTIVE_*), or
+# nothing when it matches.
+phpmyadmin_reason() {
+  local current wanted
+  current="$(running_phpmyadmin)"
+  wanted="$(phpmyadmin_wanted_address)"
+  [ "$current" != "$wanted" ] || return 0
+  if [ "$current" = "unknown" ]; then
+    echo "phpMyAdmin state unknown; recreating..."
+  elif [ -z "$current" ]; then
+    echo "turning phpMyAdmin on"
+  elif [ -z "$wanted" ]; then
+    echo "turning phpMyAdmin off"
+  else
+    echo "moving phpMyAdmin to $wanted"
+  fi
+}
+
+# phpmyadmin_url_lines - prints the phpMyAdmin URL line(s) of `up` when it is
+# on: the address and how to log in, plus, with <first-start> true, the note on
+# the image download.
+phpmyadmin_url_lines() {
+  [ "$EFFECTIVE_PHPMYADMIN" = "true" ] || return 0
+  echo "phpMyAdmin is at $(advertised_url "$EFFECTIVE_PHPMYADMIN_BIND" "$EFFECTIVE_PHPMYADMIN_PORT") (log in as 'kerghan' with the MySQL password)"
+  if [ "${1:-false}" = "true" ]; then
+    echo "The first start downloads the phpMyAdmin image; 'kerghan logs' shows the progress."
+  fi
+}
+
 # prepare_log_dir - sets EFFECTIVE_FILE_LOGS (true|false) and EFFECTIVE_LOG_DIR.
 # File logs are on unless file-logs=false; when the directory cannot be
 # created or written, warns and turns them off. Never fails `up`.
@@ -986,13 +1142,15 @@ compare_number() {
 # key is written. Docs: docs/agents/standalone/client-config.md (hub) and its pages under client-config/.
 
 # CONFIG_KEYS - the known ~/.kerghan/config keys, in listing order.
-CONFIG_KEYS="port variant runtime stop-timeout image-tag auto-login bind restart-on-update file-logs log-dir"
+CONFIG_KEYS="port variant runtime stop-timeout image-tag auto-login bind restart-on-update file-logs log-dir phpmyadmin phpmyadmin-port phpmyadmin-bind"
 # SECRET_KEYS - masked in the listing, the single read and the change list.
-SECRET_KEYS="KERGHAN_DEFAULT_USER_PASSWORD KERGHAN_SECRET_KEY KERGHAN_INTEGRATIONS_KEY"
+# KERGHAN_MYSQL_PASSWORD is a secret too, but not a generated or forced key: it
+# is optional, so it can be unset and is written without --force.
+SECRET_KEYS="KERGHAN_DEFAULT_USER_PASSWORD KERGHAN_SECRET_KEY KERGHAN_INTEGRATIONS_KEY KERGHAN_MYSQL_PASSWORD"
 # FORCE_KEYS - only written with --force (stored data depends on them).
 FORCE_KEYS="KERGHAN_SECRET_KEY KERGHAN_INTEGRATIONS_KEY"
 # CLIENT_MANAGED_KEYS - passed by the client on every up; never written.
-CLIENT_MANAGED_KEYS="KERGHAN_DEFAULT_USER_ALWAYS_AUTHENTICATED KERGHAN_DEFAULT_USER_ALLOWED_IPS KERGHAN_COOKIE_SECURE KERGHAN_FILE_LOGS KERGHAN_HOST_UID KERGHAN_HOST_GID"
+CLIENT_MANAGED_KEYS="KERGHAN_DEFAULT_USER_ALWAYS_AUTHENTICATED KERGHAN_DEFAULT_USER_ALLOWED_IPS KERGHAN_COOKIE_SECURE KERGHAN_FILE_LOGS KERGHAN_HOST_UID KERGHAN_HOST_GID COMPOSE_PROFILES"
 # PASSWORD_MIN_LENGTH - the backend refuses to boot with a shorter password.
 PASSWORD_MIN_LENGTH=8
 MASK="********"
@@ -1045,6 +1203,9 @@ valid_config_value() {
     restart-on-update) valid_restart_on_update "$2" ;;
     file-logs) valid_file_logs "$2" ;;
     log-dir) valid_log_dir "$2" ;;
+    phpmyadmin) valid_phpmyadmin "$2" ;;
+    phpmyadmin-port) valid_port "$2" ;;
+    phpmyadmin-bind) valid_bind "$2" ;;
     *) return 1 ;;
   esac
 }
@@ -1062,6 +1223,9 @@ config_expected() {
     restart-on-update) or_list "$RESTART_ON_UPDATE_VALUES" ;;
     file-logs) or_list "$FILE_LOGS_VALUES" ;;
     log-dir) echo "an absolute path or ~/path, without ':' or spaces" ;;
+    phpmyadmin) or_list "$PHPMYADMIN_VALUES" ;;
+    phpmyadmin-port) echo "1-65535" ;;
+    phpmyadmin-bind) echo "an IPv4 address" ;;
   esac
 }
 
@@ -1078,6 +1242,9 @@ config_default() {
     restart-on-update) echo "$DEFAULT_RESTART_ON_UPDATE" ;;
     file-logs) echo "$DEFAULT_FILE_LOGS" ;;
     log-dir) echo "$DEFAULT_LOG_DIR" ;;
+    phpmyadmin) echo "$DEFAULT_PHPMYADMIN" ;;
+    phpmyadmin-port) echo "$DEFAULT_PHPMYADMIN_PORT" ;;
+    phpmyadmin-bind) echo "$DEFAULT_PHPMYADMIN_BIND" ;;
   esac
 }
 
@@ -1566,7 +1733,7 @@ batch_validate() {
     fi
     if is_client_managed_key "$key"; then
       error "$key is managed by the client and cannot be set in kerghan.env"
-      hint "use auto-login (--[no-]auto-login) and bind (--bind) instead; to keep the session cookies Secure, set an https FRONTEND_BASE_URL"
+      hint "use auto-login (--[no-]auto-login), bind (--bind) and phpmyadmin (--[no-]phpmyadmin) instead; to keep the session cookies Secure, set an https FRONTEND_BASE_URL"
       ok=1
       continue
     fi
@@ -1945,6 +2112,32 @@ cross_key_warnings() {
     warn "auto-login=true needs the default user, but $ENV_FILE has no KERGHAN_DEFAULT_USER_USERNAME, KERGHAN_DEFAULT_USER_EMAIL and KERGHAN_DEFAULT_USER_PASSWORD: 'kerghan up' will fail"
     hint "run 'kerghan update-env' to add the default user to kerghan.env"
   fi
+  phpmyadmin_cross_key_warnings
+}
+
+# phpmyadmin_cross_key_warnings - the warnings of the phpMyAdmin settings
+# (needs read_settings), when phpmyadmin is on in the config: a non-loopback
+# phpmyadmin-bind, the offline variant and the Kerghan port, which make
+# 'kerghan up' fail. Flags (--[no-]phpmyadmin, -p, --offline) are not known here.
+phpmyadmin_cross_key_warnings() {
+  local pma_port pma_bind
+  setting_lookup phpmyadmin
+  [ "$SETTING_VALUE" = "true" ] || return 0
+  setting_lookup phpmyadmin-port
+  pma_port="$SETTING_VALUE"
+  setting_lookup phpmyadmin-bind
+  pma_bind="$SETTING_VALUE"
+  phpmyadmin_exposure_warning "$pma_bind"
+  setting_lookup variant
+  if [ "$SETTING_VALUE" = "offline" ]; then
+    warn "phpmyadmin=true needs the online variant, but variant=offline: 'kerghan up' will fail"
+    hint "set phpmyadmin=false or variant=online in ~/.kerghan/config"
+  fi
+  setting_lookup port
+  if [ "$SETTING_VALUE" = "$pma_port" ]; then
+    warn "phpmyadmin-port is the same as port ($pma_port): 'kerghan up' will fail"
+    hint "set a different phpmyadmin-port in ~/.kerghan/config"
+  fi
 }
 
 # MIGRATE_TIMEOUT - seconds mysql-legacy and the backend get to become ready
@@ -2063,7 +2256,7 @@ mysql_migrate_if_needed() {
 
 cmd_up() {
   local flag_offline=false flag_port="" flag_port_set=false foreground=false
-  local flag_auto_login="" flag_bind="" flag_bind_set=false
+  local flag_auto_login="" flag_bind="" flag_bind_set=false flag_phpmyadmin=""
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --offline) flag_offline=true ;;
@@ -2075,6 +2268,8 @@ cmd_up() {
         ;;
       --auto-login) flag_auto_login=true ;;
       --no-auto-login) flag_auto_login=false ;;
+      --phpmyadmin) flag_phpmyadmin=true ;;
+      --no-phpmyadmin) flag_phpmyadmin=false ;;
       --bind)
         [ "$#" -ge 2 ] || usage_error "option '$1' requires a value"
         flag_bind="$2"
@@ -2105,6 +2300,10 @@ cmd_up() {
 
   local image
   image="$(image_ref "$offline" "${CFG_IMAGE_TAG:-$KERGHAN_VERSION}")"
+
+  # Fails here, before anything is touched, for an offline variant or a port
+  # shared with Kerghan.
+  prepare_phpmyadmin "$flag_phpmyadmin" "$offline" "$port"
 
   # 1. Refuse: secrets lost but data kept.
   if [ ! -e "$ENV_FILE" ] && volume_exists; then
@@ -2143,6 +2342,9 @@ cmd_up() {
   fi
   proxy_auto_login_warning "$auto_login" "$bind" "$port"
   plain_http_lan_hint "$bind" "$port"
+  if [ "$EFFECTIVE_PHPMYADMIN" = "true" ]; then
+    phpmyadmin_exposure_warning "$EFFECTIVE_PHPMYADMIN_BIND"
+  fi
 
   prepare_log_dir
   local wanted_tag="${CFG_IMAGE_TAG:-$KERGHAN_VERSION}"
@@ -2166,28 +2368,41 @@ cmd_up() {
       reason="$(file_logs_reason)"
     fi
     if [ -z "$reason" ]; then
+      reason="$(phpmyadmin_reason)"
+    fi
+    if [ -z "$reason" ]; then
       echo "Kerghan is already running at $(advertised_url "$bind" "$port")"
+      phpmyadmin_url_lines
       mysql_migrate_if_needed
       return 0
     fi
+    case "$(running_phpmyadmin)" in
+      '' | unknown) ;;
+      *) PHPMYADMIN_FIRST_START=false ;;
+    esac
     echo "$reason"
     vault_cmd down --stop-timeout "$(effective_stop_timeout)"
   fi
 
   # 4. Start it.
   warn_port_conflict "$bind" "$port"
+  if [ "$EFFECTIVE_PHPMYADMIN" = "true" ]; then
+    warn_port_conflict "$EFFECTIVE_PHPMYADMIN_BIND" "$EFFECTIVE_PHPMYADMIN_PORT" phpMyAdmin phpmyadmin-port
+  fi
   up_instance "$image" "$port" "$foreground" "$bind" "$auto_login" "$(wanted_cookie_secure "$bind" "$port")"
 }
 
-# warn_port_conflict <bind> <port> - warns when another process already
-# listens on <port> on this host (Kerghan does not hold it at this point).
+# warn_port_conflict <bind> <port> [service [setting]] - warns when another
+# process already listens on <port> on this host (the instance does not hold it
+# at this point). <service> (default Kerghan) and <setting> (default port) name
+# what is published there and the config key that moves it.
 # Informational only: never changes the exit status nor stops `up`. Silent
 # when the engine is remote (DOCKER_HOST tcp:// or ssh://), when neither lsof
 # nor ss exists, or when nothing listens. On macOS the AirPlay Receiver
 # (ControlCenter) holds 5000 and 7000 on every address, so `localhost` can
 # reach it instead of Kerghan's 127.0.0.1 bind.
 warn_port_conflict() {
-  local bind="$1" port="$2" listeners airplay=""
+  local bind="$1" port="$2" service="${3:-Kerghan}" setting="${4:-port}" listeners airplay=""
   case "${DOCKER_HOST:-}" in
     tcp://* | ssh://*) return 0 ;;
   esac
@@ -2214,13 +2429,20 @@ warn_port_conflict() {
       ;;
   esac
   warn "port $port is already in use by $summary"
-  warn "Kerghan is published on $bind:$port only; other addresses (such as localhost:$port) may reach that process instead"
-  # shellcheck disable=SC2088 # the literal ~ is meant for display
-  hint "use 'kerghan up -p <port>' or set port= in ~/.kerghan/config to pick another port"
+  warn "$service is published on $bind:$port only; other addresses (such as localhost:$port) may reach that process instead"
+  if [ "$setting" = "port" ]; then
+    # shellcheck disable=SC2088 # the literal ~ is meant for display
+    hint "use 'kerghan up -p <port>' or set port= in ~/.kerghan/config to pick another port"
+  else
+    # shellcheck disable=SC2088 # the literal ~ is meant for display
+    hint "set $setting= in ~/.kerghan/config to pick another port"
+  fi
   if [ -n "$airplay" ]; then
     hint "$AIRPLAY_HINT_TEXT"
   fi
-  hint "run 'kerghan diagnose' for details"
+  if [ "$setting" = "port" ]; then
+    hint "run 'kerghan diagnose' for details"
+  fi
   return 0
 }
 
@@ -2328,6 +2550,10 @@ up_instance() {
   if [ "$EFFECTIVE_FILE_LOGS" = "true" ]; then
     args+=(-v "$EFFECTIVE_LOG_DIR:/vault/logs")
   fi
+  if [ "$EFFECTIVE_PHPMYADMIN" = "true" ]; then
+    args+=(-e "COMPOSE_PROFILES=phpmyadmin")
+    args+=(-p "$EFFECTIVE_PHPMYADMIN_BIND:$EFFECTIVE_PHPMYADMIN_PORT:8081")
+  fi
   args+=(--runtime "$(effective_runtime)" --stop-timeout "$(effective_stop_timeout)")
   if [ "$foreground" = "true" ]; then
     args+=(-f)
@@ -2346,6 +2572,12 @@ up_instance() {
   if [ "$rc" -ne 0 ]; then
     if grep -qiE 'choose another host port|port is already allocated|address already in use' "$errfile"; then
       hint "use 'kerghan up -p <port>' or set port= in ~/.kerghan/config to pick another port"
+      if [ "$EFFECTIVE_PHPMYADMIN" = "true" ]; then
+        hint "if the busy port is phpMyAdmin's ($EFFECTIVE_PHPMYADMIN_PORT), set phpmyadmin-port= in ~/.kerghan/config"
+      fi
+    fi
+    if [ "$EFFECTIVE_PHPMYADMIN" = "true" ]; then
+      hint "phpMyAdmin is on: if its image cannot be downloaded, nothing starts; use 'kerghan up --no-phpmyadmin' to start Kerghan without it"
     fi
     rm -f "$errfile"
     exit "$rc"
@@ -2354,6 +2586,7 @@ up_instance() {
 
   if [ "$foreground" != "true" ]; then
     echo "Kerghan is running at $(advertised_url "$bind" "$port")"
+    phpmyadmin_url_lines "$PHPMYADMIN_FIRST_START"
     mysql_migrate_if_needed
   fi
 }
@@ -2471,21 +2704,43 @@ diag_classify() {
 diag_service() {
   local name="$1" state="$2" health="$3" logs_hint="$4" label
   if [ -z "$state" ]; then
-    diag_line "[info]" "$(printf '%-8s unknown' "$name")"
+    diag_line "[info]" "$(printf '%-10s unknown' "$name")"
     return 0
   fi
   label="$state"
   [ -z "$health" ] || label="$health"
   case "$state/$health" in
     running/ | running/healthy)
-      diag_line "[ok]" "$(printf '%-8s %s' "$name" "$label")"
+      diag_line "[ok]" "$(printf '%-10s %s' "$name" "$label")"
       ;;
     running/starting)
-      diag_line "[warn]" "$(printf '%-8s %s' "$name" "$label")"
+      diag_line "[warn]" "$(printf '%-10s %s' "$name" "$label")"
       ;;
     *)
-      diag_line "[FAIL]" "$(printf '%-8s %s' "$name" "$label")"
+      diag_line "[FAIL]" "$(printf '%-10s %s' "$name" "$label")"
       diag_fail 4 "$name is $label; $logs_hint"
+      ;;
+  esac
+}
+
+# diag_optional_service <service> <state> <health> - prints the line of an
+# optional inner service (phpMyAdmin): [ok] when running, [warn] otherwise
+# (stopped, missing or unhealthy). Never records a failure: Kerghan works
+# without it, so it never changes the verdict or the exit code.
+diag_optional_service() {
+  local name="$1" state="$2" health="$3" label
+  if [ -z "$state" ]; then
+    diag_line "[warn]" "$(printf '%-10s not found' "$name")"
+    return 0
+  fi
+  label="$state"
+  [ -z "$health" ] || label="$health"
+  case "$state/$health" in
+    running/ | running/healthy)
+      diag_line "[ok]" "$(printf '%-10s %s' "$name" "$label")"
+      ;;
+    *)
+      diag_line "[warn]" "$(printf '%-10s %s' "$name" "$label")"
       ;;
   esac
 }
@@ -2555,6 +2810,20 @@ cmd_diagnose() {
   fi
   diag_line "[ok]" "$CONTAINER is running ($image)"
   diag_line "[info]" "published on $bind:$port, auto-login $auto_login"
+  # phpMyAdmin: "" (off), <ip>:<port>, or unknown (inspect failed: nothing said).
+  local pma_running pma_ip pma_port
+  pma_running="$(running_phpmyadmin)"
+  if [ -n "$pma_running" ] && [ "$pma_running" != "unknown" ]; then
+    pma_ip="${pma_running%:*}"
+    pma_port="${pma_running##*:}"
+    [ -n "$pma_ip" ] || pma_ip="0.0.0.0"
+    pma_running="$pma_ip:$pma_port"
+    if is_loopback "$pma_ip"; then
+      diag_line "[info]" "phpMyAdmin published on $pma_running"
+    else
+      diag_line "[warn]" "phpMyAdmin published on $pma_running (reachable from other machines)"
+    fi
+  fi
 
   # E7: the config differs from what is running.
   local want_port want_offline=false want_image
@@ -2568,6 +2837,19 @@ cmd_diagnose() {
   fi
   if [ -n "$CFG_BIND" ] && [ "$CFG_BIND" != "$bind" ]; then
     diag_line "[info]" "config wants bind $CFG_BIND; applies on the next 'kerghan up'"
+  fi
+  if [ "$pma_running" != "unknown" ]; then
+    local want_pma=""
+    if [ "${CFG_PHPMYADMIN:-$DEFAULT_PHPMYADMIN}" = "true" ]; then
+      want_pma="${CFG_PHPMYADMIN_BIND:-$DEFAULT_PHPMYADMIN_BIND}:${CFG_PHPMYADMIN_PORT:-$DEFAULT_PHPMYADMIN_PORT}"
+    fi
+    if [ "$want_pma" != "$pma_running" ]; then
+      if [ -z "$want_pma" ]; then
+        diag_line "[info]" "config wants phpMyAdmin off; applies on the next 'kerghan up'"
+      else
+        diag_line "[info]" "config wants phpMyAdmin on $want_pma; applies on the next 'kerghan up'"
+      fi
+    fi
   fi
   if ! image_matches "$image" "$want_image"; then
     diag_line "[info]" "config wants image $want_image; applies on the next 'kerghan up'"
@@ -2591,7 +2873,11 @@ cmd_diagnose() {
   fi
   ps_out="$( (cd "$KERGHAN_HOME" 2>/dev/null &&
     with_timeout 10 vault compose --name "$INSTANCE" ps -a --format '{{.Service}} {{.State}} {{.Health}}') 2>/dev/null)" || ps_out=""
-  for svc in tent kerghan mysql; do
+  local services="tent kerghan mysql"
+  if [ -n "$pma_running" ] && [ "$pma_running" != "unknown" ]; then
+    services="$services phpmyadmin"
+  fi
+  for svc in $services; do
     r_state=""
     r_health=""
     while IFS= read -r line; do
@@ -2610,7 +2896,11 @@ EOF
     done <<EOF
 $ps_out
 EOF
-    diag_service "$svc" "$(sanitize_header "$r_state")" "$(sanitize_header "$r_health")" "$logs_hint"
+    if [ "$svc" = "phpmyadmin" ]; then
+      diag_optional_service "$svc" "$(sanitize_header "$r_state")" "$(sanitize_header "$r_health")"
+    else
+      diag_service "$svc" "$(sanitize_header "$r_state")" "$(sanitize_header "$r_health")" "$logs_hint"
+    fi
   done
 
   # 4. Probes (E3, E6, E10); the listeners are read first (E9) because the
@@ -2889,7 +3179,8 @@ _kerghan_up() {
   fi
   _kerghan_pair -p --port
   _kerghan_pair --auto-login --no-auto-login
-  _kerghan_offer "$cur" "" " " --offline -p --port --auto-login --no-auto-login --bind -f
+  _kerghan_pair --phpmyadmin --no-phpmyadmin
+  _kerghan_offer "$cur" "" " " --offline -p --port --auto-login --no-auto-login --bind --phpmyadmin --no-phpmyadmin -f
 }
 
 _kerghan_update() {
@@ -3006,6 +3297,7 @@ COMPLETION
   printf '    auto-login) values=(%s) ;;\n' "$AUTO_LOGIN_VALUES"
   printf '    restart-on-update) values=(%s) ;;\n' "$RESTART_ON_UPDATE_VALUES"
   printf '    file-logs) values=(%s) ;;\n' "$FILE_LOGS_VALUES"
+  printf '    phpmyadmin) values=(%s) ;;\n' "$PHPMYADMIN_VALUES"
   cat <<'COMPLETION'
   esac
 }
@@ -3707,7 +3999,7 @@ wizard_read() {
 
 # is_bool_key <key> - the key takes true / false (y / n in the wizard).
 is_bool_key() {
-  in_list "$1" "auto-login file-logs KERGHAN_DEFAULT_USER_ENABLED KERGHAN_DEFAULT_USER_ADMIN"
+  in_list "$1" "auto-login file-logs phpmyadmin KERGHAN_DEFAULT_USER_ENABLED KERGHAN_DEFAULT_USER_ADMIN"
 }
 
 # wizard_ask <key> <label> <bracket-text> [note] - asks one config or env
@@ -4197,7 +4489,7 @@ wizard_asks_config() {
 # wizard_questions <advanced> - asks the questions of wizard.md in table
 # order, filling the batch. Nothing is written.
 wizard_questions() {
-  local advanced="$1" enabled has_password=false
+  local advanced="$1" enabled has_password=false pma_on
   wizard_config_question port "Port"
   WIZARD_PORT="$WIZARD_VALUE"
   wizard_config_question variant "Image variant (online/offline)"
@@ -4221,6 +4513,23 @@ wizard_questions() {
     if [ "$WIZARD_VALUE" = "true" ] && wizard_asks_config log-dir "$advanced"; then
       wizard_config_question log-dir "Log directory"
     fi
+  fi
+  # The port and bind of phpMyAdmin follow the same rule, and only when it is
+  # on; an invalid line is asked anyway (it would make the write fail).
+  if wizard_asks_config phpmyadmin "$advanced"; then
+    wizard_config_question phpmyadmin "Start phpMyAdmin, a database UI (true/false)"
+    pma_on="$WIZARD_VALUE"
+  else
+    setting_lookup phpmyadmin
+    pma_on="$SETTING_VALUE"
+  fi
+  if { [ "$pma_on" = "true" ] && wizard_asks_config phpmyadmin-port "$advanced"; } ||
+    wizard_asks_config phpmyadmin-port false; then
+    wizard_config_question phpmyadmin-port "phpMyAdmin port"
+  fi
+  if { [ "$pma_on" = "true" ] && wizard_asks_config phpmyadmin-bind "$advanced"; } ||
+    wizard_asks_config phpmyadmin-bind false; then
+    wizard_config_question phpmyadmin-bind "phpMyAdmin bind address"
   fi
 
   # KERGHAN_DEFAULT_USER_ENABLED: the answer with --advanced, the current

@@ -278,7 +278,12 @@ pull a floating tag ([builder setup](infra/releases.md#qemu-and-the-buildx-build
   maintainer's pace, with no SLA.
 - **Compromise of this repository:** whoever can edit the pins can change them.
 - **Images outside the convention:** those this repository builds, the CircleCI-managed ones and
-  `phpmyadmin/phpmyadmin` are referenced by tag.
+  the development stack's `phpmyadmin/phpmyadmin` are referenced by tag (unpinned).
+- **Standalone phpMyAdmin:** the optional database UI of the standalone distribution is pinned
+  (`phpmyadmin` in `images`), off by default and published on loopback by default, and logging in
+  as `root` is blocked. A user can still open it to the network, which the client allows with only
+  a warning: that is an accepted risk, left to the user. The online variant pulls it; the offline
+  one does not bundle it.
 - **User overrides:** a standalone user who overrides an image variable runs an unpinned image, at
   their own responsibility.
 

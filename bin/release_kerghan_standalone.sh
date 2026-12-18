@@ -50,7 +50,8 @@ KERGHAN_DIGEST_FILE=release/kerghan-digest
 DIGESTS_FILE=release/standalone-digests
 DIGEST_PATTERN='^sha256:[0-9a-f]{64}$'
 # Keys of IMAGES_FILE this release runs or ships.
-REQUIRED_KEYS="tent mysql mysql-legacy docker-cli binfmt buildkit"
+# phpmyadmin is required but never saved: the offline variant does not bundle it.
+REQUIRED_KEYS="tent mysql mysql-legacy docker-cli binfmt buildkit phpmyadmin"
 
 # Prints the pinned reference of <key> in IMAGES_FILE, nothing when there is none.
 function pinned_ref() {

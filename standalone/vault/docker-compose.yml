@@ -13,6 +13,7 @@
 #   LOGS_IMAGE          - docker CLI image for the logs collector service
 #   MYSQL_IMAGE         - image of the mysql service
 #   MYSQL_LEGACY_IMAGE  - image of the mysql-legacy service
+#   PHPMYADMIN_IMAGE    - image of the phpmyadmin service (online image only)
 # The online image holds <repo>:<tag>@sha256:<index digest> references, the
 # offline image plain <repo>:<tag> references matching its preloaded tarballs.
 # KERGHAN_IMAGE is built by the image build from the release tag and the digest
@@ -34,6 +35,10 @@
 #
 # KERGHAN_FILE_LOGS, KERGHAN_HOST_UID and KERGHAN_HOST_GID (passed with -e by
 # the client) go only to the `logs` service, never to `kerghan`'s allowlist.
+#
+# COMPOSE_PROFILES (passed with -e by the client, never set in kerghan.env)
+# turns on the optional `phpmyadmin` service. Without it the service is not
+# created and its image is not pulled.
 
 x-logging: &bounded-logging
   driver: json-file
@@ -162,6 +167,28 @@ services:
       # Kerghan's custom Tent middlewares, copied from proxy/extension/ at
       # image build time (the rules depend on them).
       - ./tent/extension:/var/www/html/extension:ro
+
+  # Optional database UI, off unless the client sets COMPOSE_PROFILES=phpmyadmin.
+  # Nothing depends on it, so Kerghan keeps working if it fails. restart "no":
+  # a container left over after the feature is turned off is not revived by the
+  # inner Docker daemon. No PMA_USER/PMA_PASSWORD: the image shows its login page
+  # and the MySQL credentials never reach this container. The root account is
+  # refused by ./phpmyadmin/kerghan.php.
+  phpmyadmin:
+    image: ${PHPMYADMIN_IMAGE}
+    profiles: [phpmyadmin]
+    restart: "no"
+    logging: *bounded-logging
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      - PMA_HOST=mysql
+      - PMA_PORT=3306
+    ports:
+      - "8081:80"
+    volumes:
+      - ./phpmyadmin:/etc/phpmyadmin/conf.d:ro
 
   # Follows the tent and kerghan container logs into /vault/logs (a host
   # directory when the client mounts one). Idle unless KERGHAN_FILE_LOGS=true.

@@ -66,7 +66,8 @@ stays for readability. This is a repository-wide convention: a new external imag
 
 Out of scope, so referenced by tag: the images this repository builds (`darthjee/*-base`,
 `darthjee/kerghan`, `darthjee/dev_kerghan`, `kerghan-standalone`), the CircleCI-managed
-`ubuntu-2204:current` and `cimg/base:stable`, and the dev-only `phpmyadmin/phpmyadmin`.
+`ubuntu-2204:current` and `cimg/base:stable`, and the development stack's `phpmyadmin/phpmyadmin`. The standalone phpMyAdmin is a different image,
+pinned as the `phpmyadmin` key.
 
 ### The `images` file and its copies
 
@@ -94,9 +95,10 @@ scripts/bump_image.sh --drift      # list the pins whose tag now resolves to ano
 
 - Bumping and `--drift` need `docker` (buildx), `jq` and the network. They write nothing unless
   every step succeeds. Never type a digest by hand.
-- **Multi-arch guard:** `tent`, `mysql`, `mysql-legacy`, `docker-cli` and `vault` ship in the
+- **Multi-arch guard:** `tent`, `mysql`, `mysql-legacy`, `docker-cli`, `vault` and `phpmyadmin` ship in the
   standalone distribution, so a bump refuses a tag that is not an index with both `linux/amd64`
-  and `linux/arm64`. The standalone release checks the pins again.
+  and `linux/arm64`. The standalone release checks the pins again (`phpmyadmin` is required but
+  not bundled in the offline variant).
 - `<key>` may be a comma separated list (`tent,tent-test`) for images that move in lockstep.
 - A bump rewrites the copies of the key's repository whose tag has the same shape as the old or
   new one; `latest` and suffixed tags are left alone. With two keys on one repository, only the

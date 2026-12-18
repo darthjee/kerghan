@@ -613,6 +613,17 @@ x"; do
   assert_no_staging
 }
 
+@test "a restart ignores an earlier up --phpmyadmin and turns phpMyAdmin off" {
+  write_legacy_env_file
+  write_config "restart-on-update=always"
+  export STUB_RUNNING_IMAGE="$IMAGE" STUB_RUNNING_PMA=127.0.0.1:3050
+  run "$CLIENT" update </dev/null
+  [ "$status" -eq 0 ]
+  assert_restarted
+  ! grep '^vault up' "$STUB_LOG" | grep -qF "COMPOSE_PROFILES"
+  ! grep '^vault up' "$STUB_LOG" | grep -qF ":8081"
+}
+
 @test "no kerghan.env value is ever printed" {
   write_legacy_env_file "GITHUB_SECRET_THING=very-secret-value"
   write_config "restart-on-update=always"

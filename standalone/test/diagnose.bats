@@ -25,7 +25,8 @@ setup() {
   CONFIG_FILE="$HOME/.kerghan/config"
   unset DOCKER_HOST STUB_RUNNING_STATE STUB_RUNNING_PORT STUB_RUNNING_HOST_IP \
     STUB_RUNNING_ENV STUB_DOCKER_INFO_EXIT STUB_LSOF_OUTPUT STUB_SS_OUTPUT \
-    STUB_COMPOSE_PS STUB_RUNNING_EXIT_CODE STUB_FILE_LOGS STUB_LOG_MOUNT
+    STUB_COMPOSE_PS STUB_RUNNING_EXIT_CODE STUB_FILE_LOGS STUB_LOG_MOUNT \
+    STUB_RUNNING_PMA STUB_RUNNING_PMA_FAIL
   export STUB_RUNNING_IMAGE="$IMAGE"
 }
 
@@ -50,8 +51,8 @@ refute_logged_substring() {
   assert_output_contains "kerghan diagnose (client $CURRENT_VERSION)"
   assert_output_contains "[ok]   vault-kerghan is running ($IMAGE)"
   assert_output_contains "published on 127.0.0.1:3000, auto-login on"
-  assert_output_contains "[ok]   tent     running"
-  assert_output_contains "[ok]   mysql    healthy"
+  assert_output_contains "[ok]   tent       running"
+  assert_output_contains "[ok]   mysql      healthy"
   assert_output_contains "[ok]   http://127.0.0.1:3000/health.json   Kerghan (Server: Apache/2.4.68 (Debian))"
   assert_output_contains "[ok]   http://127.0.0.1:3000/ready.json   ready"
   assert_output_contains "[ok]   advertised URL is the published address"
@@ -327,7 +328,7 @@ refute_logged_substring() {
   export STUB_COMPOSE_PS=$'tent running\nkerghan running\nmysql running unhealthy'
   run "$KERGHAN" diagnose
   [ "$status" -eq 4 ]
-  assert_output_contains "[FAIL] mysql    unhealthy"
+  assert_output_contains "[FAIL] mysql      unhealthy"
   assert_output_contains "Verdict: mysql is unhealthy; see 'kerghan logs'"
 }
 
@@ -342,8 +343,109 @@ refute_logged_substring() {
   export STUB_COMPOSE_PS=$'tent running\ngarbage\nmysql running healthy'
   run "$KERGHAN" diagnose
   [ "$status" -eq 0 ]
-  assert_output_contains "[info] kerghan  unknown"
+  assert_output_contains "[info] kerghan    unknown"
   assert_output_contains "Verdict: OK"
+}
+
+# --- phpMyAdmin (#728) ---
+
+@test "phpMyAdmin off and configured off: no phpMyAdmin line and no note" {
+  run "$KERGHAN" diagnose
+  [ "$status" -eq 0 ]
+  refute_output_contains "phpMyAdmin"
+  refute_output_contains "phpmyadmin"
+}
+
+@test "phpMyAdmin on, on loopback: an info line and an ok service, verdict OK" {
+  export STUB_RUNNING_PMA=127.0.0.1:3050
+  export STUB_COMPOSE_PS=$'tent running\nkerghan running\nmysql running healthy\nphpmyadmin running'
+  write_config "phpmyadmin=true"
+  run "$KERGHAN" diagnose
+  [ "$status" -eq 0 ]
+  assert_output_contains "[info] phpMyAdmin published on 127.0.0.1:3050"
+  assert_output_contains "[ok]   phpmyadmin running"
+  refute_output_contains "applies on the next"
+  assert_output_contains "Verdict: OK"
+}
+
+@test "phpMyAdmin open to the network: a warn line, verdict unchanged" {
+  export STUB_RUNNING_PMA=0.0.0.0:3050
+  export STUB_COMPOSE_PS=$'tent running\nkerghan running\nmysql running healthy\nphpmyadmin running'
+  write_config "phpmyadmin=true" "phpmyadmin-bind=0.0.0.0"
+  run "$KERGHAN" diagnose
+  [ "$status" -eq 0 ]
+  assert_output_contains "[warn] phpMyAdmin published on 0.0.0.0:3050 (reachable from other machines)"
+  assert_output_contains "Verdict: OK"
+}
+
+@test "an exited phpMyAdmin is a warning and never changes the verdict or the exit code" {
+  export STUB_RUNNING_PMA=127.0.0.1:3050
+  export STUB_COMPOSE_PS=$'tent running\nkerghan running\nmysql running healthy\nphpmyadmin exited'
+  write_config "phpmyadmin=true"
+  run "$KERGHAN" diagnose
+  [ "$status" -eq 0 ]
+  assert_output_contains "[warn] phpmyadmin exited"
+  refute_output_contains "[FAIL]"
+  assert_output_contains "Verdict: OK"
+}
+
+@test "a missing phpMyAdmin service row is a warning, exit 0" {
+  export STUB_RUNNING_PMA=127.0.0.1:3050
+  write_config "phpmyadmin=true"
+  run "$KERGHAN" diagnose
+  [ "$status" -eq 0 ]
+  assert_output_contains "[warn] phpmyadmin not found"
+  assert_output_contains "Verdict: OK"
+}
+
+@test "an unhealthy mysql still fails with phpMyAdmin on" {
+  export STUB_RUNNING_PMA=127.0.0.1:3050
+  export STUB_COMPOSE_PS=$'tent running\nkerghan running\nmysql running unhealthy\nphpmyadmin running'
+  run "$KERGHAN" diagnose
+  [ "$status" -eq 4 ]
+  assert_output_contains "[ok]   phpmyadmin running"
+}
+
+@test "phpMyAdmin running but the config says off: the next-up note, a forgotten --phpmyadmin" {
+  export STUB_RUNNING_PMA=127.0.0.1:3050
+  export STUB_COMPOSE_PS=$'tent running\nkerghan running\nmysql running healthy\nphpmyadmin running'
+  run "$KERGHAN" diagnose
+  [ "$status" -eq 0 ]
+  assert_output_contains "config wants phpMyAdmin off; applies on the next 'kerghan up'"
+  assert_output_contains "Verdict: OK"
+}
+
+@test "phpMyAdmin off but the config says on: the next-up note" {
+  write_config "phpmyadmin=true"
+  run "$KERGHAN" diagnose
+  [ "$status" -eq 0 ]
+  assert_output_contains "config wants phpMyAdmin on 127.0.0.1:3050; applies on the next 'kerghan up'"
+  refute_output_contains "phpmyadmin "
+}
+
+@test "phpMyAdmin on another port than the config: the next-up note" {
+  export STUB_RUNNING_PMA=127.0.0.1:3050
+  export STUB_COMPOSE_PS=$'tent running\nkerghan running\nmysql running healthy\nphpmyadmin running'
+  write_config "phpmyadmin=true" "phpmyadmin-port=4000"
+  run "$KERGHAN" diagnose
+  assert_output_contains "config wants phpMyAdmin on 127.0.0.1:4000; applies on the next 'kerghan up'"
+}
+
+@test "an unknown phpMyAdmin state says nothing about it" {
+  export STUB_RUNNING_PMA_FAIL=1
+  write_config "phpmyadmin=true"
+  run "$KERGHAN" diagnose
+  [ "$status" -eq 0 ]
+  refute_output_contains "phpMyAdmin"
+}
+
+@test "phpMyAdmin is never probed: no request to its port and no listener check" {
+  export STUB_RUNNING_PMA=127.0.0.1:3050
+  export STUB_COMPOSE_PS=$'tent running\nkerghan running\nmysql running healthy\nphpmyadmin running'
+  write_config "phpmyadmin=true"
+  run "$KERGHAN" diagnose
+  refute_logged_substring ":3050"
+  refute_output_contains "Listeners on port 3050"
 }
 
 @test "E9: Docker listeners are not flagged" {

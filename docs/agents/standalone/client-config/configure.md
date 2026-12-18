@@ -43,6 +43,9 @@ config (~/.kerghan/config)
   restart-on-update  ask    default
   file-logs     true        default
   log-dir       ~/.kerghan/logs  default
+  phpmyadmin    false       default
+  phpmyadmin-port  3050     default
+  phpmyadmin-bind  127.0.0.1  default
 env (~/.kerghan/kerghan.env)
   KERGHAN_SECRET_KEY              ********              file
   KERGHAN_INTEGRATIONS_KEY        ********              file
@@ -122,7 +125,7 @@ Restrictions: [Values](files.md#values), case 10.
 
 #### `--show-secrets` and `--force`
 
-- `--show-secrets` unmasks the password and the two secrets in the list and the single read.
+- `--show-secrets` unmasks the password and the secrets (including `KERGHAN_MYSQL_PASSWORD`) in the list and the single read.
 - `--force` is required to set `KERGHAN_SECRET_KEY` or `KERGHAN_INTEGRATIONS_KEY`; without it the
   write is refused (exit `1`). See [Changing the secrets](security.md#changing-the-secrets).
 
@@ -144,7 +147,7 @@ Covered by `standalone/test/configure.bats`:
   `not set`, `file, invalid`, `unknown (ignored)`, `file, from environment`,
   `file, refused (client-managed)`; without a default user, `auto-login` is
   `false  derived (no default user in kerghan.env)`.
-- The list masks the password and both secrets; `--show-secrets` shows them.
+- The list masks the password and the secrets; `--show-secrets` shows them.
 - Single read: `port` prints `3001` with `port=3001`, an empty line (exit `0`) without it; the
   password prints `******** (set)`; `portt` exits `1`.
 - `port=3002` writes the line, prints `port: 3000 (default) -> 3002` and the `kerghan up` hint;

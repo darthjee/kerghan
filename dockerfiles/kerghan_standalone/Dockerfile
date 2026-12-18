@@ -71,8 +71,9 @@ RUN --mount=type=bind,source=images,target=/tmp/images \
     logs_ref=$(pin docker-cli); \
     database_ref=$(pin mysql); \
     legacy_database_ref=$(pin mysql-legacy); \
-    printf 'TENT_IMAGE=%s\nKERGHAN_IMAGE=%s\nLOGS_IMAGE=%s\nMYSQL_IMAGE=%s\nMYSQL_LEGACY_IMAGE=%s\n' \
-      "$tent_ref" "$kerghan_ref" "$logs_ref" "$database_ref" "$legacy_database_ref" > /vault/.env; \
+    phpmyadmin_ref=$(pin phpmyadmin); \
+    printf 'TENT_IMAGE=%s\nKERGHAN_IMAGE=%s\nLOGS_IMAGE=%s\nMYSQL_IMAGE=%s\nMYSQL_LEGACY_IMAGE=%s\nPHPMYADMIN_IMAGE=%s\n' \
+      "$tent_ref" "$kerghan_ref" "$logs_ref" "$database_ref" "$legacy_database_ref" "$phpmyadmin_ref" > /vault/.env; \
     cat /vault/.env
 
 #######################
@@ -82,7 +83,8 @@ RUN --mount=type=bind,source=images,target=/tmp/images \
 # kerghan.tar (darthjee/kerghan:<v>, saved from the KERGHAN_DIGEST pinned
 # reference) and, named after their `images` keys, mysql.tar, mysql-legacy.tar
 # (only for the #469 migration release), tent.tar and docker-cli.tar (the logs
-# collector). They are produced by bin/release_kerghan_standalone.sh; only the
+# collector). There is no phpmyadmin.tar: the offline variant does not bundle
+# phpMyAdmin (PHPMYADMIN_IMAGE is only a plain tag there, never used). They are produced by bin/release_kerghan_standalone.sh; only the
 # folder matching TARGETARCH is copied, so a multi-platform build gives each
 # architecture its own.
 #

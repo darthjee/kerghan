@@ -24,6 +24,11 @@ directly against the database:
 UPDATE auth_users SET is_admin = true WHERE username = '<username>';
 ```
 
+On the standalone distribution, run it from the optional phpMyAdmin container: turn it on with
+`kerghan up --phpmyadmin` (see [phpMyAdmin](../../standalone/phpmyadmin.md)), log in as `kerghan`,
+open the `kerghan` database and run the statement in the SQL tab. Back up first: direct edits
+bypass the application's validation and events.
+
 
 ## `user.registered` event
 

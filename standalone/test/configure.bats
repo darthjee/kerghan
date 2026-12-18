@@ -26,13 +26,19 @@ list_row() {
   [ "$(list_row restart-on-update)" = " restart-on-update ask default" ]
   [ "$(list_row file-logs)" = " file-logs true default" ]
   [ "$(list_row log-dir)" = " log-dir $HOME/.kerghan/logs default" ]
+  [ "$(list_row phpmyadmin)" = " phpmyadmin false default" ]
+  [ "$(list_row phpmyadmin-port)" = " phpmyadmin-port 3050 default" ]
+  [ "$(list_row phpmyadmin-bind)" = " phpmyadmin-bind 127.0.0.1 default" ]
   [[ "${lines[7]}" == "  bind "* ]]
   [[ "${lines[8]}" == "  restart-on-update "* ]]
   [[ "${lines[9]}" == "  file-logs "* ]]
   [[ "${lines[10]}" == "  log-dir "* ]]
-  [ "${lines[11]}" = "env (~/.kerghan/kerghan.env)" ]
+  [[ "${lines[11]}" == "  phpmyadmin "* ]]
+  [[ "${lines[12]}" == "  phpmyadmin-port "* ]]
+  [[ "${lines[13]}" == "  phpmyadmin-bind "* ]]
+  [ "${lines[14]}" = "env (~/.kerghan/kerghan.env)" ]
   assert_output_contains "not created yet"
-  [ "${#lines[@]}" -eq 13 ]
+  [ "${#lines[@]}" -eq 16 ]
   [ ! -e "$HOME/.kerghan" ]
 }
 
@@ -284,7 +290,7 @@ auto-login=false" ]
   for key in KERGHAN_DEFAULT_USER_ALWAYS_AUTHENTICATED KERGHAN_DEFAULT_USER_ALLOWED_IPS; do
     run "$KERGHAN" configure "$key=true"
     [ "$status" -eq 1 ]
-    assert_output_contains "use auto-login (--[no-]auto-login) and bind (--bind) instead"
+    assert_output_contains "use auto-login (--[no-]auto-login), bind (--bind) and phpmyadmin (--[no-]phpmyadmin) instead"
   done
   cmp "$ENV_FILE" "$TEST_ROOT/before"
 }

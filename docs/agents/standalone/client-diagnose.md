@@ -15,8 +15,8 @@ their lines:
    nothing else runs.
 2. **Instance:** `vault-kerghan` is running, with which image, bind and port (read from the
    container through `running_image`, `running_bind`, `running_port`, not from the config) and
-   auto-login. Absent or stopped (a stopped one shows its exit code): exit 1, and nothing else
-   runs. When the config's port, bind or image differs from what runs, an `[info]` note says it
+   auto-login, plus, when phpMyAdmin is on, `[info] phpMyAdmin published on <bind>:<port>` (`[warn]`, with "reachable from other machines", on a non-loopback address). Absent or stopped (a stopped one shows its exit code): exit 1, and nothing else
+   runs. When the config's port, bind, phpMyAdmin state (on or off, port or bind) or image differs from what runs, an `[info]` note says it
    applies on the next `kerghan up`. The image check is `up`'s digest-aware `image_matches` (see
    [`up`](client.md#up-start-no-op-or-recreate)), so the two never disagree: an instance started by
    tag is not reported when only the wanted reference gained a digest, and a re-pushed tag (another
@@ -24,7 +24,7 @@ their lines:
    `image pinned by digest (sha256:<hex>)` for a stamped client with no overriding `image-tag`,
    `image pulled by tag (image-tag=<tag> overrides the pinned version)`, or
    `image pulled by tag (this client has no image digest)` for an unstamped client.
-3. **Services:** `vault compose ps` for `tent`, `kerghan` and `mysql`. Only the service name and
+3. **Services:** `vault compose ps` for `tent`, `kerghan` and `mysql` (and `phpmyadmin` when it is on: `[ok]` when running, `[warn]` otherwise, never a failure, so it never changes the verdict or the exit code; no HTTP probe or listener check on its port). The service name column is 10 wide so the names align. Only the service name and
    state/health are parsed; an unparsable or missing row is `unknown`, not a failure. A service
    that exited or is unhealthy fails with exit 4 and points to `kerghan logs` (and the log
    directory when file logs are on).

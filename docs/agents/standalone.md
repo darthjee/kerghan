@@ -27,6 +27,8 @@ The goal is one artifact that runs all of Kerghan for self-hosting and local use
 box, a new installation opens already logged in as an admin: the client writes a
 [default user](modules/auth/default-user.md) to `kerghan.env` and turns automatic login on,
 published on `127.0.0.1` only (see [`auto-login` and `bind`](standalone/config-files.md#config-format)).
+An optional, off-by-default [phpMyAdmin](standalone/phpmyadmin.md) container lets the owner inspect and
+change data (for example to make a user an admin).
 
 ### Why Vault
 
@@ -45,7 +47,7 @@ run inside the standalone backend with no extra service or variables; the defaul
 
 ### Out of scope
 
-Navi (the cache warmer), phpMyAdmin, email (`KERGHAN_EMAILS_ENABLED` stays off), a backup
+Navi (the cache warmer), email (`KERGHAN_EMAILS_ENABLED` stays off), a backup
 command, several instances per host, and production use. Production keeps its own deploy (see
 [architecture/infra/releases.md](architecture/infra/releases.md)); Render never runs the Vault image. Shell
 completion covers bash only; zsh and fish are later Epics (see
@@ -67,3 +69,4 @@ Everything else lives under `docs/agents/standalone/`. Read the page that matche
 | [client-update.md](standalone/client-update.md) | You change `kerghan update`. |
 | [client-diagnose.md](standalone/client-diagnose.md) | You change `kerghan diagnose`. |
 | [client-completion.md](standalone/client-completion.md) | You change bash completion. |
+| [phpmyadmin.md](standalone/phpmyadmin.md) | You change the optional phpMyAdmin container: its service, settings, `--[no-]phpmyadmin`, warnings or safe use. |
