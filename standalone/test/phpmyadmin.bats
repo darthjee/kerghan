@@ -532,3 +532,13 @@ setup_running() {
   [ "$status" -eq 1 ]
   refute_output_contains "phpMyAdmin"
 }
+
+# --- changing the MySQL password (docs/agents/standalone/phpmyadmin.md) ---
+
+@test "configure KERGHAN_MYSQL_PASSWORD=- reads the new value from stdin and writes it to kerghan.env" {
+  write_env_file
+  run bash -c "printf 'N3wPassw0rdXyz\n' | '$KERGHAN' configure KERGHAN_MYSQL_PASSWORD=-"
+  [ "$status" -eq 0 ]
+  grep -qx 'KERGHAN_MYSQL_PASSWORD=N3wPassw0rdXyz' "$ENV_FILE"
+  assert_output_contains "Run 'kerghan down && kerghan up' to apply."
+}
