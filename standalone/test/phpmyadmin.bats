@@ -540,5 +540,40 @@ setup_running() {
   run bash -c "printf 'N3wPassw0rdXyz\n' | '$KERGHAN' configure KERGHAN_MYSQL_PASSWORD=-"
   [ "$status" -eq 0 ]
   grep -qx 'KERGHAN_MYSQL_PASSWORD=N3wPassw0rdXyz' "$ENV_FILE"
+  assert_output_contains "KERGHAN_MYSQL_PASSWORD: changed"
   assert_output_contains "Run 'kerghan down && kerghan up' to apply."
+  refute_output_contains "N3wPassw0rdXyz"
+  refute_output_contains "kerghan -> "
+}
+
+@test "configure never prints the old or new MySQL password in the change list" {
+  write_env_file "KERGHAN_MYSQL_PASSWORD=0ldPassw0rdXyz"
+  run bash -c "printf 'N3wPassw0rdXyz\n' | '$KERGHAN' configure KERGHAN_MYSQL_PASSWORD=- 2>&1"
+  [ "$status" -eq 0 ]
+  grep -qx 'KERGHAN_MYSQL_PASSWORD=N3wPassw0rdXyz' "$ENV_FILE"
+  assert_output_contains "KERGHAN_MYSQL_PASSWORD: changed"
+  refute_output_contains "N3wPassw0rdXyz"
+  refute_output_contains "0ldPassw0rdXyz"
+}
+
+@test "the configure listing and single read mask the MySQL password, --show-secrets shows it" {
+  write_env_file "KERGHAN_MYSQL_PASSWORD=s3cret-value"
+  run "$KERGHAN" configure
+  [ "$status" -eq 0 ]
+  refute_output_contains "s3cret-value"
+  [ "$(list_row KERGHAN_MYSQL_PASSWORD)" = " KERGHAN_MYSQL_PASSWORD ******** file" ]
+  run "$KERGHAN" configure KERGHAN_MYSQL_PASSWORD
+  [ "$status" -eq 0 ]
+  [ "$output" = "******** (set)" ]
+  run "$KERGHAN" configure --show-secrets KERGHAN_MYSQL_PASSWORD
+  [ "$output" = "s3cret-value" ]
+}
+
+@test "an inline KERGHAN_MYSQL_PASSWORD=value hints to use KEY=- and does not print the value" {
+  write_env_file
+  run "$KERGHAN" configure KERGHAN_MYSQL_PASSWORD=inl1nePassw0rd
+  [ "$status" -eq 0 ]
+  assert_output_contains "KERGHAN_MYSQL_PASSWORD=-"
+  assert_output_contains "KERGHAN_MYSQL_PASSWORD: changed"
+  refute_output_contains "inl1nePassw0rd"
 }

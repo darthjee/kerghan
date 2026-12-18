@@ -1144,7 +1144,9 @@ compare_number() {
 # CONFIG_KEYS - the known ~/.kerghan/config keys, in listing order.
 CONFIG_KEYS="port variant runtime stop-timeout image-tag auto-login bind restart-on-update file-logs log-dir phpmyadmin phpmyadmin-port phpmyadmin-bind"
 # SECRET_KEYS - masked in the listing, the single read and the change list.
-SECRET_KEYS="KERGHAN_DEFAULT_USER_PASSWORD KERGHAN_SECRET_KEY KERGHAN_INTEGRATIONS_KEY"
+# KERGHAN_MYSQL_PASSWORD is a secret too, but not a generated or forced key: it
+# is optional, so it can be unset and is written without --force.
+SECRET_KEYS="KERGHAN_DEFAULT_USER_PASSWORD KERGHAN_SECRET_KEY KERGHAN_INTEGRATIONS_KEY KERGHAN_MYSQL_PASSWORD"
 # FORCE_KEYS - only written with --force (stored data depends on them).
 FORCE_KEYS="KERGHAN_SECRET_KEY KERGHAN_INTEGRATIONS_KEY"
 # CLIENT_MANAGED_KEYS - passed by the client on every up; never written.

@@ -112,7 +112,9 @@ note, which also reveals a forgotten `--phpmyadmin`. See [client-diagnose.md](cl
   ```
 
   `read -s` keeps the password off the screen and the shell history, and `printf` is a shell
-  builtin, so it never appears in the process list. Do the SQL step first: until `kerghan.env` holds
+  builtin, so it never appears in the process list. `KERGHAN_MYSQL_PASSWORD` is a masked secret
+  key: `kerghan configure` prints `KERGHAN_MYSQL_PASSWORD: changed` and never the old or new value
+  (read it back with `kerghan configure --show-secrets KERGHAN_MYSQL_PASSWORD`). Do the SQL step first: until `kerghan.env` holds
   the new value, a restart would fail to connect.
 - **Back up first.** Editing data directly bypasses the application's validation and events, so
   take a backup before changing anything.
