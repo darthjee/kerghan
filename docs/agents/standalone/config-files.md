@@ -28,6 +28,9 @@ bind=                 # host IPv4 address; default depends on auto-login
 restart-on-update=ask # ask | always | never
 file-logs=true        # true | false
 log-dir=              # host directory; default ~/.kerghan/logs
+phpmyadmin=false      # true | false; the optional database UI (online variant only)
+phpmyadmin-port=3050  # 1-65535
+phpmyadmin-bind=      # host IPv4 address; default 127.0.0.1
 ```
 
 | Key | Values | Default | Overridden by | Passed to Vault as |
@@ -42,6 +45,9 @@ log-dir=              # host directory; default ~/.kerghan/logs
 | `restart-on-update` | `ask` \| `always` \| `never` | `ask` (prompt on a terminal; without one, like `never`) | `update --restart`, `update --no-restart` | not passed; read by `kerghan update` only (see [`update`](client.md#update)) |
 | `file-logs` | `true` \| `false` | `true` | none | `-e KERGHAN_FILE_LOGS=<effective>` (with `-e KERGHAN_HOST_UID` / `KERGHAN_HOST_GID`) and, when effective, `-v <log-dir>:/vault/logs` |
 | `log-dir` | an absolute path or `~/path`, without `:`, whitespace, `#` or `..` segments | `~/.kerghan/logs` | none | the source of the `-v <log-dir>:/vault/logs` mount |
+| `phpmyadmin` | `true` \| `false` | `false` | `--phpmyadmin`, `--no-phpmyadmin` | `-e COMPOSE_PROFILES=phpmyadmin` and a second `-p`, only when on |
+| `phpmyadmin-port` | 1–65535 | `3050` | none | the host port in `-p <phpmyadmin-bind>:<port>:8081` |
+| `phpmyadmin-bind` | an IPv4 address | `127.0.0.1`, whatever `bind` is | none | the host IP in `-p <bind>:<phpmyadmin-port>:8081` |
 
 - **Precedence:** command-line flag, then `~/.kerghan/config`, then the default. `--offline`
   selects the offline variant even with `variant=online`; with `variant=offline`, a run without
@@ -64,6 +70,9 @@ log-dir=              # host directory; default ~/.kerghan/logs
   for any bind, because `localhost` can resolve to `::1`, where Kerghan is not published, and reach
   another process. Backend behavior and security rules:
   [Default user and automatic login](../modules/auth/default-user.md).
+- **phpMyAdmin:** off by default, and published on loopback by default, independently of `bind`
+  and `auto-login`. A non-loopback `phpmyadmin-bind` prints a warning on `up` and on `configure`.
+  It needs the online variant. See [phpmyadmin.md](phpmyadmin.md).
 - **Which commands read it:** only `up`, `down`, `reset`, `update` and `update-env` load the file, before any side effect
   (in `reset`, before the confirmation prompt). `version`, `help`, `logs`, `status` and `compose`
   never read it, so a broken config does not block them.

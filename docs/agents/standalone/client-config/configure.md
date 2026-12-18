@@ -43,6 +43,9 @@ config (~/.kerghan/config)
   restart-on-update  ask    default
   file-logs     true        default
   log-dir       ~/.kerghan/logs  default
+  phpmyadmin    false       default
+  phpmyadmin-port  3050     default
+  phpmyadmin-bind  127.0.0.1  default
 env (~/.kerghan/kerghan.env)
   KERGHAN_SECRET_KEY              ********              file
   KERGHAN_INTEGRATIONS_KEY        ********              file

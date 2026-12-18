@@ -5,7 +5,7 @@ Part of [Standalone Distribution](../standalone.md). How the `kerghan` client wr
 ## The `kerghan` client
 
 ```
-kerghan up [--offline] [-p PORT] [--[no-]auto-login] [--bind ADDRESS] [-f]
+kerghan up [--offline] [-p PORT] [--[no-]auto-login] [--bind ADDRESS] [--[no-]phpmyadmin] [-f]
                                         # start (detached by default) on http://127.0.0.1:3000
 kerghan down                            # stop and remove the container; data is kept
 kerghan logs [-f]                       # show (or follow) the logs
@@ -30,6 +30,8 @@ kerghan version | help
 - `--auto-login` / `--no-auto-login` turn automatic login as the default `admin` user on or off
   (the last one wins), and `--bind ADDRESS` sets the host IPv4 address the port is published on.
   See `auto-login` and `bind` under [`config` format](config-files.md#config-format).
+- `--phpmyadmin` / `--no-phpmyadmin` override the `phpmyadmin` setting for that run only (flag, then
+  config, then default; nothing is written to the config). See [phpmyadmin.md](phpmyadmin.md).
 - An unknown command or option prints the usage and exits 2.
 
 ### Mapping to `vault`
@@ -45,6 +47,7 @@ vault up --name kerghan --image darthjee/kerghan-standalone:<tag>[-offline][@sha
   -e KERGHAN_COOKIE_SECURE=<true|false|loopback> \
   -e KERGHAN_FILE_LOGS=<true|false> -e KERGHAN_HOST_UID=$(id -u) -e KERGHAN_HOST_GID=$(id -g) \
   [-v <log-dir>:/vault/logs] \
+  [-e COMPOSE_PROFILES=phpmyadmin -p <phpmyadmin-bind>:<phpmyadmin-port>:8081] \
   --runtime <runtime> --stop-timeout <seconds> [-f]
 vault down --name kerghan --stop-timeout <seconds>
 vault logs|status|compose --name kerghan ...
@@ -71,7 +74,8 @@ vault logs|status|compose --name kerghan ...
   wins along the Docker, Vault and inner compose chain is not guaranteed. When `kerghan.env` has
   a line for either key (also indented, empty, or a bare `KEY` line, which Docker reads from the
   environment), `up` fails (exit 1, nothing started or recreated) with an error naming the keys
-  and a hint to remove the lines and use `auto-login` / `bind` instead.
+  and a hint to remove the lines and use `auto-login` / `bind` / `phpmyadmin` instead. `COMPOSE_PROFILES` is client-managed too (it turns on the optional
+  `phpmyadmin` service), so it is refused the same way.
 - The `KERGHAN_DEFAULT_USER_ALLOWED_IPS` value is loopback plus the private ranges
   (`DEFAULT_USER_ALLOWED_IPS` in `bin/kerghan`). The allowlist is not the exposure guard:
   **`bind=127.0.0.1` is**. With the default bind, only processes on the host can reach the port
@@ -195,7 +199,7 @@ contracts, required tests): [Client update](client-update.md).
 
 `kerghan completion bash` prints a static bash completion script on stdout; `bash` is the only
 supported shell. It completes commands, flags, `configure` keys and the fixed values of
-`variant`, `runtime`, `auto-login`, `restart-on-update` and `file-logs`, never free-form values, versions,
+`variant`, `runtime`, `auto-login`, `restart-on-update`, `file-logs` and `phpmyadmin`, never free-form values, versions,
 passthrough arguments or filenames, and runs no subprocess on TAB. `install.sh` installs it into
 the bash-completion user directory, so it lazy-loads on the first `kerghan <TAB>`; without the
 `bash-completion` package, load it with `eval "$(kerghan completion bash)"`. Opt out of the
@@ -298,6 +302,15 @@ tag older than `FIRST_FILE_LOGS_VERSION` it also prints a hint, since an older i
 logs. `KERGHAN_FILE_LOGS`, `KERGHAN_HOST_UID` and `KERGHAN_HOST_GID` are client-managed: a
 `kerghan.env` that sets them is refused.
 
+- Same image, port, auto-login, bind, cookie setting and file-logs state, but a changed phpMyAdmin
+  address (the published `8081/tcp` of the running container, nothing when off, an inspect failure
+  always recreates): recreated with the reason `turning phpMyAdmin on`, `turning phpMyAdmin off`,
+  `moving phpMyAdmin to <address>` or `phpMyAdmin state unknown; recreating...`, data volume kept.
+  Before the comparison `prepare_phpmyadmin` resolves the flag, the config and the defaults and
+  fails (exit 1, nothing touched) for the offline variant or a `phpmyadmin-port` equal to the
+  Kerghan port; an explicit `image-tag` older than `FIRST_PHPMYADMIN_VERSION` only gets a hint and
+  leaves phpMyAdmin off. See [phpmyadmin.md](phpmyadmin.md).
+
 A changed `runtime` or `stop-timeout` never triggers a recreation; it applies the next time the
 container is created (`kerghan down && kerghan up` applies it now).
 
@@ -316,7 +329,9 @@ container is created (`kerghan down && kerghan up` applies it now).
     effective `FRONTEND_BASE_URL` is `https` (a reverse proxy may publish Kerghan, logged in as
     admin), with the `--no-auto-login` / `auto-login=false` hint.
 - **Port in use:** Vault's error is shown, with the hint
-  `use 'kerghan up -p <port>' or set port= in ~/.kerghan/config to pick another port`.
+  `use 'kerghan up -p <port>' or set port= in ~/.kerghan/config to pick another port` (and,
+  with phpMyAdmin on, one naming `phpmyadmin-port`; any failed `vault up` with it on also hints at
+  `kerghan up --no-phpmyadmin`).
 - **Port-in-use check before start:** right before a new container is created
   (`warn_port_conflict`, called in `cmd_up` before `up_instance`; never when the instance is
   already running with the same settings), `up` looks for another process listening on the port
@@ -329,6 +344,9 @@ container is created (`kerghan down && kerghan up` applies it now).
   - on port 5000 or 7000 with `ControlCenter`, the AirPlay Receiver hint (see
     [the macOS AirPlay caveat](release-and-caveats.md#caveats));
   - and last, `run 'kerghan diagnose' for details` (see [client-diagnose.md](client-diagnose.md)).
+
+  With phpMyAdmin on, the same check runs for its port (`warn_port_conflict` takes the service and
+  setting names), with the hint `set phpmyadmin-port= in ~/.kerghan/config`.
 
   It is skipped silently when neither `lsof` nor `ss` is available, or when `DOCKER_HOST` is
   `tcp://` or `ssh://` (a remote engine).

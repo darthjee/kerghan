@@ -134,6 +134,13 @@ To use Kerghan from other machines on your LAN, see
 On macOS, ports 5000 and 7000 are taken by the AirPlay Receiver; `kerghan up` warns about it (see
 [the caveat](docs/agents/standalone/release-and-caveats.md#caveats)).
 
+phpMyAdmin is an optional database UI, off by default (for example to make a user an admin: see
+[First admin](docs/agents/modules/auth/admin-and-events.md#admin-authorization)). Turn it on with
+`kerghan up --phpmyadmin` for one run, or `kerghan configure phpmyadmin=true` (online variant only);
+it is published on `http://127.0.0.1:3050` (`phpmyadmin-port`, `phpmyadmin-bind`), you log in as
+`kerghan` with the MySQL password and `root` is refused. See
+[phpMyAdmin](docs/agents/standalone/phpmyadmin.md) for how to use it safely.
+
 The other commands are `kerghan down` (stop; data is kept), `kerghan logs [-f]`,
 `kerghan status`, `kerghan diagnose` (check the instance end to end; run it and paste the output when
 something looks wrong), `kerghan compose <args>` and `kerghan reset` (wipe all data, after a
@@ -166,7 +173,7 @@ image. See
 
 - `darthjee/kerghan-standalone:<version>` (online) pulls its inner images on the first start.
 - `darthjee/kerghan-standalone:<version>-offline` ships them preloaded: use it on hosts without
-  access to Docker Hub. It is larger and starts more slowly.
+  access to Docker Hub. It is larger and starts more slowly, and does not bundle phpMyAdmin.
 
 The client picks the image for you. If you run the image with plain `docker run` instead, you
 must pass `--privileged` (or the Sysbox runtime), the required secrets (`KERGHAN_SECRET_KEY`,
@@ -176,7 +183,7 @@ must pass `--privileged` (or the Sysbox runtime), the required secrets (`KERGHAN
 
 | File | Content |
 |---|---|
-| `~/.kerghan/config` | Optional client settings: `port`, `variant`, `runtime`, `stop-timeout`, `image-tag`, `auto-login`, `bind`, `restart-on-update`, `file-logs`, `log-dir`. Copy `config.example` from the release assets to start. |
+| `~/.kerghan/config` | Optional client settings: `port`, `variant`, `runtime`, `stop-timeout`, `image-tag`, `auto-login`, `bind`, `restart-on-update`, `file-logs`, `log-dir`, `phpmyadmin`, `phpmyadmin-port`, `phpmyadmin-bind`. Copy `config.example` from the release assets to start. |
 | `~/.kerghan/kerghan.env` | Secrets generated on the first `kerghan up`, plus any backend variables you add (see [Standalone variables](docs/agents/environment-variables/standalone.md)). |
 
 Instead of editing the files by hand, use `kerghan configure` (scriptable: `kerghan configure`
@@ -198,7 +205,8 @@ See [Caveats](docs/agents/standalone/release-and-caveats.md#caveats) for the det
 - **Logs:** the `tent` and `kerghan` logs are written to `~/.kerghan/logs` (set `log-dir` to move them, `file-logs=false` to turn them off). They survive `kerghan down` and `kerghan reset`; delete them with `rm -r ~/.kerghan/logs`.
 - **Back up `~/.kerghan/kerghan.env`:** losing it logs everyone out and makes stored integration
   credentials unreadable.
-- **MySQL password:** fixed when the data volume is created.
+- **MySQL password:** fixed when the data volume is created, and `kerghan` by default (publicly
+  known): change it before opening [phpMyAdmin](docs/agents/standalone/phpmyadmin.md#using-it-safely) to a network.
 - **Disk usage:** older inner images pile up after upgrades; prune them by hand.
 - **No running downgrades** (an older image never runs against newer data; `kerghan update`
   never restarts on a downgrade and leaves the switch to you), and **one instance per host**.
