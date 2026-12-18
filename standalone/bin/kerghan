@@ -59,6 +59,10 @@ FIRST_UPDATE_VERSION="0.8.3"
 # FIRST_FILE_LOGS_VERSION - the first image release that ships the logs
 # collector (file-logs). An older image ignores the -e / -v the client passes.
 FIRST_FILE_LOGS_VERSION="0.11.0"
+# FIRST_PHPMYADMIN_VERSION - the first image release that ships the phpmyadmin
+# service. An older image ignores the -e / -p the client passes, so an explicit
+# image-tag below it gets a hint and phpMyAdmin is not started.
+FIRST_PHPMYADMIN_VERSION="0.14.0"
 # RELEASES_URL - where `kerghan update` downloads the release's install.sh.
 RELEASES_URL="https://github.com/darthjee/kerghan/releases"
 HTTPS_DOCS_URL="https://github.com/darthjee/kerghan/blob/main/docs/agents/standalone/https.md"
@@ -934,6 +938,98 @@ ENV
 running_log_dir() {
   docker inspect -f '{{range .Mounts}}{{if eq .Destination "/vault/logs"}}{{.Source}}{{end}}{{end}}' \
     "$CONTAINER" 2>/dev/null || true
+}
+
+# running_phpmyadmin - prints the <host ip>:<host port> published for port 8081
+# (phpMyAdmin) of the running container, or nothing when phpMyAdmin is off.
+# "unknown" when the inspect fails, which never matches the wanted state, so the
+# instance is recreated and phpMyAdmin is never left on by mistake.
+running_phpmyadmin() {
+  local address
+  address="$(docker inspect -f '{{with index .NetworkSettings.Ports "8081/tcp"}}{{(index . 0).HostIp}}:{{(index . 0).HostPort}}{{end}}' \
+    "$CONTAINER" 2>/dev/null)" || {
+    echo unknown
+    return 0
+  }
+  echo "$address"
+}
+
+# prepare_phpmyadmin <flag> <offline> <port> - sets EFFECTIVE_PHPMYADMIN
+# (true|false), EFFECTIVE_PHPMYADMIN_BIND and EFFECTIVE_PHPMYADMIN_PORT from the
+# flag (--[no-]phpmyadmin, may be empty), the config and the defaults. Exits 1,
+# before anything is touched, when phpMyAdmin is on and the variant is offline
+# (the offline image does not bundle it) or its port is the Kerghan port
+# <port>. An explicit image-tag older than FIRST_PHPMYADMIN_VERSION only gets a
+# hint, and phpMyAdmin stays off.
+EFFECTIVE_PHPMYADMIN=false
+EFFECTIVE_PHPMYADMIN_BIND=""
+EFFECTIVE_PHPMYADMIN_PORT=""
+# PHPMYADMIN_FIRST_START - true unless the instance being recreated already ran
+# phpMyAdmin (then its image is already downloaded).
+PHPMYADMIN_FIRST_START=true
+prepare_phpmyadmin() {
+  local flag="$1" offline="$2" port="$3" pma_port tag="${CFG_IMAGE_TAG:-}"
+  EFFECTIVE_PHPMYADMIN=false
+  EFFECTIVE_PHPMYADMIN_BIND=""
+  EFFECTIVE_PHPMYADMIN_PORT=""
+  [ "${flag:-${CFG_PHPMYADMIN:-$DEFAULT_PHPMYADMIN}}" = "true" ] || return 0
+  if [ "$offline" = "true" ]; then
+    error "phpMyAdmin needs the online variant: the offline image does not bundle it"
+    hint "use 'kerghan up --no-phpmyadmin' (or phpmyadmin=false in ~/.kerghan/config), or the online variant (variant=online, without --offline)"
+    exit 1
+  fi
+  pma_port="${CFG_PHPMYADMIN_PORT:-$DEFAULT_PHPMYADMIN_PORT}"
+  if [ "$pma_port" = "$port" ]; then
+    error "phpmyadmin-port ($pma_port) is the same as the Kerghan port"
+    hint "set a different phpmyadmin-port in ~/.kerghan/config"
+    exit 1
+  fi
+  if [ -n "$tag" ] && is_semver "$tag" &&
+    [ "$(version_compare "$tag" "$FIRST_PHPMYADMIN_VERSION")" = "lt" ]; then
+    hint "phpMyAdmin needs image $FIRST_PHPMYADMIN_VERSION or newer; image-tag $tag does not have it, so it is not started"
+    return 0
+  fi
+  EFFECTIVE_PHPMYADMIN=true
+  EFFECTIVE_PHPMYADMIN_BIND="${CFG_PHPMYADMIN_BIND:-$DEFAULT_PHPMYADMIN_BIND}"
+  EFFECTIVE_PHPMYADMIN_PORT="$pma_port"
+}
+
+# phpmyadmin_wanted_address - the <ip>:<port> phpMyAdmin must be published on,
+# or nothing when it is off (uses EFFECTIVE_PHPMYADMIN*).
+phpmyadmin_wanted_address() {
+  if [ "$EFFECTIVE_PHPMYADMIN" = "true" ]; then
+    echo "$EFFECTIVE_PHPMYADMIN_BIND:$EFFECTIVE_PHPMYADMIN_PORT"
+  fi
+}
+
+# phpmyadmin_reason - prints why the running instance must be recreated for a
+# changed phpmyadmin / phpmyadmin-port / phpmyadmin-bind (uses EFFECTIVE_*), or
+# nothing when it matches.
+phpmyadmin_reason() {
+  local current wanted
+  current="$(running_phpmyadmin)"
+  wanted="$(phpmyadmin_wanted_address)"
+  [ "$current" != "$wanted" ] || return 0
+  if [ "$current" = "unknown" ]; then
+    echo "phpMyAdmin state unknown; recreating..."
+  elif [ -z "$current" ]; then
+    echo "turning phpMyAdmin on"
+  elif [ -z "$wanted" ]; then
+    echo "turning phpMyAdmin off"
+  else
+    echo "moving phpMyAdmin to $wanted"
+  fi
+}
+
+# phpmyadmin_url_lines - prints the phpMyAdmin URL line(s) of `up` when it is
+# on: the address and how to log in, plus, with <first-start> true, the note on
+# the image download.
+phpmyadmin_url_lines() {
+  [ "$EFFECTIVE_PHPMYADMIN" = "true" ] || return 0
+  echo "phpMyAdmin is at $(advertised_url "$EFFECTIVE_PHPMYADMIN_BIND" "$EFFECTIVE_PHPMYADMIN_PORT") (log in as 'kerghan' with the MySQL password)"
+  if [ "${1:-false}" = "true" ]; then
+    echo "The first start downloads the phpMyAdmin image; 'kerghan logs' shows the progress."
+  fi
 }
 
 # prepare_log_dir - sets EFFECTIVE_FILE_LOGS (true|false) and EFFECTIVE_LOG_DIR.
@@ -2158,7 +2254,7 @@ mysql_migrate_if_needed() {
 
 cmd_up() {
   local flag_offline=false flag_port="" flag_port_set=false foreground=false
-  local flag_auto_login="" flag_bind="" flag_bind_set=false
+  local flag_auto_login="" flag_bind="" flag_bind_set=false flag_phpmyadmin=""
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --offline) flag_offline=true ;;
@@ -2170,6 +2266,8 @@ cmd_up() {
         ;;
       --auto-login) flag_auto_login=true ;;
       --no-auto-login) flag_auto_login=false ;;
+      --phpmyadmin) flag_phpmyadmin=true ;;
+      --no-phpmyadmin) flag_phpmyadmin=false ;;
       --bind)
         [ "$#" -ge 2 ] || usage_error "option '$1' requires a value"
         flag_bind="$2"
@@ -2200,6 +2298,10 @@ cmd_up() {
 
   local image
   image="$(image_ref "$offline" "${CFG_IMAGE_TAG:-$KERGHAN_VERSION}")"
+
+  # Fails here, before anything is touched, for an offline variant or a port
+  # shared with Kerghan.
+  prepare_phpmyadmin "$flag_phpmyadmin" "$offline" "$port"
 
   # 1. Refuse: secrets lost but data kept.
   if [ ! -e "$ENV_FILE" ] && volume_exists; then
@@ -2238,6 +2340,9 @@ cmd_up() {
   fi
   proxy_auto_login_warning "$auto_login" "$bind" "$port"
   plain_http_lan_hint "$bind" "$port"
+  if [ "$EFFECTIVE_PHPMYADMIN" = "true" ]; then
+    phpmyadmin_exposure_warning "$EFFECTIVE_PHPMYADMIN_BIND"
+  fi
 
   prepare_log_dir
   local wanted_tag="${CFG_IMAGE_TAG:-$KERGHAN_VERSION}"
@@ -2261,28 +2366,41 @@ cmd_up() {
       reason="$(file_logs_reason)"
     fi
     if [ -z "$reason" ]; then
+      reason="$(phpmyadmin_reason)"
+    fi
+    if [ -z "$reason" ]; then
       echo "Kerghan is already running at $(advertised_url "$bind" "$port")"
+      phpmyadmin_url_lines
       mysql_migrate_if_needed
       return 0
     fi
+    case "$(running_phpmyadmin)" in
+      '' | unknown) ;;
+      *) PHPMYADMIN_FIRST_START=false ;;
+    esac
     echo "$reason"
     vault_cmd down --stop-timeout "$(effective_stop_timeout)"
   fi
 
   # 4. Start it.
   warn_port_conflict "$bind" "$port"
+  if [ "$EFFECTIVE_PHPMYADMIN" = "true" ]; then
+    warn_port_conflict "$EFFECTIVE_PHPMYADMIN_BIND" "$EFFECTIVE_PHPMYADMIN_PORT" phpMyAdmin phpmyadmin-port
+  fi
   up_instance "$image" "$port" "$foreground" "$bind" "$auto_login" "$(wanted_cookie_secure "$bind" "$port")"
 }
 
-# warn_port_conflict <bind> <port> - warns when another process already
-# listens on <port> on this host (Kerghan does not hold it at this point).
+# warn_port_conflict <bind> <port> [service [setting]] - warns when another
+# process already listens on <port> on this host (the instance does not hold it
+# at this point). <service> (default Kerghan) and <setting> (default port) name
+# what is published there and the config key that moves it.
 # Informational only: never changes the exit status nor stops `up`. Silent
 # when the engine is remote (DOCKER_HOST tcp:// or ssh://), when neither lsof
 # nor ss exists, or when nothing listens. On macOS the AirPlay Receiver
 # (ControlCenter) holds 5000 and 7000 on every address, so `localhost` can
 # reach it instead of Kerghan's 127.0.0.1 bind.
 warn_port_conflict() {
-  local bind="$1" port="$2" listeners airplay=""
+  local bind="$1" port="$2" service="${3:-Kerghan}" setting="${4:-port}" listeners airplay=""
   case "${DOCKER_HOST:-}" in
     tcp://* | ssh://*) return 0 ;;
   esac
@@ -2309,13 +2427,20 @@ warn_port_conflict() {
       ;;
   esac
   warn "port $port is already in use by $summary"
-  warn "Kerghan is published on $bind:$port only; other addresses (such as localhost:$port) may reach that process instead"
-  # shellcheck disable=SC2088 # the literal ~ is meant for display
-  hint "use 'kerghan up -p <port>' or set port= in ~/.kerghan/config to pick another port"
+  warn "$service is published on $bind:$port only; other addresses (such as localhost:$port) may reach that process instead"
+  if [ "$setting" = "port" ]; then
+    # shellcheck disable=SC2088 # the literal ~ is meant for display
+    hint "use 'kerghan up -p <port>' or set port= in ~/.kerghan/config to pick another port"
+  else
+    # shellcheck disable=SC2088 # the literal ~ is meant for display
+    hint "set $setting= in ~/.kerghan/config to pick another port"
+  fi
   if [ -n "$airplay" ]; then
     hint "$AIRPLAY_HINT_TEXT"
   fi
-  hint "run 'kerghan diagnose' for details"
+  if [ "$setting" = "port" ]; then
+    hint "run 'kerghan diagnose' for details"
+  fi
   return 0
 }
 
@@ -2423,6 +2548,10 @@ up_instance() {
   if [ "$EFFECTIVE_FILE_LOGS" = "true" ]; then
     args+=(-v "$EFFECTIVE_LOG_DIR:/vault/logs")
   fi
+  if [ "$EFFECTIVE_PHPMYADMIN" = "true" ]; then
+    args+=(-e "COMPOSE_PROFILES=phpmyadmin")
+    args+=(-p "$EFFECTIVE_PHPMYADMIN_BIND:$EFFECTIVE_PHPMYADMIN_PORT:8081")
+  fi
   args+=(--runtime "$(effective_runtime)" --stop-timeout "$(effective_stop_timeout)")
   if [ "$foreground" = "true" ]; then
     args+=(-f)
@@ -2441,6 +2570,12 @@ up_instance() {
   if [ "$rc" -ne 0 ]; then
     if grep -qiE 'choose another host port|port is already allocated|address already in use' "$errfile"; then
       hint "use 'kerghan up -p <port>' or set port= in ~/.kerghan/config to pick another port"
+      if [ "$EFFECTIVE_PHPMYADMIN" = "true" ]; then
+        hint "if the busy port is phpMyAdmin's ($EFFECTIVE_PHPMYADMIN_PORT), set phpmyadmin-port= in ~/.kerghan/config"
+      fi
+    fi
+    if [ "$EFFECTIVE_PHPMYADMIN" = "true" ]; then
+      hint "phpMyAdmin is on: if its image cannot be downloaded, nothing starts; use 'kerghan up --no-phpmyadmin' to start Kerghan without it"
     fi
     rm -f "$errfile"
     exit "$rc"
@@ -2449,6 +2584,7 @@ up_instance() {
 
   if [ "$foreground" != "true" ]; then
     echo "Kerghan is running at $(advertised_url "$bind" "$port")"
+    phpmyadmin_url_lines "$PHPMYADMIN_FIRST_START"
     mysql_migrate_if_needed
   fi
 }

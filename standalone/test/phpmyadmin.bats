@@ -230,3 +230,305 @@ phpmyadmin-bind=127.0.0.2" ]
   [[ "$stderr" == *"phpMyAdmin port [3050] (current value 'bogus' is invalid)"* ]]
   [ "$(cat "$CONFIG_FILE")" = "phpmyadmin-port=3050" ]
 }
+
+# --- kerghan up: arguments ---
+
+# up_calls - the `vault up` line.
+up_calls() {
+  vault_calls | grep '^vault up' || true
+}
+
+@test "by default up passes neither the profile nor a second port" {
+  write_env_file
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  [[ "$(up_calls)" != *COMPOSE_PROFILES* ]]
+  [[ "$(up_calls)" != *:8081* ]]
+  refute_output_contains "phpMyAdmin"
+}
+
+@test "phpmyadmin=true passes the profile and the second port on 127.0.0.1:3050, and prints the URL" {
+  write_env_file
+  write_config "phpmyadmin=true"
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  [[ "$(up_calls)" == *" -e COMPOSE_PROFILES=phpmyadmin -p 127.0.0.1:3050:8081 --runtime auto"* ]]
+  assert_output_contains "Kerghan is running at http://127.0.0.1:3000"
+  assert_output_contains "phpMyAdmin is at http://127.0.0.1:3050"
+  assert_output_contains "The first start downloads the phpMyAdmin image; 'kerghan logs' shows the progress."
+  refute_output_contains "warning"
+}
+
+@test "--phpmyadmin turns it on for one run and writes nothing to the config" {
+  write_env_file
+  run "$KERGHAN" up --phpmyadmin
+  [ "$status" -eq 0 ]
+  [[ "$(up_calls)" == *"-e COMPOSE_PROFILES=phpmyadmin -p 127.0.0.1:3050:8081"* ]]
+  [ ! -e "$CONFIG_FILE" ]
+}
+
+@test "--no-phpmyadmin overrides phpmyadmin=true" {
+  write_env_file
+  write_config "phpmyadmin=true"
+  run "$KERGHAN" up --no-phpmyadmin
+  [ "$status" -eq 0 ]
+  [[ "$(up_calls)" != *COMPOSE_PROFILES* ]]
+  [[ "$(up_calls)" != *:8081* ]]
+  [ "$(cat "$CONFIG_FILE")" = "phpmyadmin=true" ]
+}
+
+@test "a custom phpmyadmin-port and phpmyadmin-bind are published" {
+  write_env_file
+  write_config "phpmyadmin=true" "phpmyadmin-port=8081" "phpmyadmin-bind=127.0.0.2"
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  [[ "$(up_calls)" == *"-p 127.0.0.2:8081:8081"* ]]
+  assert_output_contains "phpMyAdmin is at http://127.0.0.2:8081"
+}
+
+@test "bind=0.0.0.0 never opens phpMyAdmin: its bind stays on loopback" {
+  write_env_file
+  write_config "phpmyadmin=true" "bind=0.0.0.0"
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  [[ "$(up_calls)" == *"-p 0.0.0.0:3000:80"* ]]
+  [[ "$(up_calls)" == *"-p 127.0.0.1:3050:8081"* ]]
+}
+
+@test "the up flags are accepted in any order with the others" {
+  write_env_file
+  run "$KERGHAN" up --no-auto-login --phpmyadmin -p 8080
+  [ "$status" -eq 0 ]
+  [[ "$(up_calls)" == *"-p 127.0.0.1:3050:8081"* ]]
+}
+
+# --- kerghan up: warnings ---
+
+@test "a non-loopback phpmyadmin-bind warns, with the default password also publicly known" {
+  write_env_file
+  write_config "phpmyadmin=true" "phpmyadmin-bind=0.0.0.0"
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  assert_output_contains "kerghan: warning: phpMyAdmin is published on 0.0.0.0: other machines can reach the database UI, and the MySQL password crosses the network unencrypted"
+  assert_output_contains "kerghan: warning: the MySQL password is still the default one, which is publicly known"
+  assert_output_contains "docs/agents/standalone/phpmyadmin.md"
+  [[ "$(up_calls)" == *"-p 0.0.0.0:3050:8081"* ]]
+}
+
+@test "a custom MySQL password drops the publicly-known warning, and the password is never printed" {
+  write_env_file "KERGHAN_MYSQL_PASSWORD=s3cret-value"
+  write_config "phpmyadmin=true" "phpmyadmin-bind=0.0.0.0"
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  assert_output_contains "phpMyAdmin is published on 0.0.0.0"
+  refute_output_contains "publicly known"
+  refute_output_contains "s3cret-value"
+}
+
+@test "an empty KERGHAN_MYSQL_PASSWORD counts as the default" {
+  write_env_file "KERGHAN_MYSQL_PASSWORD="
+  write_config "phpmyadmin=true" "phpmyadmin-bind=0.0.0.0"
+  run "$KERGHAN" up
+  assert_output_contains "the MySQL password is still the default one"
+}
+
+# --- kerghan up: failures before touching the instance ---
+
+@test "phpMyAdmin with variant=offline fails before touching anything" {
+  write_env_file
+  write_config "phpmyadmin=true" "variant=offline"
+  run "$KERGHAN" up
+  [ "$status" -eq 1 ]
+  assert_output_contains "kerghan: error: phpMyAdmin needs the online variant"
+  assert_output_contains "--no-phpmyadmin"
+  [ -z "$(vault_calls)" ]
+  refute_logged_prefix "docker"
+}
+
+@test "up --phpmyadmin --offline fails, and creates no kerghan.env" {
+  run "$KERGHAN" up --phpmyadmin --offline
+  [ "$status" -eq 1 ]
+  assert_output_contains "phpMyAdmin needs the online variant"
+  [ -z "$(vault_calls)" ]
+  [ ! -e "$ENV_FILE" ]
+}
+
+@test "up --no-phpmyadmin --offline works with phpmyadmin=true" {
+  write_env_file
+  write_config "phpmyadmin=true"
+  run "$KERGHAN" up --offline --no-phpmyadmin
+  [ "$status" -eq 0 ]
+}
+
+@test "phpmyadmin-port equal to the Kerghan port fails, including one given with -p" {
+  write_env_file
+  write_config "phpmyadmin=true" "phpmyadmin-port=3000"
+  run "$KERGHAN" up
+  [ "$status" -eq 1 ]
+  assert_output_contains "kerghan: error: phpmyadmin-port (3000) is the same as the Kerghan port"
+  [ -z "$(vault_calls)" ]
+  write_config "phpmyadmin=true"
+  run "$KERGHAN" up -p 3050
+  [ "$status" -eq 1 ]
+  assert_output_contains "phpmyadmin-port (3050) is the same as the Kerghan port"
+  [ -z "$(vault_calls)" ]
+}
+
+@test "the same ports are fine while phpMyAdmin is off" {
+  write_env_file
+  write_config "phpmyadmin-port=3000"
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+}
+
+@test "an explicit image-tag older than the phpMyAdmin release gets a hint and no port" {
+  write_env_file
+  write_config "phpmyadmin=true" "image-tag=$OLDER_VERSION"
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  assert_output_contains "phpMyAdmin needs image 0.14.0 or newer"
+  [[ "$(up_calls)" != *COMPOSE_PROFILES* ]]
+  [[ "$(up_calls)" != *:8081* ]]
+  refute_output_contains "phpMyAdmin is at"
+}
+
+@test "a non-semver image-tag keeps phpMyAdmin on" {
+  write_env_file
+  write_config "phpmyadmin=true" "image-tag=latest"
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  [[ "$(up_calls)" == *"-p 127.0.0.1:3050:8081"* ]]
+}
+
+# --- kerghan up: recreation ---
+
+setup_running() {
+  write_env_file
+  export STUB_VOLUME_EXISTS=1 STUB_RUNNING_IMAGE="$IMAGE" STUB_RUNNING_PORT=3000 \
+    STUB_RUNNING_HOST_IP=127.0.0.1
+}
+
+@test "nothing changes when phpMyAdmin is off and was off" {
+  setup_running
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  assert_output_contains "Kerghan is already running at http://127.0.0.1:3000"
+  [ -z "$(vault_calls)" ]
+}
+
+@test "nothing changes when phpMyAdmin is on at the same address, and the URL is printed" {
+  setup_running
+  export STUB_RUNNING_PMA=127.0.0.1:3050
+  write_config "phpmyadmin=true"
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  assert_output_contains "Kerghan is already running at http://127.0.0.1:3000"
+  assert_output_contains "phpMyAdmin is at http://127.0.0.1:3050"
+  refute_output_contains "downloads the phpMyAdmin image"
+  [ -z "$(vault_calls)" ]
+}
+
+@test "turning phpMyAdmin on recreates the instance and keeps the data volume" {
+  setup_running
+  write_config "phpmyadmin=true"
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  assert_output_contains "turning phpMyAdmin on"
+  [ "$(vault_calls | sed -n 1p)" = "vault down --name kerghan --stop-timeout 60" ]
+  [[ "$(up_calls)" == *"-e COMPOSE_PROFILES=phpmyadmin -p 127.0.0.1:3050:8081"* ]]
+  assert_output_contains "The first start downloads the phpMyAdmin image"
+  refute_logged_prefix "docker volume rm"
+}
+
+@test "turning phpMyAdmin off recreates the instance without the profile and the port" {
+  setup_running
+  export STUB_RUNNING_PMA=127.0.0.1:3050
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  assert_output_contains "turning phpMyAdmin off"
+  [ "$(vault_calls | sed -n 1p)" = "vault down --name kerghan --stop-timeout 60" ]
+  [[ "$(up_calls)" != *COMPOSE_PROFILES* ]]
+  refute_logged_prefix "docker volume rm"
+}
+
+@test "a forgotten --phpmyadmin is turned off by the next plain up" {
+  setup_running
+  export STUB_RUNNING_PMA=127.0.0.1:3050
+  run "$KERGHAN" up --phpmyadmin
+  [ -z "$(vault_calls)" ]
+  run "$KERGHAN" up
+  assert_output_contains "turning phpMyAdmin off"
+}
+
+@test "a changed phpmyadmin-port or phpmyadmin-bind moves phpMyAdmin" {
+  setup_running
+  export STUB_RUNNING_PMA=127.0.0.1:3050
+  write_config "phpmyadmin=true" "phpmyadmin-port=4000"
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  assert_output_contains "moving phpMyAdmin to 127.0.0.1:4000"
+  refute_output_contains "downloads the phpMyAdmin image"
+  : >"$STUB_LOG"
+  write_config "phpmyadmin=true" "phpmyadmin-bind=127.0.0.2"
+  run "$KERGHAN" up
+  assert_output_contains "moving phpMyAdmin to 127.0.0.2:3050"
+}
+
+@test "a changed phpmyadmin-port while phpMyAdmin is off does not recreate" {
+  setup_running
+  write_config "phpmyadmin-port=4000" "phpmyadmin-bind=127.0.0.2"
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  [ -z "$(vault_calls)" ]
+}
+
+@test "an unknown phpMyAdmin state recreates the instance" {
+  setup_running
+  export STUB_RUNNING_PMA_FAIL=1
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  assert_output_contains "phpMyAdmin state unknown; recreating..."
+  [[ "$(up_calls)" != *COMPOSE_PROFILES* ]]
+}
+
+# --- kerghan up: port conflict and failed start ---
+
+@test "a busy phpmyadmin-port warns and names phpmyadmin-port" {
+  write_env_file
+  write_config "phpmyadmin=true"
+  export STUB_LSOF_OUTPUT=$'p1\ncnginx\nn*:3050'
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  assert_output_contains "kerghan: warning: port 3050 is already in use by nginx (*:3050)"
+  assert_output_contains "kerghan: warning: phpMyAdmin is published on 127.0.0.1:3050 only"
+  assert_output_contains "kerghan: hint: set phpmyadmin-port= in ~/.kerghan/config to pick another port"
+  # The lsof stub answers for every port, so Kerghan's own port warns as well.
+  [ "$(printf '%s\n' "$output" | grep -c "is already in use")" -eq 2 ]
+}
+
+@test "a port conflict reported by vault also names phpmyadmin-port when it is on" {
+  write_env_file
+  write_config "phpmyadmin=true"
+  export STUB_VAULT_UP_EXIT=1 STUB_VAULT_UP_STDERR="port is already allocated"
+  run "$KERGHAN" up
+  [ "$status" -eq 1 ]
+  assert_output_contains "use 'kerghan up -p <port>' or set port="
+  assert_output_contains "set phpmyadmin-port= in ~/.kerghan/config"
+}
+
+@test "a failed vault up with phpMyAdmin on suggests --no-phpmyadmin" {
+  write_env_file
+  write_config "phpmyadmin=true"
+  export STUB_VAULT_UP_EXIT=1 STUB_VAULT_UP_STDERR="pull access denied"
+  run "$KERGHAN" up
+  [ "$status" -eq 1 ]
+  assert_output_contains "kerghan up --no-phpmyadmin"
+}
+
+@test "a failed vault up with phpMyAdmin off does not mention it" {
+  write_env_file
+  export STUB_VAULT_UP_EXIT=1 STUB_VAULT_UP_STDERR="pull access denied"
+  run "$KERGHAN" up
+  [ "$status" -eq 1 ]
+  refute_output_contains "phpMyAdmin"
+}
