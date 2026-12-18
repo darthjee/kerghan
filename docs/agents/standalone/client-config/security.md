@@ -18,7 +18,7 @@ be `--unset`; it is only masked.
 - **Listing:** a set secret shows `********` in the value column (the source still says `file`);
   an unset one shows `—` / `not set`, as any env key.
 - **Single read:** a set secret prints `******** (set)`; an unset one an empty line.
-- **`--show-secrets`** unmasks both (configure only; the wizard never shows them).
+- **`--show-secrets`** unmasks the secrets (configure only; the wizard never shows them).
 - **Change list** (configure output and wizard summary): a secret prints `<KEY>: changed`
   (`<KEY>: changed (generated)` for a wizard-generated password), never `old -> new`, and never
   the value. `--unset` is refused for the first three (they are generated keys, [Values](files.md#values)
