@@ -1,13 +1,14 @@
 import 'reflect-metadata';
 import { Console } from 'node:console';
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from '../../app.module.js';
+import { cliErrorMessage } from '../../core/cli/cli-error-message.js';
 import {
   formatKeyStatus,
   formatReencryptSummary,
   IntegrationsKeyRotationService,
   reencryptExitCode,
 } from '../integrations-key-rotation.service.js';
+import { IntegrationsKeysModule } from './integrations-keys.module.js';
 
 // Printed (to stderr) for a missing or unknown command.
 const USAGE = 'usage: integrations-keys <status|reencrypt>\n';
@@ -20,10 +21,11 @@ const USAGE_EXIT_CODE = 2;
 globalThis.console = new Console({ stdout: process.stderr, stderr: process.stderr });
 
 /**
- * Operator-only `KERGHAN_INTEGRATIONS_KEY` rotation CLI. Boots the same
- * `AppModule` as the server as an application context (so key validation
- * and DB config are identical), runs one command and prints its result to
- * stdout: `status` prints `<keyId> <current|previous|unknown> <count>`
+ * Operator-only `KERGHAN_INTEGRATIONS_KEY` rotation CLI. Boots the minimal
+ * `IntegrationsKeysModule` as an application context (the same key
+ * validation and DB config as the server, but none of the server's boot
+ * hooks: no workers, no issue sync, no default user), runs one command and
+ * prints its result to stdout: `status` prints `<keyId> <current|previous|unknown> <count>`
  * lines (exit 0); `reencrypt` prints
  * `reencrypted=<n> skipped_undecryptable=<n> skipped_changed=<n>` (exit 1
  * when any row was undecryptable). Never prints a key, ciphertext or secret.
@@ -36,7 +38,10 @@ async function run(command: string | undefined): Promise<number> {
     return USAGE_EXIT_CODE;
   }
 
-  const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
+  const app = await NestFactory.createApplicationContext(IntegrationsKeysModule, {
+    logger: false,
+    abortOnError: false,
+  });
 
   try {
     const rotation = app.get(IntegrationsKeyRotationService);
@@ -60,6 +65,6 @@ run(process.argv[2])
   })
   .catch((err: unknown) => {
     // Message only: a driver error object may carry query parameters (ciphertexts).
-    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(`${cliErrorMessage(err)}\n`);
     process.exitCode = 1;
   });

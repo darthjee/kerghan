@@ -56,6 +56,12 @@ one `<keyId> <current|previous|unknown> <count>` line per key id, so you can tel
 key no longer protects any row. Neither command ever prints a key, a ciphertext or a secret. In
 production (Render), `dist/` is already built: run them from a shell on the backend service.
 
+Both commands boot a minimal module, not the whole application: they validate only the
+integrations keys (which must still differ from `KERGHAN_SECRET_KEY`), not the other settings
+(OAuth App, GitHub App, default user, mail, and so on), and they run none of the server's boot
+steps (workers, issue sync, default user). They fail at once, without retrying, when the database
+is unreachable, so run them again if MySQL is still starting.
+
 **Routine rotation.** Use this only when the old key is *not* suspected to be compromised:
 
 1. Generate a new key with `openssl rand -base64 32`.

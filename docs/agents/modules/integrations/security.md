@@ -87,6 +87,10 @@ format validation).
     `skipped_undecryptable` is above 0, otherwise `0`. Skipped rows are logged by uuid.
   - Neither command prints a key, a ciphertext or a secret. Both are operator-only: they read
     every user's rows, and are never reachable from a request.
+  - Both boot a minimal module (`IntegrationsKeysModule`, on the shared `CliBaseModule`), never
+    `AppModule`. They start no workers, enqueue no issue sync and never touch the default user, so
+    `status` really is read-only and they are safe to run next to a live server. The key set comes
+    from the same provider as the server's, so both validate the keys the same way.
   - Re-encryption is never an automatic boot step. The operator procedure is in
     [Rotating `KERGHAN_INTEGRATIONS_KEY`](../../environment-variables/key-rotation.md#rotating-kerghan_integrations_key).
 

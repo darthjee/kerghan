@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { FactoryProvider } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 // Env var holding the AES-256-GCM key that encrypts every integration secret.
@@ -122,6 +123,17 @@ export function buildIntegrationsKeys(configService: ConfigService): Integration
 
   return integrationsKeySetOf(current, previous);
 }
+
+/**
+ * The one provider definition of the validated key set, shared by
+ * `IntegrationsModule` and the `integrations-keys` CLI module so the server
+ * and the CLI cannot validate keys differently.
+ */
+export const integrationsKeyProvider: FactoryProvider<IntegrationsKey> = {
+  provide: INTEGRATIONS_KEY,
+  inject: [ConfigService],
+  useFactory: buildIntegrationsKeys,
+};
 
 /**
  * Splits and cleans the previous-keys list.
