@@ -1147,8 +1147,8 @@ compare_number() {
 # --- Shared config/env writer ---------------------------------------------
 # The layer `kerghan configure` (and `kerghan wizard`) uses to read, validate
 # and write ~/.kerghan/config and ~/.kerghan/kerghan.env. It never calls vault;
-# the only Docker call is volume_exists, when kerghan.env is missing and an env
-# key is written. Docs: docs/agents/standalone/client-config.md (hub) and its pages under client-config/.
+# the only Docker calls are volume_exists, when kerghan.env is missing and an env
+# key is written, and when KERGHAN_MYSQL_PASSWORD is changed (warn_mysql_password_change). Docs: docs/agents/standalone/client-config.md (hub) and its pages under client-config/.
 
 # CONFIG_KEYS - the known ~/.kerghan/config keys, in listing order.
 CONFIG_KEYS="port variant runtime stop-timeout image-tag auto-login bind restart-on-update file-logs log-dir phpmyadmin phpmyadmin-port phpmyadmin-bind"
@@ -1720,7 +1720,9 @@ validate_value() {
 # written, reporting every problem on stderr; returns 1 when any fails. Needs
 # read_settings. <force> is true when the two secrets may be set. The only
 # Docker call is volume_exists, when kerghan.env is missing and the batch sets
-# an env key.
+# an env key (warn_mysql_password_change, run by cmd_configure, adds the other).
+# KERGHAN_MYSQL_PASSWORD cannot be unset: the stack would fall back to the
+# default password, which may not match the database.
 batch_validate() {
   local force="$1" ok=0 i=0 key action value config_keys n k
   while [ "$i" -lt "${#BATCH_KEYS[@]}" ]; do
@@ -1730,7 +1732,11 @@ batch_validate() {
     i=$((i + 1))
     if [ "$action" = "unset" ]; then
       if is_env_key "$key"; then
-        if in_list "$key" "$DEFAULT_ENV_KEYS"; then
+        if [ "$key" = "KERGHAN_MYSQL_PASSWORD" ]; then
+          error "$key cannot be unset: without it the database password falls back to the default one, which may not match the database"
+          hint "set the value the database uses instead: kerghan configure $key=-"
+          ok=1
+        elif in_list "$key" "$DEFAULT_ENV_KEYS"; then
           error "$key cannot be unset: 'kerghan up' and 'kerghan update-env' would generate it again"
           ok=1
         fi
@@ -4379,9 +4385,39 @@ confirm_force() {
   exit 1
 }
 
+# warn_mysql_password_change - after batch_validate, warns when the batch
+# changes the effective KERGHAN_MYSQL_PASSWORD while the data volume exists:
+# MySQL fixed its password when the volume was created, so the new value breaks
+# the backend's connection until the password is changed inside MySQL too. The
+# effective value is the file's (`kerghan` without a usable line), compared
+# before batch_apply because the change list masks it. Prints nothing when the
+# value does not change, when kerghan.env does not exist yet, or for any other
+# key; the only key that makes a Docker call (volume_exists). Never prints a value.
+warn_mysql_password_change() {
+  local new current
+  batch_index KERGHAN_MYSQL_PASSWORD || return 0
+  [ "${BATCH_ACTIONS[BI]}" = "set" ] || return 0
+  [ "$ER_EXISTS" = "true" ] || return 0
+  new="${BATCH_VALUES[BI]}"
+  [ -n "$new" ] || new="kerghan"
+  current="kerghan"
+  if env_key_index KERGHAN_MYSQL_PASSWORD; then
+    if [ "${ER_KINDS[EKI]}" = "bare" ]; then
+      current=""
+    elif [ -n "${ER_VALUES[EKI]}" ]; then
+      current="${ER_VALUES[EKI]}"
+    fi
+  fi
+  [ "$current" != "$new" ] || return 0
+  volume_exists || return 0
+  warn "the database keeps its current password until it is also changed inside MySQL; with the new value in $ENV_FILE the backend cannot connect to it"
+  hint "change the MySQL password first, then run this command (see $PHPMYADMIN_DOCS_URL)"
+}
+
 # cmd_configure - `kerghan configure`: list, read one key, or set / unset
 # keys (all or nothing) through the shared writer. Never calls vault; the only
-# Docker call is the volume check when kerghan.env is missing.
+# Docker calls are the volume check when kerghan.env is missing and the one of
+# warn_mysql_password_change.
 cmd_configure() {
   local force=false bare="" bare_count=0 stdin_index="" key value i
   SHOW_SECRETS=false
@@ -4446,6 +4482,7 @@ cmd_configure() {
   done
   batch_validate "$force" || exit 1
   confirm_force
+  warn_mysql_password_change
   batch_apply || exit 1
   batch_report
 }
