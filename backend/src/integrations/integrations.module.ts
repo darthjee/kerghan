@@ -23,7 +23,6 @@ import { IntegrationTestCooldownService } from './integration-test-cooldown.serv
 import { IntegrationsEncryptionService } from './integrations-encryption.service.js';
 import { IntegrationsGithubIssueWriter } from './integrations-github-issue-writer.service.js';
 import { IntegrationsGithubService } from './integrations-github.service.js';
-import { IntegrationsKeyRotationService } from './integrations-key-rotation.service.js';
 import { integrationsKeyProvider } from './integrations-key.js';
 import { IntegrationsController } from './integrations.controller.js';
 import { IntegrationsService } from './integrations.service.js';
@@ -58,9 +57,7 @@ import { PatStrategy } from './types/pat/pat.strategy.js';
  * `integrations_github_app_states`;
  * `integrations.user_id` carries the project's only physical cross-module FK (`ON DELETE CASCADE` to
  * `auth_users`), declared in its migration only. Exports
- * `IntegrationsKeyRotationService`, for the operator-only
- * `integrations-keys` CLI's application context (never used by a request),
- * and `IntegrationsGithubService`, the fixed `GET`-only GitHub repo
+ * `IntegrationsGithubService`, the fixed `GET`-only GitHub repo
  * operations other modules use (imported through
  * `integrations-github.public.ts`; no credential ever leaves the module).
  * Its GitHub repo client, installation-token cache and unauthenticated
@@ -128,7 +125,6 @@ import { PatStrategy } from './types/pat/pat.strategy.js';
     IntegrationCredentialService,
     IntegrationConnectionTestService,
     IntegrationsService,
-    IntegrationsKeyRotationService,
     OauthStateService,
     OauthAppEnabledGuard,
     OauthAppFlowService,
@@ -138,7 +134,7 @@ import { PatStrategy } from './types/pat/pat.strategy.js';
     GithubAppFlowService,
     GithubAppEnabledGuard,
   ],
-  exports: [IntegrationsKeyRotationService, IntegrationsGithubService, IntegrationsGithubIssueWriter],
+  exports: [IntegrationsGithubService, IntegrationsGithubIssueWriter],
 })
 // NestJS module classes are intentionally empty; all behavior lives in @Module().
 // eslint-disable-next-line @typescript-eslint/no-extraneous-class
