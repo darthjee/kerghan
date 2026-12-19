@@ -8,9 +8,9 @@ A tool for monitoring github issues
 
 ![kerghan](https://raw.githubusercontent.com/darthjee/kerghan/main/kerghan.png)
 
-**Current Version:** [0.13.0](https://github.com/darthjee/kerghan/releases/tag/0.13.0)
+**Current Version:** [0.14.0](https://github.com/darthjee/kerghan/releases/tag/0.14.0)
 
-**Next Release:** [0.13.1](https://github.com/darthjee/kerghan/compare/0.13.0...main)
+**Next Release:** [0.14.1](https://github.com/darthjee/kerghan/compare/0.14.0...main)
 
 ## About
 
