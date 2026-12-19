@@ -17,7 +17,7 @@ The word lists follow `standalone/bin/kerghan`.
 
 ### Top level and commands
 
-Top level offers `up`, `down`, `logs`, `status`, `compose`, `reset`, `update`, `update-env`, `configure`, `wizard`, `version`, `completion`, `help`, `-h` and `--help`. `help` aliases are top-level only.
+Top level offers `up`, `down`, `logs`, `status`, `diagnose`, `compose`, `make-admin`, `reset`, `update`, `update-env`, `configure`, `wizard`, `version`, `completion`, `help`, `-h` and `--help`. `help` aliases are top-level only.
 
 | Command | Candidates |
 |---------|------------|
@@ -27,7 +27,7 @@ Top level offers `up`, `down`, `logs`, `status`, `compose`, `reset`, `update`, `
 | `wizard` | `--advanced` |
 | `completion` | `bash` as its first argument only |
 | `configure` | flags and setting keys below |
-| `down`, `status`, `compose`, `reset`, `update-env`, `version`, `help` | nothing |
+| `down`, `status`, `diagnose`, `compose`, `make-admin`, `reset`, `update-env`, `version`, `help` | nothing (`make-admin` never completes usernames) |
 
 Flags already on the line are removed from suggestions. Aliases count as one option (`-p` and `--port`), and mutually exclusive pairs are treated as one choice (`--auto-login`/`--no-auto-login`, `--phpmyadmin`/`--no-phpmyadmin` and `--restart`/`--no-restart`). `configure --unset` may repeat. The hidden `update --finish` step is accepted by the client but excluded from completion.
 
@@ -77,9 +77,9 @@ Rejected alternatives: generating all commands/flags would require rewriting dis
 | `wizard` | Any `wizard` position | `--advanced` unless already on the line |
 | `completion-first` | First `completion` argument | `bash` |
 | `completion-later` | Later `completion` argument | Nothing |
-| `no-args` | `down`, `status`, `compose`, `reset`, `update-env`, `version`, `help` | Nothing |
+| `no-args` | `down`, `status`, `diagnose`, `compose`, `make-admin`, `reset`, `update-env`, `version`, `help` | Nothing |
 
-For `up`, the word after `-p`, `--port` or `--bind` is an argument, never a flag. `compose` passes arguments through and has no completion; `logs` accepts only `-f`.
+For `up`, the word after `-p`, `--port` or `--bind` is an argument, never a flag. `compose` passes arguments through and has no completion; `make-admin` takes a username, which is never completed (no username and no filename); `logs` accepts only `-f`.
 
 ### `configure`
 

@@ -68,6 +68,7 @@ pending ──approve──▶ approved
 | Action | From | To | Rule |
 |---|---|---|---|
 | Approve | `pending` only | `approved` | Strict: any other status is refused with `422 USER_NOT_PENDING` |
+| Make admin (command) | `pending` or `approved` | `approved` | Operator-only, not an API route: a `pending` user becomes `approved` and an admin in one write; `denied` is refused |
 | Deny | any (`pending`, `approved`, `denied`) | `denied` | Lenient: denying an already `denied` user succeeds, leaves the status as it is, and still revokes the sessions |
 
 **Why strict approve and lenient deny:** deny covers both "reject" (from `pending`) and "ban"
@@ -77,7 +78,10 @@ concurrent deny can never be overwritten by an approve.
 
 - **`denied` is final**: no transition leaves it. There is no un-deny through the API; the only
   way back is a DB change.
-- Status changes **only** through approve and deny. The admin edit route
+- Status changes **only** through approve, deny and the `make-admin` command
+  (`pending` to `approved` only; see [First admin](admin-and-events.md)). **Why the command
+  approves:** with approval required and no admin yet, nobody could approve the first admin.
+  `denied` stays final: the command refuses a denied user. The admin edit route
   (`POST /admin/users/:id/edit.json`), My Account (`PATCH /auth/account.json`), password reset
   and every other write path never change `status`.
 - No automatic transition: turning `KERGHAN_USER_APPROVAL_REQUIRED` on or off changes no

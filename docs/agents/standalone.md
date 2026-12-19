@@ -27,8 +27,9 @@ The goal is one artifact that runs all of Kerghan for self-hosting and local use
 box, a new installation opens already logged in as an admin: the client writes a
 [default user](modules/auth/default-user.md) to `kerghan.env` and turns automatic login on,
 published on `127.0.0.1` only (see [`auto-login` and `bind`](standalone/config-files.md#config-format)).
-An optional, off-by-default [phpMyAdmin](standalone/phpmyadmin.md) container lets the owner inspect and
-change data (for example to make a user an admin).
+`kerghan make-admin <username>` makes an existing user an admin on the running instance (see
+[client.md](standalone/client.md#make-admin)). An optional, off-by-default
+[phpMyAdmin](standalone/phpmyadmin.md) container lets the owner inspect and change data in general.
 
 ### Why Vault
 

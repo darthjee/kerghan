@@ -23,6 +23,7 @@ const config: Config = {
     // `IntegrationsKeyRotationService`).
     '!main.ts',
     '!integrations/cli/**',
+    '!auth/cli/**',
     '!app.module.ts',
     '!mail/mail.module.ts',
     '!database/**',

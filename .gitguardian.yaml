@@ -88,3 +88,21 @@ secret:
       match: "0ldPassw0rdXyz\""
     - name: Same phpMyAdmin bats fixture (issue #728), as captured with its closing quote
       match: "KERGHAN_MYSQL_PASSWORD=0ldPassw0rdXyz\""
+    - name: Standalone smoke-test throwaway password (issue #729) — generated per run in standalone/scripts/smoke_test.sh for a user registered on the disposable smoke-test container, never a real credential
+      match: Smoke-pw-$(date +%s)-$RUN_ID
+    - name: Same smoke-test password (issue #729), as captured with its assignment and quotes
+      match: password="Smoke-pw-$(date +%s)-$RUN_ID"
+    - name: Same smoke-test password (issue #729), the fixed prefix only
+      match: Smoke-pw-
+    - name: Same smoke-test password (issue #729), the fixed prefix up to the command substitution
+      match: Smoke-pw-$(date
+    - name: Same smoke-test password (issue 729), as captured with its closing quote
+      match: Smoke-pw-$(date +%s)-$RUN_ID"
+    - name: Same smoke-test password (issue 729), the part after the fixed prefix
+      match: $(date +%s)-$RUN_ID
+    - name: Same smoke-test password (issue 729), the part after the fixed prefix with its closing quote
+      match: $(date +%s)-$RUN_ID"
+    - name: Same smoke-test password (issue 729), with the assignment but no closing quote
+      match: password="Smoke-pw-$(date +%s)-$RUN_ID
+    - name: Same smoke-test password (issue 729), the whole line with its indentation
+      match: '  password="Smoke-pw-$(date +%s)-$RUN_ID"'

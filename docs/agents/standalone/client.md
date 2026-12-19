@@ -12,6 +12,7 @@ kerghan logs [-f]                       # show (or follow) the logs
 kerghan status                          # show the instance state
 kerghan diagnose                        # check the instance end to end (read-only); see client-diagnose.md
 kerghan compose <args>                  # docker compose inside the instance, e.g. compose exec mysql sh
+kerghan make-admin [--] <username>      # make an existing user an admin on the running instance
 kerghan reset                           # wipe all data, asks for confirmation
 kerghan update [VERSION] [--force] [--yes] [--[no-]restart]
                                         # update the client and the image to VERSION (default: the latest release)
@@ -211,6 +212,40 @@ installer setup, security, stable contracts, testing, required tests):
 updates the completion in the same PR (see
 [Definition of Done for PRs](../contributing.md#definition-of-done-for-prs));
 `standalone/test/completion_sync.bats` enforces it.
+
+#### `make-admin`
+
+`kerghan make-admin <username>` promotes an existing user to admin on the running instance
+(`cmd_make_admin`). The change applies on the user's next request, with no new login.
+
+- **Arguments:** exactly one non-empty username, taken verbatim. A name that starts with `-` needs
+  `--` first (`kerghan make-admin -- -bob`); without it, an argument starting with `-` is an unknown
+  option. A missing, empty or extra argument is a usage error (exit 2, nothing is run). It does not
+  load `~/.kerghan/config`, so a broken config never blocks it.
+- **What it runs:** the backend command `dist/auth/cli/make-admin.js`
+  ([First admin](../modules/auth/admin-and-events.md#admin-authorization), which holds the rules) in
+  the `kerghan` container, through `vault compose exec -T kerghan sh -c '<constant script>' sh
+  <username>`. The username is a positional parameter of that constant script, never part of the
+  script text, so spaces, quotes and shell syntax in it do nothing. The script first checks that
+  the file exists; if not, it exits 10.
+- **Output:** the backend's result line (stdout) or error line (stderr) is shown unchanged; the
+  client only adds hints on stderr.
+- **Not running:** `kerghan: error: Kerghan is not running`, with the hint to run `kerghan up`
+  (exit 1, no `vault compose` call).
+- **Exit codes:** 0 on success (promoted, or already an admin). Every failure exits 1, with these
+  hints by the backend's exit code:
+
+  | Backend code | Meaning | Client adds |
+  |---|---|---|
+  | 3 | the default user, not an admin | the hint to run `kerghan configure KERGHAN_DEFAULT_USER_ADMIN=true`, then `kerghan down && kerghan up` (a boot resets the default user's flag from the environment) |
+  | 4 | user not found | nothing |
+  | 5 | user is `denied` | nothing |
+  | 10 | the running image has no `make-admin` script (an older `image-tag`, or a client updated without restarting) | an error, and the hint to run `kerghan update`, or to restart the instance on the current image |
+  | anything else | database or configuration failure, container not ready | the hint to run `kerghan diagnose` |
+
+  The client itself only exits 0, 1 or 2.
+- **Not recorded:** the command runs in its own process, so promotions are not written to the
+  container log.
 
 ### Advertised URL
 

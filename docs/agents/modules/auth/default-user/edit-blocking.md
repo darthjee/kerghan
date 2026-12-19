@@ -27,6 +27,10 @@ blocked.
   - `POST /admin/users/:id/recovery-link.json` and
     `POST /admin/users/:id/send-recovery-email.json` (`AdminService`);
   - `POST /admin/users/:id/deny.json` (`AdminService.denyUser`, the `status` field);
+  - the `make-admin` command (`AdminPromotionService`, run by an operator, not an HTTP route):
+    it refuses the default user when it is not an admin (exit code 3), identifying it by id. An
+    already-admin default user succeeds without a write; see
+    [First admin](../admin-and-events.md);
   - any future write path (see [Future write paths](#future-write-paths)).
 
 A blocked write answers `409 DEFAULT_USER_MANAGED` with the message
@@ -159,7 +163,8 @@ None of these endpoints has an abuse guard, so there is no counter interaction.
 
 ### Future write paths
 
-- No endpoint edits `is_admin` today; only boot sync writes it.
+- No endpoint edits `is_admin` today; only boot sync and the `make-admin` command write it (the
+  command never writes the default user's row).
 - `status` is written only by boot sync (forced `approved`) and by the admin approve and deny
   routes; deny is refused for the default user, and approve never applies (it is always
   `approved`, so approve answers `422 USER_NOT_PENDING`).

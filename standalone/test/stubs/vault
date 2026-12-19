@@ -7,7 +7,16 @@
 #   STUB_MIG_FAIL         step of the MySQL migration that fails: stop,
 #                         legacy_up, legacy_health, dump, restore, start,
 #                         health or count (unset: none)
+#   STUB_MAKE_ADMIN_EXIT    exit code of the make-admin call (`compose ... exec
+#                         -T kerghan sh -c '...make-admin...'`, default 0)
+#   STUB_MAKE_ADMIN_STDOUT  text printed on stdout by that call
+#   STUB_MAKE_ADMIN_STDERR  text printed on stderr by that call
+# Every call also appends its arguments to "$STUB_LOG.args", one line per call,
+# each argument in [brackets], so the argument boundaries stay visible (the
+# main log joins them with spaces).
 echo "vault $*" >>"$STUB_LOG"
+printf '[%s]' "$@" >>"$STUB_LOG.args"
+echo >>"$STUB_LOG.args"
 echo "$PWD" >>"$STUB_LOG.pwd"
 if [ "${1:-}" = "up" ] && [ "${STUB_VAULT_UP_EXIT:-0}" != "0" ]; then
   if [ -n "${STUB_VAULT_UP_STDERR:-}" ]; then
@@ -23,6 +32,11 @@ if [ "${1:-}" = "compose" ]; then
 kerghan running
 mysql running healthy}"
       exit 0
+      ;;
+    *"exec -T kerghan sh -c"*"make-admin"*)
+      [ -z "${STUB_MAKE_ADMIN_STDOUT:-}" ] || echo "$STUB_MAKE_ADMIN_STDOUT"
+      [ -z "${STUB_MAKE_ADMIN_STDERR:-}" ] || echo "$STUB_MAKE_ADMIN_STDERR" >&2
+      exit "${STUB_MAKE_ADMIN_EXIT:-0}"
       ;;
     *" stop kerghan"*) [ "$fail_step" = "stop" ] && exit 1 ;;
     *"up -d mysql-legacy"*) [ "$fail_step" = "legacy_up" ] && exit 1 ;;
