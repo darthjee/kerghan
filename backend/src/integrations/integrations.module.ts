@@ -24,7 +24,7 @@ import { IntegrationsEncryptionService } from './integrations-encryption.service
 import { IntegrationsGithubIssueWriter } from './integrations-github-issue-writer.service.js';
 import { IntegrationsGithubService } from './integrations-github.service.js';
 import { IntegrationsKeyRotationService } from './integrations-key-rotation.service.js';
-import { buildIntegrationsKeys, INTEGRATIONS_KEY } from './integrations-key.js';
+import { integrationsKeyProvider } from './integrations-key.js';
 import { IntegrationsController } from './integrations.controller.js';
 import { IntegrationsService } from './integrations.service.js';
 import { buildGithubAppConfig, GITHUB_APP_CONFIG } from './types/github-app/github-app-config.js';
@@ -83,11 +83,7 @@ import { PatStrategy } from './types/pat/pat.strategy.js';
   ])],
   controllers: [OauthAppController, GithubAppController, IntegrationsController],
   providers: [
-    {
-      provide: INTEGRATIONS_KEY,
-      inject: [ConfigService],
-      useFactory: buildIntegrationsKeys,
-    },
+    integrationsKeyProvider,
     {
       provide: OAUTH_APP_CONFIG,
       inject: [ConfigService],
