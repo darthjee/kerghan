@@ -126,6 +126,7 @@ See [docs/agents/standalone/client-completion.md](docs/agents/standalone/client-
 kerghan up              # starts Kerghan on http://127.0.0.1:3000
 kerghan up -p 8080      # on another port
 kerghan up --offline    # with the offline image
+kerghan make-admin bob  # make the existing user "bob" an admin (use -- before a name starting with -)
 ```
 
 To use Kerghan from other machines on your LAN, see
@@ -134,8 +135,7 @@ To use Kerghan from other machines on your LAN, see
 On macOS, ports 5000 and 7000 are taken by the AirPlay Receiver; `kerghan up` warns about it (see
 [the caveat](docs/agents/standalone/release-and-caveats.md#caveats)).
 
-phpMyAdmin is an optional database UI, off by default (for example to make a user an admin: see
-[First admin](docs/agents/modules/auth/admin-and-events.md#admin-authorization)). Turn it on with
+phpMyAdmin is an optional database UI, off by default. Turn it on with
 `kerghan up --phpmyadmin` for one run, or `kerghan configure phpmyadmin=true` (online variant only);
 it is published on `http://127.0.0.1:3050` (`phpmyadmin-port`, `phpmyadmin-bind`), you log in as
 `kerghan` with the MySQL password and `root` is refused. See

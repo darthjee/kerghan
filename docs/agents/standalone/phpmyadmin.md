@@ -7,8 +7,9 @@ of `standalone/bin/kerghan`, and `standalone/vault/phpmyadmin/kerghan.php`.
 
 ## What it is for
 
-Some changes can only be made directly in the database. The main example is making a user an
-admin: there is no admin-provisioning endpoint or CLI, only an `UPDATE` on `auth_users` (see
+Some changes can only be made directly in the database, and this gives the owner general data
+access to inspect and change it. Making a user an admin is not one of them: use
+[`kerghan make-admin`](client.md#make-admin) (see
 [First admin](../modules/auth/admin-and-events.md#admin-authorization)). MySQL is internal to the
 Vault container and never published, so without this the owner has to run SQL through nested
 containers.
