@@ -1,9 +1,9 @@
 import { AdminPromotionService } from '../admin-promotion.service.js';
 import { DefaultUserConfig, DefaultUserSettings } from '../default-user.config.js';
 import { User } from '../entities/user.entity.js';
-import { createInMemoryRepo } from './support/in-memory-repo.js';
-import { ENABLED_DEFAULT_USER_SETTINGS } from './support/default-user-service-harness.js';
 import { useInsensitiveUsernameCollation } from './support/default-user-e2e.js';
+import { ENABLED_DEFAULT_USER_SETTINGS } from './support/default-user-service-harness.js';
+import { createInMemoryRepo } from './support/in-memory-repo.js';
 
 type Repo = ReturnType<typeof createInMemoryRepo<User>>;
 

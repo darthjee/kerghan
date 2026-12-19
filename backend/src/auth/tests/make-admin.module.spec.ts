@@ -1,10 +1,10 @@
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken } from '@nestjs/typeorm';
+import { IssuesSyncBootstrap } from '../../issues/issues-sync.bootstrap.js';
+import { WorkersService } from '../../workers/workers.service.js';
 import { AdminPromotionService } from '../admin-promotion.service.js';
 import { MakeAdminModule } from '../cli/make-admin.module.js';
 import { DefaultUserService } from '../default-user.service.js';
-import { IssuesSyncBootstrap } from '../../issues/issues-sync.bootstrap.js';
-import { WorkersService } from '../../workers/workers.service.js';
 import { User } from '../entities/user.entity.js';
 
 // Boots `MakeAdminModule` with the MySQL connection replaced by a fake data
@@ -15,6 +15,7 @@ describe('MakeAdminModule', () => {
     const repository = { findOneBy: jest.fn(), update: jest.fn() };
     const dataSource = {
       isInitialized: true,
+      entityMetadatas: [],
       options: {},
       getRepository: jest.fn(() => repository),
       destroy: jest.fn(),

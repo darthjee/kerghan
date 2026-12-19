@@ -83,26 +83,26 @@ export function failureReport(error: unknown): MakeAdminReport {
  */
 export function reportPromotion(result: AdminPromotionResult, requested: string): MakeAdminReport {
   switch (result.outcome) {
-  case 'promoted':
-    return ok(`${quoteUsername(result.username)} is now an admin`);
-  case 'approved_and_promoted':
-    return ok(`${quoteUsername(result.username)} was pending: approved and made an admin`);
-  case 'already_admin':
-    return ok(`${quoteUsername(result.username)} is already an admin`);
-  case 'default_user':
-    return error(
-      `${quoteUsername(result.username)} is the default user and is not an admin`,
-      MakeAdminExitCode.DEFAULT_USER,
-    );
-  case 'denied':
-    return error(`${quoteUsername(result.username)} is denied and cannot be made an admin`, MakeAdminExitCode.DENIED);
-  case 'conflict':
-    return error(
-      `${quoteUsername(result.username)} was changed by someone else meanwhile: nothing was changed`,
-      MakeAdminExitCode.FAILURE,
-    );
-  case 'not_found':
-    return error(`user ${quoteUsername(requested)} not found`, MakeAdminExitCode.NOT_FOUND);
+    case 'promoted':
+      return ok(`${quoteUsername(result.username)} is now an admin`);
+    case 'approved_and_promoted':
+      return ok(`${quoteUsername(result.username)} was pending: approved and made an admin`);
+    case 'already_admin':
+      return ok(`${quoteUsername(result.username)} is already an admin`);
+    case 'default_user':
+      return error(
+        `${quoteUsername(result.username)} is the default user and is not an admin`,
+        MakeAdminExitCode.DEFAULT_USER,
+      );
+    case 'denied':
+      return error(`${quoteUsername(result.username)} is denied and cannot be made an admin`, MakeAdminExitCode.DENIED);
+    case 'conflict':
+      return error(
+        `${quoteUsername(result.username)} was changed by someone else meanwhile: nothing was changed`,
+        MakeAdminExitCode.FAILURE,
+      );
+    case 'not_found':
+      return error(`user ${quoteUsername(requested)} not found`, MakeAdminExitCode.NOT_FOUND);
   }
 }
 
