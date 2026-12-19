@@ -23,6 +23,9 @@
 #   STUB_RUNNING_ENV_FAIL=1  inspecting its .Config.Env fails (exit 1)
 #   STUB_DOCKER_INFO_EXIT  exit code of `docker info` (default 0)
 #   STUB_DOCKER_PULL_EXIT  exit code of `docker pull` (default 0)
+#   STUB_VOLUME_LS_FAIL=1  `docker volume ls` fails (exit 1)
+#   STUB_VOLUME_INSPECT_FAIL=1  `docker volume inspect` fails although the
+#                          volume exists (a failing Docker call)
 #   STUB_LEGACY_VOLUME=1   the inner mysql-data volume (MySQL 9.x data) exists
 #   STUB_LEGACY_EMPTY=1    ... but holds no MySQL data directory
 #   STUB_LEGACY_RM_EXIT    exit code of removing the inner volume (default 0)
@@ -58,7 +61,19 @@ if [ "${1:-}" = "exec" ] && [ "${2:-}" = "vault-kerghan" ]; then
   esac
 fi
 case "${1:-} ${2:-}" in
+  "volume ls")
+    if [ "${STUB_VOLUME_LS_FAIL:-0}" = "1" ]; then
+      echo "Error: cannot list volumes" >&2
+      exit 1
+    fi
+    [ "${STUB_VOLUME_EXISTS:-0}" = "1" ] && echo "vault-kerghan-data"
+    exit 0
+    ;;
   "volume inspect")
+    if [ "${STUB_VOLUME_INSPECT_FAIL:-0}" = "1" ]; then
+      echo "Error: cannot inspect" >&2
+      exit 1
+    fi
     [ "${STUB_VOLUME_EXISTS:-0}" = "1" ] && exit 0
     echo "Error: No such volume: $3" >&2
     exit 1

@@ -3401,10 +3401,50 @@ complete -o nospace -F _kerghan kerghan
 COMPLETION
 }
 
+# reset_password_is_default - kerghan.env (as read by read_env_file) gives
+# KERGHAN_MYSQL_PASSWORD no line, an empty value or `kerghan`: the well-known
+# default. The last line wins. A bare KERGHAN_MYSQL_PASSWORD line takes its value
+# from the environment, so it is never the default here (unlike
+# mysql_password_is_default).
+reset_password_is_default() {
+  env_key_index KERGHAN_MYSQL_PASSWORD || return 0
+  [ "${ER_KINDS[EKI]}" = "value" ] || return 1
+  [ -z "${ER_VALUES[EKI]}" ] || [ "${ER_VALUES[EKI]}" = "kerghan" ]
+}
+
+# reset_replace_mysql_password - after the data volume is confirmed gone, gives
+# a kerghan.env whose MySQL password is the default (reset_password_is_default)
+# a generated one, through the batch writer (atomic, mode 600, symlinks written
+# through, repeated lines collapsed). Returns 0 only when it replaced the value.
+# Leaves a missing file (the next up generates it), a custom value and a bare
+# line alone. When generating or writing fails it warns and leaves the file
+# unchanged: the old value works on the new volume. Never prints the value.
+reset_replace_mysql_password() {
+  [ -e "$ENV_FILE" ] || return 1
+  if [ ! -r "$ENV_FILE" ] || [ -d "$ENV_FILE" ]; then
+    warn "$ENV_FILE cannot be read; the database password was not changed"
+    return 1
+  fi
+  read_settings
+  reset_password_is_default || return 1
+  local value
+  # Explicit: bash clears set -e inside command substitutions.
+  if ! value="$(default_env_value KERGHAN_MYSQL_PASSWORD)"; then
+    warn "could not generate a database password; the one in $ENV_FILE was not changed"
+    return 1
+  fi
+  batch_reset
+  batch_add set KERGHAN_MYSQL_PASSWORD "$value"
+  if ! batch_apply; then
+    warn "could not write the new database password; the one in $ENV_FILE was not changed"
+    return 1
+  fi
+}
+
 cmd_reset() {
   [ "$#" -eq 0 ] || usage_error "unknown option '$1'"
   load_config
-  local answer=""
+  local answer="" gone=false volume_listing
   printf 'This deletes all Kerghan data (%s). Continue? [y/N] ' "$VOLUME" >&2
   read -r answer || true
   answer="$(printf '%s' "$answer" | tr '[:upper:]' '[:lower:]')"
@@ -3420,10 +3460,27 @@ cmd_reset() {
   if docker volume inspect "$VOLUME" >/dev/null 2>&1; then
     docker volume rm "$VOLUME" >/dev/null
     echo "Removed volume $VOLUME."
+    gone=true
+  elif volume_listing="$(docker volume ls -q 2>/dev/null)"; then
+    # A failed inspect alone is not a confirmation: it also fails when Docker does.
+    if printf '%s\n' "$volume_listing" | grep -qxF -- "$VOLUME"; then
+      warn "could not confirm that volume $VOLUME is gone: it is listed but cannot be inspected"
+    else
+      echo "Volume $VOLUME does not exist."
+      gone=true
+    fi
   else
-    echo "Volume $VOLUME does not exist."
+    warn "could not check whether volume $VOLUME exists"
   fi
-  echo "Kerghan data wiped; $ENV_FILE was kept."
+
+  if [ "$gone" != "true" ]; then
+    [ ! -e "$ENV_FILE" ] || warn "the database password in $ENV_FILE was not changed"
+    echo "Kerghan data wiped; $ENV_FILE was kept."
+  elif reset_replace_mysql_password; then
+    echo "Kerghan data wiped; $ENV_FILE was kept, with a newly generated database password."
+  else
+    echo "Kerghan data wiped; $ENV_FILE was kept."
+  fi
 }
 
 # env_file_has_key <key> - kerghan.env has any line for <key>: KEY=value,
