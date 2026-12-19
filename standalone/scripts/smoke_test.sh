@@ -67,6 +67,13 @@
 # checks that Apache error-log lines (Tent's own messages included), in tent.log
 # and in `docker compose logs tent`, hold neither a request's Referer nor its
 # query string.
+#
+# It also checks `kerghan make-admin`'s backend command in both variants: it
+# registers a user, promotes it with `docker compose exec kerghan node
+# dist/auth/cli/make-admin.js` and checks that the user's existing session (no
+# new login) now reports an admin, that promoting again says "already an
+# admin" and that an unknown user exits 4. The inner kerghan image must hold the
+# command; an image published before it fails this check.
 set -euo pipefail
 
 IMAGE="${IMAGE:-darthjee/kerghan-standalone:dev}"
@@ -523,6 +530,79 @@ check_log_files() {
   [ "$(file_mode "$LOG_DIR")" = "700" ] || fail "$LOG_DIR is not mode 700"
 }
 
+# smoke_post <path> <cookie value> <json body> - POSTs <body> to <path> with the
+# Origin header OriginGuard expects, sending <cookie value> as the refresh_token
+# cookie when it is not empty. Prints the response headers, a blank line and the
+# body. The cookie is sent by hand, not through a cookie jar: the session
+# cookies are Secure here (KERGHAN_COOKIE_SECURE is not set), which not every
+# curl accepts over plain HTTP.
+smoke_post() {
+  local path="$1" cookie="$2" body="$3" args=()
+  [ -z "$cookie" ] || args=(-H "Cookie: refresh_token=$cookie")
+  printf '%s' "$body" | curl -s -i --max-time 20 -X POST "$BASE_URL$path" \
+    -H "Origin: $BASE_URL" -H 'Content-Type: application/json' \
+    ${args[@]+"${args[@]}"} --data-binary @-
+}
+
+# smoke_is_admin <cookie value> - prints true or false: the isAdmin answer of
+# /auth/status.json for that session.
+smoke_is_admin() {
+  local response
+  response=$(smoke_post /auth/status.json "$1" '{}' | tr -d '[:space:]')
+  case "$response" in
+    *'"loggedIn":true'*'"isAdmin":true'*) echo true ;;
+    *'"loggedIn":true'*'"isAdmin":false'*) echo false ;;
+    *) echo unknown ;;
+  esac
+}
+
+# make_admin_cli <username> - runs the backend's make-admin CLI in the inner
+# kerghan container, as the client does; prints its output and keeps its exit
+# code.
+make_admin_cli() {
+  docker exec -w /vault "$CONTAINER" docker compose exec -T kerghan \
+    node dist/auth/cli/make-admin.js "$1" </dev/null 2>&1
+}
+
+# check_make_admin - registers a user, promotes it with the make-admin CLI and
+# checks that its existing session (no new login) now reports an admin, that a
+# second promotion is a no-op and that an unknown user fails with exit 4.
+# Never prints the cookie or the password.
+check_make_admin() {
+  local user="smoke-admin-$RUN_ID" password response cookie out rc
+  password="Smoke-pw-$(date +%s)-$RUN_ID"
+  log "checking kerghan make-admin on a registered user"
+  response=$(smoke_post /auth/register.json "" \
+    "{\"username\":\"$user\",\"email\":\"$user@example.com\",\"password\":\"$password\"}") \
+    || fail "registering the make-admin user failed"
+  cookie=$(printf '%s\n' "$response" | tr -d '\r' \
+    | sed -n 's/^[Ss]et-[Cc]ookie: refresh_token=\([^;]*\).*/\1/p' | head -n 1)
+  [ -n "$cookie" ] || fail "registering the make-admin user did not set a session cookie (status: $(printf '%s\n' "$response" | head -n 1 | tr -d '\r'))"
+  [ "$(smoke_is_admin "$cookie")" = "false" ] || fail "the new user is not a plain, logged-in, non-admin user"
+
+  rc=0
+  out=$(make_admin_cli "$user") || rc=$?
+  [ "$rc" -eq 0 ] || fail "make-admin on $user exited $rc: $out"
+  case "$out" in
+    *"is now an admin"*) ;;
+    *) fail "make-admin on $user did not report the promotion: $out" ;;
+  esac
+  [ "$(smoke_is_admin "$cookie")" = "true" ] \
+    || fail "the session of $user did not become an admin without a new login"
+
+  rc=0
+  out=$(make_admin_cli "$user") || rc=$?
+  [ "$rc" -eq 0 ] || fail "a second make-admin on $user exited $rc: $out"
+  case "$out" in
+    *"already an admin"*) ;;
+    *) fail "a second make-admin on $user did not say it is already an admin: $out" ;;
+  esac
+
+  rc=0
+  out=$(make_admin_cli "no-such-user-$RUN_ID") || rc=$?
+  [ "$rc" -eq 4 ] || fail "make-admin on an unknown user exited $rc instead of 4: $out"
+}
+
 # pma_field <page> <name> - the value of the hidden input <name> of a
 # phpMyAdmin page.
 pma_field() {
@@ -679,6 +759,7 @@ wait_for_log_line "$LOG_DIR/tent.log" "$log_path"
 check_log_files
 check_access_log_redaction
 check_error_log_redaction
+check_make_admin
 
 log "killing the collector; it must come back and keep appending"
 docker exec -w /vault "$CONTAINER" docker compose exec -T logs pkill -f collect.sh >/dev/null 2>&1 || true
@@ -706,4 +787,4 @@ if [ "$SMOKE_EXPECT_OFFLINE" != "true" ]; then
 fi
 
 SUCCESS=true
-log "OK: $IMAGE boots, identifies as Kerghan on /health.json, serves /, keeps query strings, Referer and Basic passwords out of the access logs, and Referer and query strings out of the error log, and keeps data across a restart"
+log "OK: $IMAGE boots, identifies as Kerghan on /health.json, serves /, promotes a user to admin with make-admin, keeps query strings, Referer and Basic passwords out of the access logs, and Referer and query strings out of the error log, and keeps data across a restart"
