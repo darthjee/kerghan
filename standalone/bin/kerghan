@@ -129,6 +129,7 @@ Commands:
   status                          show the instance state
   diagnose                        check the instance end to end (read-only)
   compose <args>                  run docker compose inside the instance (e.g. compose exec mysql sh)
+  make-admin <username>           make an existing user an admin on the running instance (use -- before a name that starts with -)
   reset                           wipe all data (removes $VOLUME), asks for confirmation
   update [VERSION] [--force] [--yes] [--[no-]restart]
                                   update the client and the image to VERSION (default: the latest release)
@@ -3069,6 +3070,50 @@ cmd_compose() {
   vault_cmd compose ${@+"$@"}
 }
 
+# cmd_make_admin [--] <username> - makes an existing user an admin on the
+# running instance, by running the backend's make-admin CLI inside the kerghan
+# container. The CLI prints its own result (stdout) or error (stderr), which is
+# forwarded unchanged; this client only adds hints. Exit codes of the CLI: 0
+# done, 1 other failure, 3 default user, 4 not found, 5 denied; 10 is this
+# client's own "the image has no such script" check. The client exits 0, 1 or
+# 2 (usage). The username is a positional parameter of a constant script, never
+# part of the script text. Does not call load_config: a broken
+# ~/.kerghan/config never blocks it.
+cmd_make_admin() {
+  case "${1-}" in
+    --) shift ;;
+    -*) usage_error "unknown option '$1'" ;;
+  esac
+  [ "$#" -ge 1 ] || usage_error "missing username"
+  [ -n "$1" ] || usage_error "the username is empty"
+  [ "$#" -le 1 ] || usage_error "unexpected argument '$2'"
+  local username="$1" image outcome=0
+  image="$(running_image)"
+  if [ -z "$image" ]; then
+    error "Kerghan is not running"
+    hint "start it with 'kerghan up'"
+    exit 1
+  fi
+  vault_cmd compose exec -T kerghan sh -c \
+    'test -f dist/auth/cli/make-admin.js || exit 10; exec node dist/auth/cli/make-admin.js "$1"' \
+    sh "$username" </dev/null || outcome=$?
+  case "$outcome" in
+    0) return 0 ;;
+    10)
+      error "the running image does not have the make-admin command"
+      hint "run 'kerghan update' to get a newer image, or restart the instance on the current image with 'kerghan down && kerghan up'"
+      ;;
+    3)
+      hint "to make the default user an admin, run 'kerghan configure KERGHAN_DEFAULT_USER_ADMIN=true', then 'kerghan down && kerghan up'"
+      ;;
+    4 | 5) ;;
+    *)
+      hint "run 'kerghan diagnose' for details"
+      ;;
+  esac
+  exit 1
+}
+
 cmd_version() {
   [ "$#" -eq 0 ] || usage_error "unknown option '$1'"
   echo "kerghan $KERGHAN_VERSION"
@@ -3312,7 +3357,7 @@ _kerghan() {
     return 0
   fi
   if [ "$cword" -eq 1 ]; then
-    _kerghan_offer "$cur" "" " " up down logs status diagnose compose reset update update-env \
+    _kerghan_offer "$cur" "" " " up down logs status diagnose compose make-admin reset update update-env \
       configure wizard version completion help -h --help
     return 0
   fi
@@ -3338,8 +3383,8 @@ _kerghan() {
       fi
       ;;
   esac
-  # Anything else (down, status, diagnose, compose, reset, update-env, version, help, an
-  # unknown command): nothing, and never a filename.
+  # Anything else (down, status, diagnose, compose, make-admin, reset, update-env, version, help,
+  # an unknown command): nothing, never a username and never a filename.
   return 0
 }
 
@@ -4665,6 +4710,7 @@ main() {
     status) cmd_status ${@+"$@"} ;;
     diagnose) cmd_diagnose ${@+"$@"} ;;
     compose) cmd_compose ${@+"$@"} ;;
+    make-admin) cmd_make_admin ${@+"$@"} ;;
     reset) cmd_reset ${@+"$@"} ;;
     update) cmd_update ${@+"$@"} ;;
     update-env) cmd_update_env ${@+"$@"} ;;
