@@ -127,3 +127,11 @@ load helpers/setup
   [ "$status" -eq 0 ]
   vault_calls | grep -q '^vault up '
 }
+
+@test "the inner compose file keeps the default MySQL password fallback for existing installations" {
+  compose="$BATS_TEST_DIRNAME/../vault/docker-compose.yml"
+  # mysql and mysql-legacy: MYSQL_PASSWORD and MYSQL_ROOT_PASSWORD; kerghan: KERGHAN_MYSQL_PASSWORD.
+  [ "$(grep -c 'MYSQL_PASSWORD: ${KERGHAN_MYSQL_PASSWORD:-kerghan}' "$compose")" -eq 2 ]
+  [ "$(grep -c 'MYSQL_ROOT_PASSWORD: ${KERGHAN_MYSQL_PASSWORD:-kerghan}' "$compose")" -eq 2 ]
+  [ "$(grep -c -- '- KERGHAN_MYSQL_PASSWORD=${KERGHAN_MYSQL_PASSWORD:-kerghan}' "$compose")" -eq 1 ]
+}

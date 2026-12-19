@@ -33,6 +33,11 @@
 # the container without the profile and checks that phpMyAdmin is gone (container
 # and port) and that the data is still there.
 #
+# The container gets a generated 48-character hex KERGHAN_MYSQL_PASSWORD (as a
+# new `kerghan up` writes), so the backend, MySQL and the phpMyAdmin login are
+# checked with a value other than the `kerghan` default. A caller-set
+# KERGHAN_MYSQL_PASSWORD is kept.
+#
 # Env inputs (all optional):
 #   IMAGE            tag to test           (default darthjee/kerghan-standalone:dev)
 #   KERGHAN_VERSION  build arg             (default latest)
@@ -117,6 +122,12 @@ trap cleanup EXIT
 
 generate_secret() {
   docker run --rm alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf sh -c 'head -c 32 /dev/urandom | base64'
+}
+
+# generate_password - prints a 48-character lowercase hex password, as
+# `openssl rand -hex 24` does in the client.
+generate_password() {
+  docker run --rm alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf sh -c 'head -c 24 /dev/urandom | od -An -tx1 | tr -d " \n"'
 }
 
 # Polls a URL until it answers 200 or the timeout elapses.
@@ -699,6 +710,11 @@ KERGHAN_SECRET_KEY=$(generate_secret)
 KERGHAN_INTEGRATIONS_KEY=$(generate_secret)
 [ "$KERGHAN_SECRET_KEY" != "$KERGHAN_INTEGRATIONS_KEY" ] || fail "generated secrets are identical"
 export KERGHAN_SECRET_KEY KERGHAN_INTEGRATIONS_KEY
+if [ -z "${KERGHAN_MYSQL_PASSWORD:-}" ]; then
+  KERGHAN_MYSQL_PASSWORD=$(generate_password)
+fi
+[[ "$KERGHAN_MYSQL_PASSWORD" != "kerghan" ]] || fail "the MySQL password is the default one"
+export KERGHAN_MYSQL_PASSWORD
 
 preload_args=()
 if [ -n "$SMOKE_PRELOAD_DIR" ]; then
@@ -715,7 +731,7 @@ start_container() {
     -v "$VOLUME:/var/lib/docker" -p "$SMOKE_PORT:80" \
     -v "$LOG_DIR:/vault/logs" -e KERGHAN_FILE_LOGS=true \
     -e KERGHAN_HOST_UID="$(id -u)" -e KERGHAN_HOST_GID="$(id -g)" \
-    -e KERGHAN_SECRET_KEY -e KERGHAN_INTEGRATIONS_KEY \
+    -e KERGHAN_SECRET_KEY -e KERGHAN_INTEGRATIONS_KEY -e KERGHAN_MYSQL_PASSWORD \
     -e FRONTEND_BASE_URL="$BASE_URL" \
     ${@+"$@"} \
     "$IMAGE" >/dev/null
