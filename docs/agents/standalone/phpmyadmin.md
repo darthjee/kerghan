@@ -84,21 +84,25 @@ note, which also reveals a forgotten `--phpmyadmin`. See [client-diagnose.md](cl
 
 ## Using it safely
 
-- **Log in as `kerghan`**, with the MySQL password (`KERGHAN_MYSQL_PASSWORD` in `kerghan.env`, or
-  `kerghan` when it is not set). `root` is refused.
+- **Log in as `kerghan`**, with the MySQL password: `KERGHAN_MYSQL_PASSWORD` in `kerghan.env`
+  (read it with `kerghan configure --show-secrets KERGHAN_MYSQL_PASSWORD`). A new installation has a
+  generated one; an installation created before that has none, so it uses the default `kerghan`
+  until `kerghan reset` (which generates one). `root` is refused.
 - **The default password is publicly known**, and `kerghan` can change or delete all of Kerghan's
   data. The default loopback bind is the real protection: only processes on the host can reach it.
   Blocking `root` limits damage and accidents; it does not make the default password safe.
+  Only an installation that still uses it is affected.
 - **`phpmyadmin-bind` is independent of `bind` and `auto-login`**, so opening Kerghan to the LAN
   never opens phpMyAdmin. A non-loopback `phpmyadmin-bind` is an explicit opt-in: `kerghan up`
   (and `kerghan configure`) warn that other machines can reach the database UI and that the MySQL
-  password crosses the network unencrypted, and, with the default password, that it is publicly
-  known, with a hint to this page. It only warns and never refuses to start.
+  password crosses the network unencrypted, and, with the default password (a new installation
+  has its own), that it is publicly known, with a hint to this page. It only warns and never refuses to start.
 - **Reaching it remotely** is safer with the default bind: an SSH tunnel
   (`ssh -L 3050:127.0.0.1:3050 <host>`, then browse `http://127.0.0.1:3050` on your machine), or an
   HTTPS reverse proxy in front of `127.0.0.1:<phpmyadmin-port>` (the setup for Kerghan itself is in
   [https.md](https.md); the recipe was not tried for phpMyAdmin).
-- **Change the MySQL password on an existing installation** before opening it to a network. The
+- **Change the MySQL password on an existing installation that still has the default** before
+  opening it to a network (or wipe its data with `kerghan reset`, which generates one). The
   stack uses one value for `kerghan` and `root`, so change both inside MySQL, then set the same
   value in `kerghan.env`. The password must not contain spaces, quotes or backslashes.
 
@@ -116,7 +120,10 @@ note, which also reveals a forgotten `--phpmyadmin`. See [client-diagnose.md](cl
   builtin, so it never appears in the process list. `KERGHAN_MYSQL_PASSWORD` is a masked secret
   key: `kerghan configure` prints `KERGHAN_MYSQL_PASSWORD: changed` and never the old or new value
   (read it back with `kerghan configure --show-secrets KERGHAN_MYSQL_PASSWORD`). Do the SQL step first: until `kerghan.env` holds
-  the new value, a restart would fail to connect.
+  the new value, a restart would fail to connect. `kerghan configure KERGHAN_MYSQL_PASSWORD=-` warns
+  when the data volume exists, because MySQL keeps its password until the SQL step is done; the
+  command above does it in the right order, so the warning is expected there. `--unset` of the key
+  is refused.
 - **Back up first.** Editing data directly bypasses the application's validation and events, so
   take a backup before changing anything.
 

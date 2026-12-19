@@ -88,6 +88,18 @@ refute_value_printed() {
   refute_logged_prefix "vault"
 }
 
+@test "update-env never adds KERGHAN_MYSQL_PASSWORD, with or without the data volume" {
+  write_legacy_env_file
+  run "$KERGHAN" update-env
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'KERGHAN_MYSQL_PASSWORD' "$ENV_FILE")" -eq 0 ]
+  write_legacy_env_file
+  export STUB_VOLUME_EXISTS=1
+  run "$KERGHAN" update-env
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'KERGHAN_MYSQL_PASSWORD' "$ENV_FILE")" -eq 0 ]
+}
+
 @test "only the absent keys are appended; existing lines stay first and unchanged" {
   write_legacy_env_file "# my settings" "KERGHAN_DEFAULT_USER_USERNAME=bob" "KERGHAN_LOG_LEVEL=debug"
   cp "$ENV_FILE" "$TEST_ROOT/before"

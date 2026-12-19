@@ -160,6 +160,93 @@ bind=0.0.0.0" ]
   [ "$(ls -A "$HOME/.kerghan")" = "kerghan.env" ]
 }
 
+# --- the MySQL password (#730) ---
+
+@test "--unset KERGHAN_MYSQL_PASSWORD is refused, with and without a line, and writes nothing" {
+  write_env_file "KERGHAN_MYSQL_PASSWORD=s3cret-value"
+  cp "$ENV_FILE" "$TEST_ROOT/before"
+  run "$KERGHAN" configure --unset KERGHAN_MYSQL_PASSWORD
+  [ "$status" -eq 1 ]
+  assert_output_contains "kerghan: error: KERGHAN_MYSQL_PASSWORD cannot be unset"
+  assert_output_contains "falls back to the default one"
+  assert_output_contains "set the value the database uses instead"
+  refute_output_contains "s3cret-value"
+  cmp "$ENV_FILE" "$TEST_ROOT/before"
+  write_env_file
+  cp "$ENV_FILE" "$TEST_ROOT/before"
+  run "$KERGHAN" configure --unset KERGHAN_MYSQL_PASSWORD
+  [ "$status" -eq 1 ]
+  assert_output_contains "KERGHAN_MYSQL_PASSWORD cannot be unset"
+  cmp "$ENV_FILE" "$TEST_ROOT/before"
+}
+
+@test "changing KERGHAN_MYSQL_PASSWORD with the data volume warns, and prints no value" {
+  write_env_file "KERGHAN_MYSQL_PASSWORD=0ldPassw0rdXyz"
+  export STUB_VOLUME_EXISTS=1
+  run bash -c "printf 'N3wPassw0rdXyz\n' | '$KERGHAN' configure KERGHAN_MYSQL_PASSWORD=- 2>&1"
+  [ "$status" -eq 0 ]
+  assert_output_contains "kerghan: warning: the database keeps its current password until it is also changed inside MySQL"
+  assert_output_contains "docs/agents/standalone/phpmyadmin.md"
+  assert_output_contains "KERGHAN_MYSQL_PASSWORD: changed"
+  refute_output_contains "N3wPassw0rdXyz"
+  refute_output_contains "0ldPassw0rdXyz"
+  grep -qx 'KERGHAN_MYSQL_PASSWORD=N3wPassw0rdXyz' "$ENV_FILE"
+}
+
+@test "changing KERGHAN_MYSQL_PASSWORD from the implicit default warns" {
+  write_env_file
+  export STUB_VOLUME_EXISTS=1
+  run bash -c "printf 'N3wPassw0rdXyz\n' | '$KERGHAN' configure KERGHAN_MYSQL_PASSWORD=- 2>&1"
+  [ "$status" -eq 0 ]
+  assert_output_contains "the database keeps its current password"
+}
+
+@test "changing KERGHAN_MYSQL_PASSWORD without the data volume does not warn" {
+  write_env_file "KERGHAN_MYSQL_PASSWORD=0ldPassw0rdXyz"
+  run bash -c "printf 'N3wPassw0rdXyz\n' | '$KERGHAN' configure KERGHAN_MYSQL_PASSWORD=- 2>&1"
+  [ "$status" -eq 0 ]
+  refute_output_contains "the database keeps its current password"
+  assert_output_contains "KERGHAN_MYSQL_PASSWORD: changed"
+}
+
+@test "setting KERGHAN_MYSQL_PASSWORD to the value it already has does not warn" {
+  write_env_file "KERGHAN_MYSQL_PASSWORD=s3cret-value"
+  export STUB_VOLUME_EXISTS=1
+  run bash -c "printf 's3cret-value\n' | '$KERGHAN' configure KERGHAN_MYSQL_PASSWORD=- 2>&1"
+  [ "$status" -eq 0 ]
+  refute_output_contains "the database keeps its current password"
+  assert_output_contains "Nothing changed."
+}
+
+@test "setting KERGHAN_MYSQL_PASSWORD to kerghan when there is no line or an empty one does not warn" {
+  export STUB_VOLUME_EXISTS=1
+  write_env_file
+  run bash -c "printf 'kerghan\n' | '$KERGHAN' configure KERGHAN_MYSQL_PASSWORD=- 2>&1"
+  [ "$status" -eq 0 ]
+  refute_output_contains "the database keeps its current password"
+  write_env_file "KERGHAN_MYSQL_PASSWORD="
+  run bash -c "printf 'kerghan\n' | '$KERGHAN' configure KERGHAN_MYSQL_PASSWORD=- 2>&1"
+  [ "$status" -eq 0 ]
+  refute_output_contains "the database keeps its current password"
+}
+
+@test "changing another key with the data volume does not warn or check the volume" {
+  write_env_file "KERGHAN_MYSQL_PASSWORD=s3cret-value"
+  export STUB_VOLUME_EXISTS=1
+  run "$KERGHAN" configure MY_VAR=hello
+  [ "$status" -eq 0 ]
+  refute_output_contains "the database keeps its current password"
+  refute_logged_prefix "docker"
+}
+
+@test "the documented MySQL password change (SQL first, then configure) exits 0" {
+  write_env_file "KERGHAN_MYSQL_PASSWORD=0ldPassw0rdXyz"
+  export STUB_VOLUME_EXISTS=1
+  run bash -c "printf 'N3wPassw0rdXyz\n' | '$KERGHAN' configure KERGHAN_MYSQL_PASSWORD=-"
+  [ "$status" -eq 0 ]
+  grep -qx 'KERGHAN_MYSQL_PASSWORD=N3wPassw0rdXyz' "$ENV_FILE"
+}
+
 # --- Docker footprint ---
 
 @test "with kerghan.env present, configure calls neither docker nor vault" {

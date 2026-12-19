@@ -123,11 +123,14 @@ The CI jobs that build and publish the images and the client assets (`release-ke
   integration credentials unreadable (they are encrypted with `KERGHAN_INTEGRATIONS_KEY`). Without
   it, `kerghan up` refuses to start until the file is restored or the data is wiped with
   `kerghan reset`.
-- **The MySQL password is fixed when the data volume is created.** Setting
-  `KERGHAN_MYSQL_PASSWORD` later only applies to a fresh volume (after `kerghan reset`), unless you
-  also change it inside MySQL (one command for `kerghan` and `root`, see
-  [Using it safely](phpmyadmin.md#using-it-safely)). The default, `kerghan`, is publicly known; it
-  matters once [phpMyAdmin](phpmyadmin.md) is opened to a network.
+- **The MySQL password is fixed when the data volume is created.** A new installation gets a
+  generated `KERGHAN_MYSQL_PASSWORD` in `kerghan.env`. Setting it later only applies to a fresh
+  volume (after `kerghan reset`), unless you also change it inside MySQL (one command for `kerghan`
+  and `root`, see [Using it safely](phpmyadmin.md#using-it-safely)); `kerghan configure` warns
+  when you change it while the data exists, and `update` never adds it. An installation created
+  before it was generated uses the default, `kerghan`, which is publicly known, until
+  `kerghan reset` replaces it with a generated one; it matters once [phpMyAdmin](phpmyadmin.md) is
+  opened to a network.
 - **phpMyAdmin's first start downloads its image, and a failed download keeps Kerghan down.** When
   Compose cannot pull one enabled service's image it starts none of them, so turning phpMyAdmin on
   with Docker Hub unreachable leaves Kerghan down until a successful `kerghan up`, or

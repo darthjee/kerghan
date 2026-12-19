@@ -205,8 +205,10 @@ See [Caveats](docs/agents/standalone/release-and-caveats.md#caveats) for the det
 - **Logs:** the `tent` and `kerghan` logs are written to `~/.kerghan/logs` (set `log-dir` to move them, `file-logs=false` to turn them off). They survive `kerghan down` and `kerghan reset`; delete them with `rm -r ~/.kerghan/logs`.
 - **Back up `~/.kerghan/kerghan.env`:** losing it logs everyone out and makes stored integration
   credentials unreadable.
-- **MySQL password:** fixed when the data volume is created, and `kerghan` by default (publicly
-  known): change it before opening [phpMyAdmin](docs/agents/standalone/phpmyadmin.md#using-it-safely) to a network.
+- **MySQL password:** generated for a new installation (`KERGHAN_MYSQL_PASSWORD` in `kerghan.env`)
+  and fixed when the data volume is created. An installation created before that still uses
+  `kerghan` (publicly known) until `kerghan reset`: change it before opening
+  [phpMyAdmin](docs/agents/standalone/phpmyadmin.md#using-it-safely) to a network.
 - **Disk usage:** older inner images pile up after upgrades; prune them by hand.
 - **No running downgrades** (an older image never runs against newer data; `kerghan update`
   never restarts on a downgrade and leaves the switch to you), and **one instance per host**.

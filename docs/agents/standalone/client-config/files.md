@@ -28,6 +28,8 @@ When the commands read a value, they read it the way its consumer does:
 - The generated keys, `DEFAULT_ENV_KEYS` in the client: `KERGHAN_SECRET_KEY`,
   `KERGHAN_INTEGRATIONS_KEY`, `KERGHAN_DEFAULT_USER_ENABLED`, `KERGHAN_DEFAULT_USER_USERNAME`,
   `KERGHAN_DEFAULT_USER_EMAIL`, `KERGHAN_DEFAULT_USER_PASSWORD`, `KERGHAN_DEFAULT_USER_ADMIN`.
+- `KERGHAN_MYSQL_PASSWORD` (`NEW_FILE_ENV_KEYS`): generated only in a new `kerghan.env`, never added
+  by `update-env`. A write of it to a missing file leaves one line, with the given value.
 - The client-managed keys, `KERGHAN_DEFAULT_USER_ALWAYS_AUTHENTICATED`,
   `KERGHAN_DEFAULT_USER_ALLOWED_IPS` and `KERGHAN_COOKIE_SECURE`: always refused (see [Refused keys](configure.md#refused-keys)).
 - `FRONTEND_BASE_URL`: optional; when `kerghan.env` does not set it, `up` passes the
@@ -54,8 +56,8 @@ A read (listing, single read, the wizard's defaults) never creates a file. Only 
    config key creates the file (with the user's umask), holding only the written line(s).
 2. **No `kerghan.env`, no data volume** (`vault-kerghan-data`, checked with `volume_exists`).
    The first write of an env key first creates `kerghan.env` exactly as `up` does
-   (`ensure_env_file`: generated secrets and default user, mode `600`, the same "Generated
-   secrets…" message), then applies the change to it. The listing shows the env section as not
+   (`ensure_env_file`: generated secrets, default user and MySQL password, mode `600`, the same
+   "Generated secrets…" message), then applies the change to it. The listing shows the env section as not
    created yet.
 3. **No `kerghan.env`, data volume exists.** Any write of an env key is refused (exit `1`,
    nothing written, config keys in the same call included), with the same error and hint as
@@ -95,7 +97,9 @@ The volume check runs only in cases 2 and 3 (no `kerghan.env` and an env key to 
    `--unset` to return a config key to its default or remove an env key.
 10. **`--unset` of a generated env key** (one of `DEFAULT_ENV_KEYS`) is refused (exit `1`):
     `up` and `update-env` would regenerate it, so the unset would not stick, and for the secrets
-    it would lose them. `--unset` of a config key, `FRONTEND_BASE_URL` or a custom env key is
+    it would lose them. `--unset KERGHAN_MYSQL_PASSWORD` is refused too, with its own message:
+    without the line the stack falls back to the default password, which may not match the
+    database. `--unset` of a config key, `FRONTEND_BASE_URL` or a custom env key is
     allowed. `--unset` of a key with no line is not an error: nothing changes.
 
 Validation of known env keys (the others are only checked by rules 8–9):
@@ -167,8 +171,9 @@ Covered by `standalone/test/configure_files.bats`:
 - Routing: upper-case key → `kerghan.env`, lower-case key → `config`, mixed case → exit `2`.
 - Missing `config`: the listing shows defaults and creates nothing; the first config write
   creates `config` with only that line.
-- Missing `kerghan.env`, no volume: an env write creates it with every `DEFAULT_ENV_KEYS` key
-  plus the change, mode `600`. Volume exists: an env write exits `1` with the restore / `reset`
+- Missing `kerghan.env`, no volume: an env write creates it with every `DEFAULT_ENV_KEYS` key,
+  a generated `KERGHAN_MYSQL_PASSWORD` (replaced by the given one when the call sets it) and the
+  change, mode `600`. Volume exists: an env write exits `1` with the restore / `reset`
   hint and writes nothing (config keys in the same call included); a config-only write
   succeeds.
 - No Docker call when `kerghan.env` exists.
@@ -182,7 +187,7 @@ Covered by `standalone/test/configure_files.bats`:
   already in `config` is kept and listed `unknown (ignored)`.
 - Values: newline exits `1`; config value with `#` exits `1`; env value with `#` and spaces is
   verbatim; empty value exits `1` for both files.
-- `--unset` of each `DEFAULT_ENV_KEYS` key exits `1`; of `FRONTEND_BASE_URL` / a custom key
+- `--unset` of each `DEFAULT_ENV_KEYS` key and of `KERGHAN_MYSQL_PASSWORD` exits `1`; of `FRONTEND_BASE_URL` / a custom key
   removes it; of a key with no line exits `0` and changes nothing.
 - Known env validation: `KERGHAN_DEFAULT_USER_ENABLED=yes`, a 7-character password and
   `FRONTEND_BASE_URL=ftp://x` exit `1`.

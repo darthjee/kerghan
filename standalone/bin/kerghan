@@ -661,6 +661,12 @@ volume_exists() {
 # KERGHAN_DEFAULT_USER_ALWAYS_AUTHENTICATED or KERGHAN_DEFAULT_USER_ALLOWED_IPS:
 # the client passes them on every up (auto-login and bind).
 DEFAULT_ENV_KEYS="KERGHAN_SECRET_KEY KERGHAN_INTEGRATIONS_KEY KERGHAN_DEFAULT_USER_ENABLED KERGHAN_DEFAULT_USER_USERNAME KERGHAN_DEFAULT_USER_EMAIL KERGHAN_DEFAULT_USER_PASSWORD KERGHAN_DEFAULT_USER_ADMIN"
+# NEW_FILE_ENV_KEYS - the keys only a brand-new kerghan.env gets (ensure_env_file),
+# after DEFAULT_ENV_KEYS. Kept apart because MySQL fixes its password when the
+# data volume is created: adding or changing the value in an existing file
+# breaks the backend's database connection, so update-env (which loops over
+# DEFAULT_ENV_KEYS only) must never add it. default_env_value produces each value.
+NEW_FILE_ENV_KEYS="KERGHAN_MYSQL_PASSWORD"
 # FRONTEND_BASE_URL_KEY - the known env key the client does not generate:
 # configure lists, validates and unsets it, up/update inject it (unless
 # kerghan.env sets it), the wizard asks for it, and `kerghan completion bash`
@@ -669,12 +675,13 @@ FRONTEND_BASE_URL_KEY="FRONTEND_BASE_URL"
 
 # default_env_value <key> - prints the value a new kerghan.env gets for <key>:
 # a fresh secret for the two secrets, a generated 48-character hex password for
-# the default user (easy to type when auto-login is off), and fixed values for
-# the rest.
+# the default user (easy to type when auto-login is off) and for MySQL (no
+# character that needs quoting in SQL, the shell or the env file), and fixed
+# values for the rest.
 default_env_value() {
   case "$1" in
     KERGHAN_SECRET_KEY | KERGHAN_INTEGRATIONS_KEY) openssl rand -base64 32 ;;
-    KERGHAN_DEFAULT_USER_PASSWORD) openssl rand -hex 24 ;;
+    KERGHAN_DEFAULT_USER_PASSWORD | KERGHAN_MYSQL_PASSWORD) openssl rand -hex 24 ;;
     KERGHAN_DEFAULT_USER_ENABLED | KERGHAN_DEFAULT_USER_ADMIN) echo true ;;
     KERGHAN_DEFAULT_USER_USERNAME) echo admin ;;
     KERGHAN_DEFAULT_USER_EMAIL) echo admin@kerghan.local ;;
@@ -700,17 +707,18 @@ default_env_lines() {
 }
 
 # ensure_env_file - generates kerghan.env (mode 600) when it does not exist,
-# with every key in DEFAULT_ENV_KEYS (the two secrets and the default user).
+# with every key in DEFAULT_ENV_KEYS (the two secrets and the default user) and
+# NEW_FILE_ENV_KEYS (the MySQL password, which only a new file gets).
 # Never touches an existing file; 'kerghan update-env' adds missing keys to one.
 # Writes atomically through write_file_atomic (which creates the directory);
 # returns 1, leaving no file behind, when the write fails.
 ensure_env_file() {
   [ -e "$ENV_FILE" ] && return 0
   local content
-  # shellcheck disable=SC2086 # DEFAULT_ENV_KEYS is a space-separated list
-  content="$(default_env_lines $DEFAULT_ENV_KEYS)" || return 1
+  # shellcheck disable=SC2086 # the key lists are space-separated
+  content="$(default_env_lines $DEFAULT_ENV_KEYS $NEW_FILE_ENV_KEYS)" || return 1
   write_file_atomic "$ENV_FILE" "$content"$'\n' 600 || return 1
-  echo "Generated secrets in $ENV_FILE; back this file up (losing it logs everyone out and makes stored integration credentials unreadable). It also holds the password of the 'admin' user, for manual login."
+  echo "Generated secrets in $ENV_FILE; back this file up (losing it logs everyone out and makes stored integration credentials unreadable). It also holds the password of the 'admin' user, for manual login, and the database password."
 }
 
 # env_file_sets <key> - kerghan.env has a <key>= line with a non-blank value
@@ -1139,14 +1147,15 @@ compare_number() {
 # --- Shared config/env writer ---------------------------------------------
 # The layer `kerghan configure` (and `kerghan wizard`) uses to read, validate
 # and write ~/.kerghan/config and ~/.kerghan/kerghan.env. It never calls vault;
-# the only Docker call is volume_exists, when kerghan.env is missing and an env
-# key is written. Docs: docs/agents/standalone/client-config.md (hub) and its pages under client-config/.
+# the only Docker calls are volume_exists, when kerghan.env is missing and an env
+# key is written, and when KERGHAN_MYSQL_PASSWORD is changed (warn_mysql_password_change). Docs: docs/agents/standalone/client-config.md (hub) and its pages under client-config/.
 
 # CONFIG_KEYS - the known ~/.kerghan/config keys, in listing order.
 CONFIG_KEYS="port variant runtime stop-timeout image-tag auto-login bind restart-on-update file-logs log-dir phpmyadmin phpmyadmin-port phpmyadmin-bind"
 # SECRET_KEYS - masked in the listing, the single read and the change list.
-# KERGHAN_MYSQL_PASSWORD is a secret too, but not a generated or forced key: it
-# is optional, so it can be unset and is written without --force.
+# KERGHAN_MYSQL_PASSWORD is a secret too: generated only in a new kerghan.env
+# (NEW_FILE_ENV_KEYS), never added by update-env, and not a forced key (written
+# without --force).
 SECRET_KEYS="KERGHAN_DEFAULT_USER_PASSWORD KERGHAN_SECRET_KEY KERGHAN_INTEGRATIONS_KEY KERGHAN_MYSQL_PASSWORD"
 # FORCE_KEYS - only written with --force (stored data depends on them).
 FORCE_KEYS="KERGHAN_SECRET_KEY KERGHAN_INTEGRATIONS_KEY"
@@ -1711,7 +1720,9 @@ validate_value() {
 # written, reporting every problem on stderr; returns 1 when any fails. Needs
 # read_settings. <force> is true when the two secrets may be set. The only
 # Docker call is volume_exists, when kerghan.env is missing and the batch sets
-# an env key.
+# an env key (warn_mysql_password_change, run by cmd_configure, adds the other).
+# KERGHAN_MYSQL_PASSWORD cannot be unset: the stack would fall back to the
+# default password, which may not match the database.
 batch_validate() {
   local force="$1" ok=0 i=0 key action value config_keys n k
   while [ "$i" -lt "${#BATCH_KEYS[@]}" ]; do
@@ -1721,7 +1732,11 @@ batch_validate() {
     i=$((i + 1))
     if [ "$action" = "unset" ]; then
       if is_env_key "$key"; then
-        if in_list "$key" "$DEFAULT_ENV_KEYS"; then
+        if [ "$key" = "KERGHAN_MYSQL_PASSWORD" ]; then
+          error "$key cannot be unset: without it the database password falls back to the default one, which may not match the database"
+          hint "set the value the database uses instead: kerghan configure $key=-"
+          ok=1
+        elif in_list "$key" "$DEFAULT_ENV_KEYS"; then
           error "$key cannot be unset: 'kerghan up' and 'kerghan update-env' would generate it again"
           ok=1
         fi
@@ -3392,10 +3407,50 @@ complete -o nospace -F _kerghan kerghan
 COMPLETION
 }
 
+# reset_password_is_default - kerghan.env (as read by read_env_file) gives
+# KERGHAN_MYSQL_PASSWORD no line, an empty value or `kerghan`: the well-known
+# default. The last line wins. A bare KERGHAN_MYSQL_PASSWORD line takes its value
+# from the environment, so it is never the default here (unlike
+# mysql_password_is_default).
+reset_password_is_default() {
+  env_key_index KERGHAN_MYSQL_PASSWORD || return 0
+  [ "${ER_KINDS[EKI]}" = "value" ] || return 1
+  [ -z "${ER_VALUES[EKI]}" ] || [ "${ER_VALUES[EKI]}" = "kerghan" ]
+}
+
+# reset_replace_mysql_password - after the data volume is confirmed gone, gives
+# a kerghan.env whose MySQL password is the default (reset_password_is_default)
+# a generated one, through the batch writer (atomic, mode 600, symlinks written
+# through, repeated lines collapsed). Returns 0 only when it replaced the value.
+# Leaves a missing file (the next up generates it), a custom value and a bare
+# line alone. When generating or writing fails it warns and leaves the file
+# unchanged: the old value works on the new volume. Never prints the value.
+reset_replace_mysql_password() {
+  [ -e "$ENV_FILE" ] || return 1
+  if [ ! -r "$ENV_FILE" ] || [ -d "$ENV_FILE" ]; then
+    warn "$ENV_FILE cannot be read; the database password was not changed"
+    return 1
+  fi
+  read_settings
+  reset_password_is_default || return 1
+  local value
+  # Explicit: bash clears set -e inside command substitutions.
+  if ! value="$(default_env_value KERGHAN_MYSQL_PASSWORD)"; then
+    warn "could not generate a database password; the one in $ENV_FILE was not changed"
+    return 1
+  fi
+  batch_reset
+  batch_add set KERGHAN_MYSQL_PASSWORD "$value"
+  if ! batch_apply; then
+    warn "could not write the new database password; the one in $ENV_FILE was not changed"
+    return 1
+  fi
+}
+
 cmd_reset() {
   [ "$#" -eq 0 ] || usage_error "unknown option '$1'"
   load_config
-  local answer=""
+  local answer="" gone=false volume_listing
   printf 'This deletes all Kerghan data (%s). Continue? [y/N] ' "$VOLUME" >&2
   read -r answer || true
   answer="$(printf '%s' "$answer" | tr '[:upper:]' '[:lower:]')"
@@ -3411,10 +3466,27 @@ cmd_reset() {
   if docker volume inspect "$VOLUME" >/dev/null 2>&1; then
     docker volume rm "$VOLUME" >/dev/null
     echo "Removed volume $VOLUME."
+    gone=true
+  elif volume_listing="$(docker volume ls -q 2>/dev/null)"; then
+    # A failed inspect alone is not a confirmation: it also fails when Docker does.
+    if printf '%s\n' "$volume_listing" | grep -qxF -- "$VOLUME"; then
+      warn "could not confirm that volume $VOLUME is gone: it is listed but cannot be inspected"
+    else
+      echo "Volume $VOLUME does not exist."
+      gone=true
+    fi
   else
-    echo "Volume $VOLUME does not exist."
+    warn "could not check whether volume $VOLUME exists"
   fi
-  echo "Kerghan data wiped; $ENV_FILE was kept."
+
+  if [ "$gone" != "true" ]; then
+    [ ! -e "$ENV_FILE" ] || warn "the database password in $ENV_FILE was not changed"
+    echo "Kerghan data wiped; $ENV_FILE was kept."
+  elif reset_replace_mysql_password; then
+    echo "Kerghan data wiped; $ENV_FILE was kept, with a newly generated database password."
+  else
+    echo "Kerghan data wiped; $ENV_FILE was kept."
+  fi
 }
 
 # env_file_has_key <key> - kerghan.env has any line for <key>: KEY=value,
@@ -4313,9 +4385,39 @@ confirm_force() {
   exit 1
 }
 
+# warn_mysql_password_change - after batch_validate, warns when the batch
+# changes the effective KERGHAN_MYSQL_PASSWORD while the data volume exists:
+# MySQL fixed its password when the volume was created, so the new value breaks
+# the backend's connection until the password is changed inside MySQL too. The
+# effective value is the file's (`kerghan` without a usable line), compared
+# before batch_apply because the change list masks it. Prints nothing when the
+# value does not change, when kerghan.env does not exist yet, or for any other
+# key; the only key that makes a Docker call (volume_exists). Never prints a value.
+warn_mysql_password_change() {
+  local new current
+  batch_index KERGHAN_MYSQL_PASSWORD || return 0
+  [ "${BATCH_ACTIONS[BI]}" = "set" ] || return 0
+  [ "$ER_EXISTS" = "true" ] || return 0
+  new="${BATCH_VALUES[BI]}"
+  [ -n "$new" ] || new="kerghan"
+  current="kerghan"
+  if env_key_index KERGHAN_MYSQL_PASSWORD; then
+    if [ "${ER_KINDS[EKI]}" = "bare" ]; then
+      current=""
+    elif [ -n "${ER_VALUES[EKI]}" ]; then
+      current="${ER_VALUES[EKI]}"
+    fi
+  fi
+  [ "$current" != "$new" ] || return 0
+  volume_exists || return 0
+  warn "the database keeps its current password until it is also changed inside MySQL; with the new value in $ENV_FILE the backend cannot connect to it"
+  hint "change the MySQL password first, then run this command (see $PHPMYADMIN_DOCS_URL)"
+}
+
 # cmd_configure - `kerghan configure`: list, read one key, or set / unset
 # keys (all or nothing) through the shared writer. Never calls vault; the only
-# Docker call is the volume check when kerghan.env is missing.
+# Docker calls are the volume check when kerghan.env is missing and the one of
+# warn_mysql_password_change.
 cmd_configure() {
   local force=false bare="" bare_count=0 stdin_index="" key value i
   SHOW_SECRETS=false
@@ -4380,6 +4482,7 @@ cmd_configure() {
   done
   batch_validate "$force" || exit 1
   confirm_force
+  warn_mysql_password_change
   batch_apply || exit 1
   batch_report
 }

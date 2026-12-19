@@ -94,11 +94,15 @@ client creates `~/.kerghan/` and writes `kerghan.env` (mode 600) with `KERGHAN_S
 `KERGHAN_DEFAULT_USER_ENABLED=true`, `KERGHAN_DEFAULT_USER_USERNAME=admin`,
 `KERGHAN_DEFAULT_USER_EMAIL=admin@kerghan.local`, `KERGHAN_DEFAULT_USER_PASSWORD` (from
 `openssl rand -hex 24`, used for a manual login when `auto-login` is off) and
-`KERGHAN_DEFAULT_USER_ADMIN=true`. It never regenerates or rewrites an existing file, so an
-installation created by an older client has no default user in its `kerghan.env` until
+`KERGHAN_DEFAULT_USER_ADMIN=true`, and, last, `KERGHAN_MYSQL_PASSWORD` (from `openssl rand -hex 24`,
+the password of the inner MySQL; never printed). It never regenerates or rewrites an existing file,
+so an installation created by an older client has no default user in its `kerghan.env` until
 `kerghan update-env` adds it (see [`update-env`](#update-env)). The key list and value generators
 (`DEFAULT_ENV_KEYS`, `default_env_value` in `bin/kerghan`) are shared by both, so they cannot
-drift apart.
+drift apart. `KERGHAN_MYSQL_PASSWORD` is not in `DEFAULT_ENV_KEYS` but in `NEW_FILE_ENV_KEYS`,
+which only `ensure_env_file` writes: MySQL fixes its password when the data volume is created, so
+`update-env` (and so `update`) must never add it to an existing file. An installation created
+before this key was generated keeps the default password (`kerghan`) until `kerghan reset`.
 
 The backend refuses to boot with automatic login on and no default-user credentials. So when
 `kerghan.env` lacks a non-blank `KERGHAN_DEFAULT_USER_USERNAME`, `KERGHAN_DEFAULT_USER_EMAIL` or
@@ -142,7 +146,9 @@ date (upgrading the client never modifies it):
   credentials (`USERNAME`, `EMAIL`, `PASSWORD`) a hint adds that `up` still treats the default
   user as missing.
 - It never writes `KERGHAN_DEFAULT_USER_ALWAYS_AUTHENTICATED`,
-  `KERGHAN_DEFAULT_USER_ALLOWED_IPS` or `KERGHAN_COOKIE_SECURE` (client-managed).
+  `KERGHAN_DEFAULT_USER_ALLOWED_IPS` or `KERGHAN_COOKIE_SECURE` (client-managed), nor
+  `KERGHAN_MYSQL_PASSWORD`, whether or not the data volume exists: the value must match the data
+  volume.
 - It prints the names of the keys it added, never their values, then
   `Run 'kerghan down && kerghan up' to apply the change.`; or says the file is up to date. A second
   run adds nothing. Both exit 0, blank-key warnings included.
@@ -391,5 +397,14 @@ container is created (`kerghan down && kerghan up` applies it now).
   output: no listener); exit `2` means skipped (no tool). Keep this format stable.
 - **`reset`:** asks `Continue? [y/N]` (default no), then stops the instance and removes
   `vault-kerghan-data`. It keeps `kerghan.env` and the log files (`down` keeps them too).
+  Once the volume is confirmed gone (`docker volume rm` succeeded, or `docker volume inspect`
+  failed and `docker volume ls -q` does not list it; a failed Docker call is not a confirmation),
+  it replaces a default `KERGHAN_MYSQL_PASSWORD` in `kerghan.env` with a generated one
+  (`reset_replace_mysql_password`): no line, an empty value or `kerghan`, the last line deciding.
+  Any other value, a bare `KERGHAN_MYSQL_PASSWORD` line (its value comes from the environment) and
+  a missing `kerghan.env` are left alone. The write is the batch writer's (atomic, mode `600`,
+  symlinks written through). When generating or writing fails, it warns, leaves the file unchanged
+  and still exits `0`: the old value works on the new volume. The final message says when a new
+  database password was generated, and never prints it.
 - **`status` / `logs`:** the way to see a failed migration or an unhealthy service.
 

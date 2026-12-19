@@ -12,8 +12,8 @@ secrets changes keys the stored data depends on.
 ### Masking
 
 Secret keys: `KERGHAN_DEFAULT_USER_PASSWORD`, `KERGHAN_SECRET_KEY`, `KERGHAN_INTEGRATIONS_KEY` and
-`KERGHAN_MYSQL_PASSWORD`. The last one is optional: it is not generated, needs no `--force` and can
-be `--unset`; it is only masked.
+`KERGHAN_MYSQL_PASSWORD`. The last one is generated only in a new `kerghan.env` (never added by
+`update-env`), needs no `--force` and cannot be `--unset`; it is masked.
 
 - **Listing:** a set secret shows `********` in the value column (the source still says `file`);
   an unset one shows `—` / `not set`, as any env key.
@@ -21,8 +21,7 @@ be `--unset`; it is only masked.
 - **`--show-secrets`** unmasks the secrets (configure only; the wizard never shows them).
 - **Change list** (configure output and wizard summary): a secret prints `<KEY>: changed`
   (`<KEY>: changed (generated)` for a wizard-generated password), never `old -> new`, and never
-  the value. `--unset` is refused for the first three (they are generated keys, [Values](files.md#values)
-  case 10).
+  the value. `--unset` is refused for all four ([Values](files.md#values) case 10).
 - Secrets never appear in an error or warning message, including validation errors (the
   password-length error names the key and the minimum, not the value).
 
@@ -46,6 +45,23 @@ unreadable (`KERGHAN_INTEGRATIONS_KEY` encrypts them, see
 - **On a TTY:** asks `Continue? [y/N]` on stderr; anything but `y` / `yes` exits `1` and writes
   nothing.
 - **Without a TTY:** `--force` alone is enough; the warning is still printed.
+
+### The MySQL password
+
+`KERGHAN_MYSQL_PASSWORD` is the password MySQL fixed when the data volume was created. Setting it
+needs no `--force`, but:
+
+- `--unset KERGHAN_MYSQL_PASSWORD` is refused (exit `1`, nothing written): without the line the
+  stack falls back to `kerghan`, which may not match the database. The hint says to set the value
+  the database uses instead.
+- Changing it while the data volume exists prints a warning on stderr (before the write) that the
+  database keeps its current password until it is also changed inside MySQL, with a hint to the
+  [documented steps](../phpmyadmin.md#using-it-safely), which end with this command. The write is
+  not refused. The warning is printed only when the effective value changes (no line or an empty
+  one counts as `kerghan`, so setting `kerghan` there changes nothing), and the check
+  (`warn_mysql_password_change`) is the only Docker call `configure` makes for this key. Neither
+  the old nor the new value is printed.
+- The wizard never asks for it.
 
 ### Cross-key warnings
 
