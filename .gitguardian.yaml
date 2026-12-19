@@ -96,3 +96,13 @@ secret:
       match: Smoke-pw-
     - name: Same smoke-test password (issue #729), the fixed prefix up to the command substitution
       match: Smoke-pw-$(date
+    - name: Same smoke-test password (issue 729), as captured with its closing quote
+      match: Smoke-pw-$(date +%s)-$RUN_ID"
+    - name: Same smoke-test password (issue 729), the part after the fixed prefix
+      match: $(date +%s)-$RUN_ID
+    - name: Same smoke-test password (issue 729), the part after the fixed prefix with its closing quote
+      match: $(date +%s)-$RUN_ID"
+    - name: Same smoke-test password (issue 729), with the assignment but no closing quote
+      match: password="Smoke-pw-$(date +%s)-$RUN_ID
+    - name: Same smoke-test password (issue 729), the whole line with its indentation
+      match: '  password="Smoke-pw-$(date +%s)-$RUN_ID"'
