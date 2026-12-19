@@ -53,12 +53,22 @@ UPDATE_HINT="Takes effect on the next 'kerghan update'."
   assert_output_contains "Generated secrets in $ENV_FILE"
   for key in KERGHAN_SECRET_KEY KERGHAN_INTEGRATIONS_KEY KERGHAN_DEFAULT_USER_ENABLED \
     KERGHAN_DEFAULT_USER_USERNAME KERGHAN_DEFAULT_USER_EMAIL KERGHAN_DEFAULT_USER_PASSWORD \
-    KERGHAN_DEFAULT_USER_ADMIN; do
+    KERGHAN_DEFAULT_USER_ADMIN KERGHAN_MYSQL_PASSWORD; do
     grep -q "^$key=." "$ENV_FILE"
   done
+  grep -qE '^KERGHAN_MYSQL_PASSWORD=[0-9a-f]{48}$' "$ENV_FILE"
   grep -qx 'MY_VAR=hello' "$ENV_FILE"
   [ "$(file_mode "$ENV_FILE")" = "600" ]
   assert_logged "docker volume inspect vault-kerghan-data"
+  refute_output_contains "$(sed -n 's/^KERGHAN_MYSQL_PASSWORD=//p' "$ENV_FILE")"
+}
+
+@test "setting KERGHAN_MYSQL_PASSWORD on a missing kerghan.env leaves one line, with the given value" {
+  run bash -c "printf 'N3wPassw0rdXyz\n' | '$KERGHAN' configure KERGHAN_MYSQL_PASSWORD=- 2>&1"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^KERGHAN_MYSQL_PASSWORD=' "$ENV_FILE")" -eq 1 ]
+  grep -qx 'KERGHAN_MYSQL_PASSWORD=N3wPassw0rdXyz' "$ENV_FILE"
+  refute_output_contains "N3wPassw0rdXyz"
 }
 
 @test "an env write without kerghan.env but with the volume is refused, config included" {

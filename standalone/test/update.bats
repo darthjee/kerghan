@@ -645,6 +645,18 @@ x"; do
   [ "$(sed -n 3p "$ENV_FILE")" = "GITHUB_SECRET_THING=very-secret-value" ]
 }
 
+@test "update --finish never adds KERGHAN_MYSQL_PASSWORD, with or without the data volume" {
+  write_legacy_env_file
+  run "$CLIENT" update --finish </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'KERGHAN_MYSQL_PASSWORD' "$ENV_FILE")" -eq 0 ]
+  write_legacy_env_file
+  export STUB_VOLUME_EXISTS=1
+  run "$CLIENT" update --finish </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'KERGHAN_MYSQL_PASSWORD' "$ENV_FILE")" -eq 0 ]
+}
+
 # --- Equal image and missing kerghan.env ------------------------------------
 
 @test "--force on the same version with the image running neither prompts nor restarts" {

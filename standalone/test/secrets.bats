@@ -24,8 +24,29 @@ load helpers/setup
   grep -qx 'KERGHAN_DEFAULT_USER_EMAIL=admin@kerghan.local' "$ENV_FILE"
   grep -qx 'KERGHAN_DEFAULT_USER_ADMIN=true' "$ENV_FILE"
   assert_logged "openssl rand -hex 24"
-  [ "$(grep -c '^openssl rand' "$STUB_LOG")" -eq 3 ]
+  [ "$(grep -c '^openssl rand' "$STUB_LOG")" -eq 4 ]
   assert_output_contains "password of the 'admin' user"
+}
+
+@test "the first up writes a 48-character hex MySQL password, last, apart from the admin one" {
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  [ "$(stat -c %a "$ENV_FILE")" = "600" ]
+  [ "$(grep -c '^KERGHAN_MYSQL_PASSWORD=' "$ENV_FILE")" -eq 1 ]
+  [ "$(tail -n 1 "$ENV_FILE" | sed 's/=.*//')" = "KERGHAN_MYSQL_PASSWORD" ]
+  mysql_password="$(sed -n 's/^KERGHAN_MYSQL_PASSWORD=//p' "$ENV_FILE")"
+  admin_password="$(sed -n 's/^KERGHAN_DEFAULT_USER_PASSWORD=//p' "$ENV_FILE")"
+  [ "${#mysql_password}" -eq 48 ]
+  case "$mysql_password" in
+    4* ) ;;
+    *) echo "unexpected password: $mysql_password" >&2; return 1 ;;
+  esac
+  case "$mysql_password" in
+    *[!0-9a-f]*) echo "not hex: $mysql_password" >&2; return 1 ;;
+  esac
+  [ "$mysql_password" != "$admin_password" ]
+  refute_output_contains "$mysql_password"
+  assert_output_contains "and the database password"
 }
 
 @test "the generated admin password is the third openssl value, 32+ hex characters" {

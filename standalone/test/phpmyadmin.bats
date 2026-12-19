@@ -315,6 +315,15 @@ up_calls() {
   [[ "$(up_calls)" == *"-p 0.0.0.0:3050:8081"* ]]
 }
 
+@test "a first up has a generated MySQL password, so a non-loopback phpmyadmin-bind does not say it is publicly known" {
+  write_config "phpmyadmin=true" "phpmyadmin-bind=0.0.0.0"
+  run "$KERGHAN" up
+  [ "$status" -eq 0 ]
+  assert_output_contains "phpMyAdmin is published on 0.0.0.0"
+  refute_output_contains "publicly known"
+  refute_output_contains "$(sed -n 's/^KERGHAN_MYSQL_PASSWORD=//p' "$ENV_FILE")"
+}
+
 @test "a custom MySQL password drops the publicly-known warning, and the password is never printed" {
   write_env_file "KERGHAN_MYSQL_PASSWORD=s3cret-value"
   write_config "phpmyadmin=true" "phpmyadmin-bind=0.0.0.0"

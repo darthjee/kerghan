@@ -477,7 +477,11 @@ ADVANCED_ORDER="Port,Image variant,Docker runtime,Stop timeout,Image tag,Automat
   grep -qx 'KERGHAN_DEFAULT_USER_EMAIL=me@example.com' "$ENV_FILE"
   grep -qx 'KERGHAN_DEFAULT_USER_USERNAME=admin' "$ENV_FILE"
   grep -qE '^KERGHAN_DEFAULT_USER_PASSWORD=[0-9a-f]{48}$' "$ENV_FILE"
+  grep -qE '^KERGHAN_MYSQL_PASSWORD=[0-9a-f]{48}$' "$ENV_FILE"
+  [ "$(grep -c '^KERGHAN_MYSQL_PASSWORD=' "$ENV_FILE")" -eq 1 ]
   assert_output_contains "Generated secrets in $ENV_FILE"
+  refute_stderr_contains "$(sed -n 's/^KERGHAN_MYSQL_PASSWORD=//p' "$ENV_FILE")"
+  refute_output_contains "$(sed -n 's/^KERGHAN_MYSQL_PASSWORD=//p' "$ENV_FILE")"
 }
 
 @test "with no kerghan.env and a data volume it exits 1 before the first question" {

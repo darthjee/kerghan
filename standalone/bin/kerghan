@@ -661,6 +661,12 @@ volume_exists() {
 # KERGHAN_DEFAULT_USER_ALWAYS_AUTHENTICATED or KERGHAN_DEFAULT_USER_ALLOWED_IPS:
 # the client passes them on every up (auto-login and bind).
 DEFAULT_ENV_KEYS="KERGHAN_SECRET_KEY KERGHAN_INTEGRATIONS_KEY KERGHAN_DEFAULT_USER_ENABLED KERGHAN_DEFAULT_USER_USERNAME KERGHAN_DEFAULT_USER_EMAIL KERGHAN_DEFAULT_USER_PASSWORD KERGHAN_DEFAULT_USER_ADMIN"
+# NEW_FILE_ENV_KEYS - the keys only a brand-new kerghan.env gets (ensure_env_file),
+# after DEFAULT_ENV_KEYS. Kept apart because MySQL fixes its password when the
+# data volume is created: adding or changing the value in an existing file
+# breaks the backend's database connection, so update-env (which loops over
+# DEFAULT_ENV_KEYS only) must never add it. default_env_value produces each value.
+NEW_FILE_ENV_KEYS="KERGHAN_MYSQL_PASSWORD"
 # FRONTEND_BASE_URL_KEY - the known env key the client does not generate:
 # configure lists, validates and unsets it, up/update inject it (unless
 # kerghan.env sets it), the wizard asks for it, and `kerghan completion bash`
@@ -669,12 +675,13 @@ FRONTEND_BASE_URL_KEY="FRONTEND_BASE_URL"
 
 # default_env_value <key> - prints the value a new kerghan.env gets for <key>:
 # a fresh secret for the two secrets, a generated 48-character hex password for
-# the default user (easy to type when auto-login is off), and fixed values for
-# the rest.
+# the default user (easy to type when auto-login is off) and for MySQL (no
+# character that needs quoting in SQL, the shell or the env file), and fixed
+# values for the rest.
 default_env_value() {
   case "$1" in
     KERGHAN_SECRET_KEY | KERGHAN_INTEGRATIONS_KEY) openssl rand -base64 32 ;;
-    KERGHAN_DEFAULT_USER_PASSWORD) openssl rand -hex 24 ;;
+    KERGHAN_DEFAULT_USER_PASSWORD | KERGHAN_MYSQL_PASSWORD) openssl rand -hex 24 ;;
     KERGHAN_DEFAULT_USER_ENABLED | KERGHAN_DEFAULT_USER_ADMIN) echo true ;;
     KERGHAN_DEFAULT_USER_USERNAME) echo admin ;;
     KERGHAN_DEFAULT_USER_EMAIL) echo admin@kerghan.local ;;
@@ -700,17 +707,18 @@ default_env_lines() {
 }
 
 # ensure_env_file - generates kerghan.env (mode 600) when it does not exist,
-# with every key in DEFAULT_ENV_KEYS (the two secrets and the default user).
+# with every key in DEFAULT_ENV_KEYS (the two secrets and the default user) and
+# NEW_FILE_ENV_KEYS (the MySQL password, which only a new file gets).
 # Never touches an existing file; 'kerghan update-env' adds missing keys to one.
 # Writes atomically through write_file_atomic (which creates the directory);
 # returns 1, leaving no file behind, when the write fails.
 ensure_env_file() {
   [ -e "$ENV_FILE" ] && return 0
   local content
-  # shellcheck disable=SC2086 # DEFAULT_ENV_KEYS is a space-separated list
-  content="$(default_env_lines $DEFAULT_ENV_KEYS)" || return 1
+  # shellcheck disable=SC2086 # the key lists are space-separated
+  content="$(default_env_lines $DEFAULT_ENV_KEYS $NEW_FILE_ENV_KEYS)" || return 1
   write_file_atomic "$ENV_FILE" "$content"$'\n' 600 || return 1
-  echo "Generated secrets in $ENV_FILE; back this file up (losing it logs everyone out and makes stored integration credentials unreadable). It also holds the password of the 'admin' user, for manual login."
+  echo "Generated secrets in $ENV_FILE; back this file up (losing it logs everyone out and makes stored integration credentials unreadable). It also holds the password of the 'admin' user, for manual login, and the database password."
 }
 
 # env_file_sets <key> - kerghan.env has a <key>= line with a non-blank value
@@ -1145,8 +1153,9 @@ compare_number() {
 # CONFIG_KEYS - the known ~/.kerghan/config keys, in listing order.
 CONFIG_KEYS="port variant runtime stop-timeout image-tag auto-login bind restart-on-update file-logs log-dir phpmyadmin phpmyadmin-port phpmyadmin-bind"
 # SECRET_KEYS - masked in the listing, the single read and the change list.
-# KERGHAN_MYSQL_PASSWORD is a secret too, but not a generated or forced key: it
-# is optional, so it can be unset and is written without --force.
+# KERGHAN_MYSQL_PASSWORD is a secret too: generated only in a new kerghan.env
+# (NEW_FILE_ENV_KEYS), never added by update-env, and not a forced key (written
+# without --force).
 SECRET_KEYS="KERGHAN_DEFAULT_USER_PASSWORD KERGHAN_SECRET_KEY KERGHAN_INTEGRATIONS_KEY KERGHAN_MYSQL_PASSWORD"
 # FORCE_KEYS - only written with --force (stored data depends on them).
 FORCE_KEYS="KERGHAN_SECRET_KEY KERGHAN_INTEGRATIONS_KEY"
