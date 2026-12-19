@@ -28,8 +28,9 @@ secret-handling rules.
   says which file it belongs to.
 - **Write-only.** The commands only write the files and print what changed (`key: old -> new`),
   then the [apply hint](client-config/files.md#apply-hint). They never run `kerghan up` and never start, stop or
-  inspect containers; the only Docker call is the read-only volume check of
-  [Missing files](client-config/files.md#missing-files) case 3. Writing and applying stay separate on purpose: the
+  inspect containers; the only Docker calls are the read-only volume check of
+  [Missing files](client-config/files.md#missing-files) case 3 and the one made when
+  `KERGHAN_MYSQL_PASSWORD` changes ([The MySQL password](client-config/security.md#the-mysql-password)). Writing and applying stay separate on purpose: the
   apply hint says which command applies the change.
 - **Same files as by hand.** Files written by these commands are read by `up`, `down`, `reset`
   and `update-env` exactly as hand-edited files are.

@@ -93,7 +93,8 @@
 # started, published or downloaded. Online variant only: with variant=offline
 # (or `kerghan up --offline`), `kerghan up` fails. `kerghan up` prints its URL.
 # Log in as `kerghan` with the MySQL password (KERGHAN_MYSQL_PASSWORD in
-# kerghan.env, `kerghan` by default); the MySQL root account is refused.
+# kerghan.env, generated for a new installation; `kerghan` for one created
+# before that, until `kerghan reset`); the MySQL root account is refused.
 # Overridden by `kerghan up --phpmyadmin` / `kerghan up --no-phpmyadmin`.
 # Editing data directly bypasses the application's validation and events: back
 # up first.
@@ -106,7 +107,7 @@
 # Host address (IPv4) phpMyAdmin is published on. Defaults to 127.0.0.1 (this
 # machine only), whatever bind is: opening Kerghan to the LAN never opens
 # phpMyAdmin. Only use another address if you mean it: other machines then reach
-# a database UI over plain HTTP, and the default MySQL password (`kerghan`) is
-# publicly known; `kerghan up` warns. Safer ways in remotely: an SSH tunnel, or
+# a database UI over plain HTTP, and, on an older installation that still has the
+# default MySQL password (`kerghan`), it is publicly known; `kerghan up` warns. Safer ways in remotely: an SSH tunnel, or
 # an HTTPS reverse proxy in front of it.
 #phpmyadmin-bind=
