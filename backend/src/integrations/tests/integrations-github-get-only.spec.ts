@@ -28,7 +28,7 @@ function methodsIn(text: string): string[] {
 
 describe('GET-only GitHub access (static)', () => {
   it('IntegrationsGithubService names no method and never calls fetch itself', () => {
-    const text = read('integrations-github.service.ts');
+    const text = read(path.join('github', 'integrations-github.service.ts'));
 
     expect(methodsIn(text)).toEqual([]);
     expect(text).not.toMatch(/\bfetch\(/);
@@ -72,7 +72,7 @@ describe('GET-only GitHub access (static)', () => {
     // Inside Integrations only the writer calls the client; outside it, only the issues sync service
     // calls the writer (its allowlist is pinned by `integrations-writer-boundary.spec.ts`).
     expect(callers.map((file) => path.relative(INTEGRATIONS_ROOT, file))).toEqual([
-      'integrations-github-issue-writer.service.ts',
+      path.join('github', 'integrations-github-issue-writer.service.ts'),
       path.join('..', 'issues', 'issues-sync.service.ts'),
     ]);
   });
@@ -83,6 +83,9 @@ describe('GET-only GitHub access (static)', () => {
       .map((file) => path.relative(INTEGRATIONS_ROOT, file))
       .sort();
 
-    expect(injectors).toEqual(['integrations-github-issue-writer.service.ts', 'integrations-github.service.ts']);
+    expect(injectors).toEqual([
+      path.join('github', 'integrations-github-issue-writer.service.ts'),
+      path.join('github', 'integrations-github.service.ts'),
+    ]);
   });
 });

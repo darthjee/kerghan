@@ -6,6 +6,8 @@ import type { FakeLogger } from './integrations-harness.js';
 import type { LoggerService } from '../../../core/logger.service.js';
 import { FakeClock } from '../../../core/tests/support/fake-clock.js';
 import type { Integration } from '../../entities/integration.entity.js';
+import { IntegrationsGithubIssueWriter } from '../../github/integrations-github-issue-writer.service.js';
+import { IntegrationsGithubService } from '../../github/integrations-github.service.js';
 import { GithubAppRepoCaller } from '../../github-app-repo-caller.js';
 import { GithubAuthenticatedRunner } from '../../github-authenticated-runner.js';
 import { GithubInstallationTokenCache } from '../../github-installation-token-cache.js';
@@ -15,8 +17,6 @@ import { GithubUnauthenticatedBudget } from '../../github-unauthenticated-budget
 import type { IntegrationStatus, IntegrationType } from '../../integration-enums.js';
 import { IntegrationStoreService } from '../../integration-store.service.js';
 import { IntegrationsEncryptionService } from '../../integrations-encryption.service.js';
-import { IntegrationsGithubIssueWriter } from '../../integrations-github-issue-writer.service.js';
-import { IntegrationsGithubService } from '../../integrations-github.service.js';
 import { integrationsKeySetOf } from '../../integrations-key.js';
 import { Secret } from '../../secret.js';
 import { parseGithubAppPayload } from '../../types/github-app/github-app-credential.js';

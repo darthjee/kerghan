@@ -22,8 +22,8 @@
  * been observed yet. "Any other `api.github.com` target means moved" holds only
  * until the live mode records one.
  */
+import type { GithubIssueRepo } from '../github/github-issue-results.js';
 import { GithubIssueClientService } from '../github-issue-client.service.js';
-import type { GithubIssueRepo } from '../github-issue-results.js';
 import { Secret } from '../secret.js';
 import { githubIssue, jsonResponse, rawIssue } from './support/github-builders.js';
 import { fetchCalls, fetchMock, installNoNetworkGuard } from './support/no-network-guard.js';

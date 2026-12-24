@@ -10,6 +10,7 @@ export interface RepoSeed {
   private?: boolean;
   addedAt?: Date | null;
   integrationId?: number | null;
+  provider?: string;
   lastSeenAt?: Date;
   /** Source rows: `[sourceKey, page]`. */
   sources?: Array<[string, number]>;
@@ -24,11 +25,11 @@ export interface RepoSeed {
  */
 export async function seedRepo(ds: DataSource, userId: number, seed: RepoSeed): Promise<number> {
   const result: { insertId: number } = await ds.query(
-    'INSERT INTO repositories (user_id, github_id, owner, name, private, added_at, integration_id, last_seen_at) '
-    + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO repositories (user_id, github_id, owner, name, private, added_at, integration_id, provider, last_seen_at) '
+    + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       userId, seed.githubId, seed.owner ?? 'octo', seed.name ?? `repo-${seed.githubId}`, seed.private ?? false,
-      seed.addedAt ?? null, seed.integrationId ?? null, seed.lastSeenAt ?? SEEDED_AT,
+      seed.addedAt ?? null, seed.integrationId ?? null, seed.provider ?? 'github', seed.lastSeenAt ?? SEEDED_AT,
     ],
   );
 

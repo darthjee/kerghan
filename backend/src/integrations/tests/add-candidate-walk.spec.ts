@@ -1,5 +1,5 @@
-import { ADD_WALK_MAX_CALLS, type AddWalkInput, walkAddCandidates } from '../add-candidate-walk.js';
-import type { IntegrationRef, RepoResult } from '../github-repo-results.js';
+import { ADD_WALK_MAX_CALLS, type AddWalkInput, walkAddCandidates } from '../github/add-candidate-walk.js';
+import type { IntegrationRef, RepoResult } from '../github/github-repo-results.js';
 import { FakeIntegrationsGithubService } from './support/fake-integrations-github.service.js';
 import {
   forbidden,
@@ -25,7 +25,7 @@ const GITHUB_ID = PUBLIC_REPO.githubId;
  * @returns {IntegrationRef} The ref.
  */
 function ref(id: number): IntegrationRef {
-  return { id, uuid: `00000000-0000-4000-8000-00000000000${id}`, label: `i${id}`, type: 'pat', issuesWrite: 'writable' };
+  return { id, uuid: `00000000-0000-4000-8000-00000000000${id}`, label: `i${id}`, type: 'pat', provider: 'github', issuesWrite: 'writable' };
 }
 
 /**

@@ -29,8 +29,8 @@ import {
 } from './github-builders.js';
 import { USER } from './integrations-github-fixtures.js';
 import type { GithubServiceHarness } from './integrations-github-harness.js';
-import type { IssueProbeResult, IssueResult, IssueUpdateResult } from '../../github-issue-results.js';
-import type { RepoPageResult, RepoResult } from '../../github-repo-results.js';
+import type { IssueProbeResult, IssueResult, IssueUpdateResult } from '../../github/github-issue-results.js';
+import type { RepoPageResult, RepoResult } from '../../github/github-repo-results.js';
 
 export { USER };
 

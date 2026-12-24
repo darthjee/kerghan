@@ -10,8 +10,9 @@ import { Clock } from '../../../core/clock.js';
 import { LoggerService } from '../../../core/logger.service.js';
 import { FakeClock } from '../../../core/tests/support/fake-clock.js';
 import { buildDbTierOptions } from '../../../database/tests/db-tier/db-tier-options.js';
-import { IntegrationsGithubService } from '../../../integrations/integrations-github.public.js';
+import { IntegrationsGithubService, ProviderRegistry } from '../../../integrations/integrations-github.public.js';
 import { FakeIntegrationsGithubService } from '../../../integrations/tests/support/fake-integrations-github.service.js';
+import { githubProviderRegistry } from '../../../integrations/tests/support/provider-registry.js';
 import { REPOSITORIES_ENTITIES } from '../../entities/index.js';
 import { REPOSITORIES_PROVIDERS } from '../../repositories.module.js';
 import { SyncLauncher } from '../../sync-launcher.js';
@@ -70,6 +71,7 @@ export async function buildRepositoriesDbHarness(env: Record<string, string> = {
       { provide: Clock, useValue: clock },
       { provide: SyncLauncher, useValue: launcher },
       { provide: IntegrationsGithubService, useValue: github },
+      { provide: ProviderRegistry, useValue: githubProviderRegistry(github) },
       { provide: LoggerService, useValue: logger },
     ],
   }).compile();

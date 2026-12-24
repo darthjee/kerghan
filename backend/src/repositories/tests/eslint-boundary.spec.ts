@@ -24,12 +24,13 @@ const FORBIDDEN = [
   "import type { Integration as I } from '../../integrations/entities/integration.entity.js';",
   "import { IntegrationDeletedListener } from '../integrations/events/other.listener.js';",
   "import { UserRegisteredEvent } from '../auth/events/user-registered.event.js';",
+  "import { IntegrationsGithubService } from '../integrations/github/integrations-github.service.js';",
 ];
 
 const ALLOWED = [
   "import { IntegrationsGithubService } from '../integrations/integrations-github.public.js';",
-  "import type { GithubRepo } from '../integrations/github-repo-results.js';",
-  "import { walkAddCandidates } from '../integrations/add-candidate-walk.js';",
+  "import type { GithubRepo } from '../integrations/github/github-repo-results.js';",
+  "import { walkAddCandidates } from '../integrations/github/add-candidate-walk.js';",
   "import { IntegrationDeletedEvent } from '../integrations/events/integration-deleted.event.js';",
   "import { AccountHandleService } from '../auth/account-handle.service.js';",
   "import { AuthModule } from '../auth/auth.module.js';",

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { GithubAuthenticatedRunner } from './github-authenticated-runner.js';
-import { ISSUE_WRITE_PERMISSIONS } from './github-installation-permissions.js';
-import { GithubIssueClientService } from './github-issue-client.service.js';
+import { GithubAuthenticatedRunner } from '../github-authenticated-runner.js';
+import { ISSUE_WRITE_PERMISSIONS } from '../github-installation-permissions.js';
+import { GithubIssueClientService } from '../github-issue-client.service.js';
 import type { GithubIssueChanges, GithubIssueRepo, IssueUpdateResult } from './github-issue-results.js';
 
 // The only fields a write may send.

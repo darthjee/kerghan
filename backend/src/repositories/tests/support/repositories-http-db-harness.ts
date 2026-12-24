@@ -23,8 +23,9 @@ import { OriginGuard } from '../../../core/origin.guard.js';
 import { SESSION_LOOKUP, type SessionLookup, type SessionUser } from '../../../core/session-lookup.js';
 import { FakeClock } from '../../../core/tests/support/fake-clock.js';
 import { buildDbTierOptions } from '../../../database/tests/db-tier/db-tier-options.js';
-import { IntegrationsGithubService } from '../../../integrations/integrations-github.public.js';
+import { IntegrationsGithubService, ProviderRegistry } from '../../../integrations/integrations-github.public.js';
 import { FakeIntegrationsGithubService } from '../../../integrations/tests/support/fake-integrations-github.service.js';
+import { githubProviderRegistry } from '../../../integrations/tests/support/provider-registry.js';
 import { REPOSITORIES_ENTITIES } from '../../entities/index.js';
 import { RepositoriesController } from '../../repositories.controller.js';
 import { REPOSITORIES_PROVIDERS } from '../../repositories.module.js';
@@ -97,6 +98,7 @@ export async function buildRepositoriesHttpDbHarness(env: Record<string, string>
       { provide: Clock, useValue: clock },
       { provide: SyncLauncher, useValue: launcher },
       { provide: IntegrationsGithubService, useValue: github },
+      { provide: ProviderRegistry, useValue: githubProviderRegistry(github) },
       { provide: LoggerService, useValue: logger },
       { provide: SESSION_LOOKUP, useValue: sessions },
       { provide: APP_GUARD, useClass: OriginGuard },

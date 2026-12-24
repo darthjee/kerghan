@@ -1,4 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import type {
+  GithubIssueChanges,
+  GithubIssueRepo,
+  IssueProbeResult,
+  IssueResult,
+  IssueUpdateResult,
+} from './github/github-issue-results.js';
+import type { UnavailableReason } from './github/github-repo-results.js';
 import { apiHeaders, GITHUB_API_URL, GithubClientError, send } from './github-client.service.js';
 import { parseJsonObject, rateLimitFields } from './github-http.js';
 import { classifyIssueRedirect, isIssueRedirectStatus } from './github-issue-redirect.js';
@@ -11,16 +19,8 @@ import {
   parseIssue,
   parseRenamedTo,
 } from './github-issue-response.js';
-import type {
-  GithubIssueChanges,
-  GithubIssueRepo,
-  IssueProbeResult,
-  IssueResult,
-  IssueUpdateResult,
-} from './github-issue-results.js';
 import type { RepoCall } from './github-repo-client.service.js';
 import { type RepoOperation, unexpected } from './github-repo-response.js';
-import type { UnavailableReason } from './github-repo-results.js';
 import type { Secret } from './secret.js';
 import { Clock } from '../core/clock.js';
 

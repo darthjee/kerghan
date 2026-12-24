@@ -106,7 +106,7 @@ export class SyncRunner {
       this.#rateLimitedKeys(ctx.userId),
     ]);
     const plans: SourcePlan[] = all.map((ref: IntegrationRef) => ({
-      kind: 'integration', key: integrationSourceKey(ref.id), integrationId: ref.id,
+      kind: 'integration', key: integrationSourceKey(ref.id), integrationId: ref.id, provider: ref.provider,
     }));
 
     if (ctx.handle !== null) {

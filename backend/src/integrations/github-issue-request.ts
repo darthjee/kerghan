@@ -4,7 +4,7 @@
  * `https://api.github.com` base) and the write body, copied from an allowlist of
  * three fields. Internal to the Integrations module.
  */
-import type { GithubIssueChanges, GithubIssueRepo } from './github-issue-results.js';
+import type { GithubIssueChanges, GithubIssueRepo } from './github/github-issue-results.js';
 
 // The only fields a write may send.
 const CHANGE_FIELDS: ReadonlySet<string> = new Set(['title', 'body', 'state']);

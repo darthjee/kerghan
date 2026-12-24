@@ -7,6 +7,7 @@ import { SyncLauncher } from './sync-launcher.js';
 import { SyncRunner } from './sync-runner.js';
 import { SyncStateReader } from './sync-state-reader.js';
 import { type ClaimMode, SyncStateStore } from './sync-state.store.js';
+import type { RepositoryProvider } from './types/repository-provider.js';
 import { IntegrationsGithubService } from '../integrations/integrations-github.public.js';
 import type {
   FoundRepository,
@@ -194,7 +195,7 @@ export class RepositoriesService {
 
     if (resolved === null) return { kind: 'gone' };
 
-    const kind = await this.addStore.mark(userId, resolved, await this.#ownedLink(userId, integrationId), snapshot);
+    const kind = await this.addStore.mark(userId, resolved, await this.#ownedLink(userId, integrationId, resolved.provider), snapshot);
     const row = kind === 'gone' ? null : await this.listing.one(userId, resolved, await this.#scope(userId));
 
     return row === null || kind === 'gone' ? { kind: 'gone' } : { kind, repository: row.repository };
@@ -228,14 +229,16 @@ export class RepositoriesService {
   /**
    * @param {number} userId - The user.
    * @param {number | null} integrationId - The caller-supplied access link.
-   * @returns {Promise<number | null>} The link when it is one of the user's integrations, else `null`.
+   * @param {RepositoryProvider} provider - The repository's own provider; the integration must match it.
+   * @returns {Promise<number | null>} The link when it is one of the user's integrations of the same
+   *   provider, else `null`.
    */
-  async #ownedLink(userId: number, integrationId: number | null): Promise<number | null> {
+  async #ownedLink(userId: number, integrationId: number | null, provider: RepositoryProvider): Promise<number | null> {
     if (integrationId === null) return null;
 
     const owned = await this.github.listIntegrations(userId);
 
-    return owned.some((integration) => integration.id === integrationId) ? integrationId : null;
+    return owned.some((integration) => integration.id === integrationId && integration.provider === provider) ? integrationId : null;
   }
 
   /**

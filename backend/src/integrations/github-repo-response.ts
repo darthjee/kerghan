@@ -3,8 +3,8 @@
  * parsing (see `docs/agents/modules/integrations/github-service.md#error-mapping`).
  * Rate limits are read from headers only; no body is parsed for a message.
  */
+import type { GithubRepo, RepoFailure, UnavailableReason } from './github/github-repo-results.js';
 import { type GithubRateLimitFields, parseJsonObject } from './github-http.js';
-import type { GithubRepo, RepoFailure, UnavailableReason } from './github-repo-results.js';
 import { Secret } from './secret.js';
 import type { Clock } from '../core/clock.js';
 

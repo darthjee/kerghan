@@ -38,7 +38,7 @@ describe('FakeIntegrationsGithubService', () => {
 
   it('answers the usable list it was given', async () => {
     const fake = new FakeIntegrationsGithubService();
-    const refs = [{ id: 1, uuid: 'u', label: 'l', type: 'pat' as const, issuesWrite: 'writable' as const }];
+    const refs = [{ id: 1, uuid: 'u', label: 'l', type: 'pat' as const, provider: 'github' as const, issuesWrite: 'writable' as const }];
 
     fake.setUsable(USER, refs);
 
@@ -48,8 +48,11 @@ describe('FakeIntegrationsGithubService', () => {
 
   it('answers the full list it was given, logged as a non-GitHub call', async () => {
     const fake = new FakeIntegrationsGithubService();
-    const usable = [{ id: 1, uuid: 'u', label: 'l', type: 'pat' as const, issuesWrite: 'writable' as const }];
-    const all = [...usable, { id: 2, uuid: 'v', label: 'm', type: 'oauth_app' as const, issuesWrite: 'writable' as const }];
+    const usable = [{ id: 1, uuid: 'u', label: 'l', type: 'pat' as const, provider: 'github' as const, issuesWrite: 'writable' as const }];
+    const all = [
+      ...usable,
+      { id: 2, uuid: 'v', label: 'm', type: 'oauth_app' as const, provider: 'github' as const, issuesWrite: 'writable' as const },
+    ];
 
     fake.setUsable(USER, usable).setIntegrations(USER, all);
 
@@ -64,7 +67,7 @@ describe('FakeIntegrationsGithubService', () => {
     const row = await harness.seed({ type: 'pat', label: 'kept', status: 'invalid' });
     const refs = await harness.service.listIntegrations(USER);
 
-    expect(refs).toEqual([{ id: row.id, uuid: row.uuid, label: 'kept', type: 'pat', issuesWrite: 'unknown' }]);
-    expect(Object.keys(refs[0]).sort()).toEqual(['id', 'issuesWrite', 'label', 'type', 'uuid']);
+    expect(refs).toEqual([{ id: row.id, uuid: row.uuid, label: 'kept', type: 'pat', provider: 'github', issuesWrite: 'unknown' }]);
+    expect(Object.keys(refs[0]).sort()).toEqual(['id', 'issuesWrite', 'label', 'provider', 'type', 'uuid']);
   });
 });

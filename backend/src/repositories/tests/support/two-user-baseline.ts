@@ -96,9 +96,9 @@ export async function seedTwoUserBaseline(ds: DataSource, options: { handle?: st
   const intruderIntegrationId = await seedIntegration(ds, intruderId);
   const key = `integration:${intruderIntegrationId}`;
   const repo: { insertId: number } = await ds.query(
-    'INSERT INTO repositories (user_id, github_id, owner, name, private, added_at, integration_id, last_seen_at) '
-    + 'VALUES (?, ?, ?, ?, ?, NULL, ?, ?)',
-    [intruderId, SHARED_GITHUB_ID, 'octo-org', 'shared', true, intruderIntegrationId, new Date('2025-12-01T00:00:00Z')],
+    'INSERT INTO repositories (user_id, github_id, owner, name, private, added_at, integration_id, provider, last_seen_at) '
+    + 'VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)',
+    [intruderId, SHARED_GITHUB_ID, 'octo-org', 'shared', true, intruderIntegrationId, 'github', new Date('2025-12-01T00:00:00Z')],
   );
 
   await ds.query('INSERT INTO repositories_sources (user_id, repository_id, source_key, page) VALUES (?, ?, ?, 1), (?, ?, ?, 1)',
