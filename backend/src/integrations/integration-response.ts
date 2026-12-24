@@ -1,6 +1,6 @@
 import type { Integration } from './entities/integration.entity.js';
 import type { IntegrationRef, IssuesWriteCapability } from './github/github-repo-results.js';
-import type { IntegrationStatus, IntegrationTestResult, IntegrationType } from './integration-enums.js';
+import type { IntegrationProvider, IntegrationStatus, IntegrationTestResult, IntegrationType } from './integration-enums.js';
 import type { IntegrationView } from './types/integration-type-strategy.js';
 
 /**
@@ -113,10 +113,17 @@ function isoOrNull(date: Date | null | undefined): string | null {
  * The allowlisted cross-module reference of an integration row (never a
  * secret field), as `IntegrationsGithubService` lists it.
  * @param {Integration} row - The row.
- * @returns {IntegrationRef} `{ id, uuid, label, type, issuesWrite }`.
+ * @returns {IntegrationRef} `{ id, uuid, label, type, provider, issuesWrite }`.
  */
 export function integrationRef(row: Integration): IntegrationRef {
-  return { id: row.id, uuid: row.uuid, label: row.label, type: row.type as IntegrationType, issuesWrite: issuesWriteOf(row) };
+  return {
+    id: row.id,
+    uuid: row.uuid,
+    label: row.label,
+    type: row.type as IntegrationType,
+    provider: row.provider as IntegrationProvider,
+    issuesWrite: issuesWriteOf(row),
+  };
 }
 
 /**

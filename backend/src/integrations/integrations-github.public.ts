@@ -2,7 +2,8 @@
  * The Integrations module's public GitHub entry point: the only file other
  * modules (Repositories, Issues) import from Integrations. It re-exports
  * `IntegrationsGithubService` (the `GET`-only reads), `IntegrationsGithubIssueWriter`
- * (the one write, injectable only by the issues sync service), their typed
+ * (the one write, injectable only by the issues sync service), the
+ * provider-keyed `ProviderRegistry` (issue #737), their typed
  * results, the Add candidate walk and the `integration.deleted` event — never
  * an entity, the encryption service or a GitHub client.
  */
@@ -38,3 +39,5 @@ export {
 } from './github/add-candidate-walk.js';
 export { INTEGRATION_DELETED, IntegrationDeletedEvent } from './events/integration-deleted.event.js';
 export { IntegrationsModule } from './integrations.module.js';
+export { ProviderRegistry } from './providers/provider-registry.js';
+export type { ProviderStrategy } from './providers/provider-strategy.js';

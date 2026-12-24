@@ -7,5 +7,5 @@ import type { IntegrationRef } from '../../../integrations/integrations-github.p
  * @returns The reference.
  */
 export function integrationRef(id: number, issuesWrite: IntegrationRef['issuesWrite'] = 'writable'): IntegrationRef {
-  return { id, uuid: `uuid-${id}`, label: `label-${id}`, type: 'pat', issuesWrite };
+  return { id, uuid: `uuid-${id}`, label: `label-${id}`, type: 'pat', provider: 'github', issuesWrite };
 }

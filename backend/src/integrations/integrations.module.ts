@@ -6,6 +6,7 @@ import { IntegrationCredentialLockout } from './entities/integration-credential-
 import { IntegrationGithubAppState } from './entities/integration-github-app-state.entity.js';
 import { IntegrationOauthState } from './entities/integration-oauth-state.entity.js';
 import { Integration } from './entities/integration.entity.js';
+import { GithubStrategy } from './github/github.strategy.js';
 import { IntegrationsGithubIssueWriter } from './github/integrations-github-issue-writer.service.js';
 import { IntegrationsGithubService } from './github/integrations-github.service.js';
 import { GithubAppClientService } from './github-app-client.service.js';
@@ -26,6 +27,8 @@ import { IntegrationsEncryptionService } from './integrations-encryption.service
 import { integrationsKeyProvider } from './integrations-key.js';
 import { IntegrationsController } from './integrations.controller.js';
 import { IntegrationsService } from './integrations.service.js';
+import { ProviderRegistry } from './providers/provider-registry.js';
+import { PROVIDER_STRATEGIES, ProviderStrategy } from './providers/provider-strategy.js';
 import { buildGithubAppConfig, GITHUB_APP_CONFIG } from './types/github-app/github-app-config.js';
 import { GithubAppEnabledGuard } from './types/github-app/github-app-enabled.guard.js';
 import { GithubAppFlowService } from './types/github-app/github-app-flow.service.js';
@@ -68,8 +71,11 @@ import { PatStrategy } from './types/pat/pat.strategy.js';
  * `INTEGRATIONS_KEY` factory (`buildIntegrationsKeys`, which provides the
  * key set), so a missing or malformed key fails Nest's boot. The optional
  * OAuth App and GitHub App configs are validated once, in the
- * `OAUTH_APP_CONFIG` and `GITHUB_APP_CONFIG` factories. Strategies are
- * registered, in registry order, in `INTEGRATION_TYPE_STRATEGIES`.
+ * `OAUTH_APP_CONFIG` and `GITHUB_APP_CONFIG` factories. Integration-type
+ * strategies are registered, in registry order, in
+ * `INTEGRATION_TYPE_STRATEGIES`; provider strategies (today, `'github'`
+ * only) are registered the same way in `PROVIDER_STRATEGIES` and resolved
+ * through `ProviderRegistry` (issue #737).
  */
 @Module({
   imports: [TypeOrmModule.forFeature([
@@ -97,6 +103,11 @@ import { PatStrategy } from './types/pat/pat.strategy.js';
       useFactory: (pat: PatStrategy, oauthApp: OauthAppStrategy, githubApp: GithubAppStrategy): IntegrationTypeStrategy[] =>
         [pat, oauthApp, githubApp],
     },
+    {
+      provide: PROVIDER_STRATEGIES,
+      inject: [GithubStrategy],
+      useFactory: (github: GithubStrategy): ProviderStrategy[] => [github],
+    },
     { provide: Clock, useClass: SystemClock },
     IntegrationsEncryptionService,
     GithubClientService,
@@ -110,6 +121,8 @@ import { PatStrategy } from './types/pat/pat.strategy.js';
     IntegrationsGithubService,
     IntegrationsGithubIssueWriter,
     IntegrationTypeRegistry,
+    GithubStrategy,
+    ProviderRegistry,
     PatStrategy,
     OauthAppRevocationService,
     OauthAppCodeExchangeService,
@@ -134,7 +147,7 @@ import { PatStrategy } from './types/pat/pat.strategy.js';
     GithubAppFlowService,
     GithubAppEnabledGuard,
   ],
-  exports: [IntegrationsGithubService, IntegrationsGithubIssueWriter],
+  exports: [IntegrationsGithubService, IntegrationsGithubIssueWriter, ProviderRegistry],
 })
 // NestJS module classes are intentionally empty; all behavior lives in @Module().
 // eslint-disable-next-line @typescript-eslint/no-extraneous-class

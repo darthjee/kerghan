@@ -68,6 +68,6 @@ describe('integrationRef issuesWrite', () => {
   });
 
   it('carries no metadata or secret field', () => {
-    expect(Object.keys(integrationRef(row())).sort()).toEqual(['id', 'issuesWrite', 'label', 'type', 'uuid']);
+    expect(Object.keys(integrationRef(row())).sort()).toEqual(['id', 'issuesWrite', 'label', 'provider', 'type', 'uuid']);
   });
 });

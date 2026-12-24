@@ -33,7 +33,7 @@ describe('Integrations GitHub submodule boundary (static)', () => {
       .not.toMatch(GITHUB_SUBMODULE_REFERENCE);
   });
 
-  it('exists: the submodule holds the service, the writer and their result/walk types', () => {
+  it('exists: the submodule holds the service, the writer, the provider strategy and their result/walk types', () => {
     const githubRoot = path.join(INTEGRATIONS_ROOT, 'github');
     const files = sourcesUnder(githubRoot).map((file) => path.relative(githubRoot, file)).sort();
 
@@ -41,6 +41,7 @@ describe('Integrations GitHub submodule boundary (static)', () => {
       'add-candidate-walk.ts',
       'github-issue-results.ts',
       'github-repo-results.ts',
+      'github.strategy.ts',
       'integrations-github-issue-writer.service.ts',
       'integrations-github.service.ts',
     ]);
