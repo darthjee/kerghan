@@ -4,7 +4,7 @@ import type {
   GithubRepo,
   IntegrationUnusableReason,
   RateLimitFields,
-} from '../../github-repo-results.js';
+} from '../../github/github-repo-results.js';
 
 export type { GithubCase, GithubOperation, GithubResult, ListingShape } from './github-case.js';
 export {

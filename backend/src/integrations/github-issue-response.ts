@@ -4,8 +4,9 @@
  * `updateIssue`. Rate limits are read from headers only; no body is parsed for
  * a message. A `3xx` is handled by `github-issue-redirect.ts` before it gets here.
  */
+import type { GithubIssue, IssueFailure, RenamedTo } from './github/github-issue-results.js';
+import type { RepoFailure } from './github/github-repo-results.js';
 import type { GithubRateLimitFields } from './github-http.js';
-import type { GithubIssue, IssueFailure, RenamedTo } from './github-issue-results.js';
 import {
   asObject,
   classifyRange,
@@ -18,7 +19,6 @@ import {
   resetAtFor,
   unexpected,
 } from './github-repo-response.js';
-import type { RepoFailure } from './github-repo-results.js';
 import type { Clock } from '../core/clock.js';
 
 /**

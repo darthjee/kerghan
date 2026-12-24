@@ -1,5 +1,5 @@
 import type { Integration } from './entities/integration.entity.js';
-import type { IntegrationRef, IssuesWriteCapability } from './github-repo-results.js';
+import type { IntegrationRef, IssuesWriteCapability } from './github/github-repo-results.js';
 import type { IntegrationStatus, IntegrationTestResult, IntegrationType } from './integration-enums.js';
 import type { IntegrationView } from './types/integration-type-strategy.js';
 

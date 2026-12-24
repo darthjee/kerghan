@@ -6,6 +6,8 @@ import { IntegrationCredentialLockout } from './entities/integration-credential-
 import { IntegrationGithubAppState } from './entities/integration-github-app-state.entity.js';
 import { IntegrationOauthState } from './entities/integration-oauth-state.entity.js';
 import { Integration } from './entities/integration.entity.js';
+import { IntegrationsGithubIssueWriter } from './github/integrations-github-issue-writer.service.js';
+import { IntegrationsGithubService } from './github/integrations-github.service.js';
 import { GithubAppClientService } from './github-app-client.service.js';
 import { GithubAppRepoCaller } from './github-app-repo-caller.js';
 import { GithubAuthenticatedRunner } from './github-authenticated-runner.js';
@@ -21,8 +23,6 @@ import { IntegrationLifecycleService } from './integration-lifecycle.service.js'
 import { IntegrationStoreService } from './integration-store.service.js';
 import { IntegrationTestCooldownService } from './integration-test-cooldown.service.js';
 import { IntegrationsEncryptionService } from './integrations-encryption.service.js';
-import { IntegrationsGithubIssueWriter } from './integrations-github-issue-writer.service.js';
-import { IntegrationsGithubService } from './integrations-github.service.js';
 import { integrationsKeyProvider } from './integrations-key.js';
 import { IntegrationsController } from './integrations.controller.js';
 import { IntegrationsService } from './integrations.service.js';

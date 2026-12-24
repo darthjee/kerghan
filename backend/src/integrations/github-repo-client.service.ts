@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { RateLimitFields, RepoPageResult, RepoResult, UnavailableReason } from './github/github-repo-results.js';
 import { apiHeaders, GITHUB_API_URL, GITHUB_API_VERSION, GITHUB_USER_AGENT, GithubClientError, send } from './github-client.service.js';
 import { hasNextLink, parseJsonObject, rateLimitFields } from './github-http.js';
 import type { InstallationPermissionSet } from './github-installation-permissions.js';
@@ -14,7 +15,6 @@ import {
   resetAtFor,
   unexpected,
 } from './github-repo-response.js';
-import type { RateLimitFields, RepoPageResult, RepoResult, UnavailableReason } from './github-repo-results.js';
 import type { Secret } from './secret.js';
 import { Clock } from '../core/clock.js';
 

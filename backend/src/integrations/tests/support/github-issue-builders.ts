@@ -1,6 +1,6 @@
 import type { GithubCase, GithubOperation } from './github-builders.js';
 import { jsonResponse, rateLimitHeaders, rawIssue } from './github-raw.js';
-import type { GithubIssue, GithubIssueRepo, RenamedTo } from '../../github-issue-results.js';
+import type { GithubIssue, GithubIssueRepo, RenamedTo } from '../../github/github-issue-results.js';
 
 /**
  * The typed builders of the issue operations (`getIssue`, `probeIssues`,

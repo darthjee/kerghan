@@ -4,8 +4,8 @@
  * Pure: the client acts on the answer. No credential is ever sent to a URL
  * this module did not rebuild from `GITHUB_API_URL` and two integer ids.
  */
+import type { GithubIssueRepo } from './github/github-issue-results.js';
 import { GITHUB_API_URL } from './github-client.service.js';
-import type { GithubIssueRepo } from './github-issue-results.js';
 
 /**
  * What a redirect's `Location` means:

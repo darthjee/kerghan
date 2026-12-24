@@ -1,6 +1,6 @@
 import type { GithubCase, ListingShape } from './github-builders.js';
-import type { GithubIssue, GithubIssueRepo } from '../../github-issue-results.js';
-import type { GithubRepo } from '../../github-repo-results.js';
+import type { GithubIssue, GithubIssueRepo } from '../../github/github-issue-results.js';
+import type { GithubRepo } from '../../github/github-repo-results.js';
 
 /**
  * Raw GitHub answers for the `fetch`-level Integrations specs: JSON bodies

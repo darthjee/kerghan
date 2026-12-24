@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { RateLimitFields } from './github-repo-results.js';
+import type { RateLimitFields } from './github/github-repo-results.js';
 import { Clock } from '../core/clock.js';
 
 /** Who spends an unauthenticated call: the sync's handle listing, or Add's re-check. */

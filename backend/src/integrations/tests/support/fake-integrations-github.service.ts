@@ -1,9 +1,9 @@
 import type { GithubCase, GithubOperation, GithubResult } from './github-builders.js';
 import { deferred, type Deferred } from './no-network-guard.js';
-import type { GithubIssueChanges, GithubIssueRepo, IssueProbeResult, IssueResult, IssueUpdateResult } from '../../github-issue-results.js';
-import type { IntegrationRef, RepoPageResult, RepoResult } from '../../github-repo-results.js';
-import { assertIssueChanges, type IntegrationsGithubIssueWriter } from '../../integrations-github-issue-writer.service.js';
-import type { IntegrationsGithubService } from '../../integrations-github.service.js';
+import type { GithubIssueChanges, GithubIssueRepo, IssueProbeResult, IssueResult, IssueUpdateResult } from '../../github/github-issue-results.js';
+import type { IntegrationRef, RepoPageResult, RepoResult } from '../../github/github-repo-results.js';
+import { assertIssueChanges, type IntegrationsGithubIssueWriter } from '../../github/integrations-github-issue-writer.service.js';
+import type { IntegrationsGithubService } from '../../github/integrations-github.service.js';
 
 /** A scripted answer: a builder case, or a typed result. */
 export type FakeAnswer = GithubCase | GithubResult;

@@ -1,5 +1,5 @@
-import { ADD_WALK_MAX_CALLS, type AddWalkInput, walkAddCandidates } from '../add-candidate-walk.js';
-import type { IntegrationRef, RepoResult } from '../github-repo-results.js';
+import { ADD_WALK_MAX_CALLS, type AddWalkInput, walkAddCandidates } from '../github/add-candidate-walk.js';
+import type { IntegrationRef, RepoResult } from '../github/github-repo-results.js';
 import { FakeIntegrationsGithubService } from './support/fake-integrations-github.service.js';
 import {
   forbidden,

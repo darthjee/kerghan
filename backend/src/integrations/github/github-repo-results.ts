@@ -4,8 +4,8 @@
  * part of the module's export surface: no credential, minted token, `secret_iv`
  * or GitHub body ever appears in them.
  */
-import type { GithubRateLimitFields } from './github-http.js';
-import type { IntegrationType } from './integration-enums.js';
+import type { GithubRateLimitFields } from '../github-http.js';
+import type { IntegrationType } from '../integration-enums.js';
 
 /** The normalised `X-RateLimit-*` / `Retry-After` headers of a GitHub answer. */
 export type RateLimitFields = GithubRateLimitFields;

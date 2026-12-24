@@ -165,10 +165,12 @@ export default [
             group: [
               '**/integrations/**',
               '!**/integrations/integrations-github.public*',
-              '!**/integrations/github-repo-results*',
-              '!**/integrations/add-candidate-walk*',
               // gitignore semantics: a file under an excluded directory can only
               // be re-included once its directory is.
+              '!**/integrations/github/',
+              '**/integrations/github/*',
+              '!**/integrations/github/github-repo-results*',
+              '!**/integrations/github/add-candidate-walk*',
               '!**/integrations/events/',
               '**/integrations/events/*',
               '!**/integrations/events/integration-deleted.event*',
