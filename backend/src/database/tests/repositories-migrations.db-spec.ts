@@ -5,6 +5,7 @@ import { RepositoriesCreateRepositoriesSources20261113120023 } from '../migratio
 import { RepositoriesCreateRepositoriesSourcePages20261113120024 } from '../migrations/20261113120024-repositories-create-repositories-source-pages.js';
 import { RepositoriesCreateRepositoriesSyncStates20261113120025 } from '../migrations/20261113120025-repositories-create-repositories-sync-states.js';
 import { RepositoriesCreateRepositoriesSourceStatuses20261113120026 } from '../migrations/20261113120026-repositories-create-repositories-source-statuses.js';
+import { RepositoriesAddProvider20261124120031 } from '../migrations/20261124120031-repositories-add-provider.js';
 
 const MIGRATIONS: Array<[string, MigrationInterface]> = [
   ['repositories', new RepositoriesCreateRepositories20261113120022()],
@@ -13,6 +14,14 @@ const MIGRATIONS: Array<[string, MigrationInterface]> = [
   ['repositories_sync_states', new RepositoriesCreateRepositoriesSyncStates20261113120025()],
   ['repositories_source_statuses', new RepositoriesCreateRepositoriesSourceStatuses20261113120026()],
 ];
+
+// `repositories` is recreated bare by `RepositoriesCreateRepositories20261113120022.up` (no
+// `provider` column). The down/up roundtrip below must re-apply this later ALTER itself: the
+// db-tier's `migrations` table already marks it executed, so `globalSetup` never runs it again
+// for the worker schema this test lands on — any later `.db-spec.ts` sharing that worker (same
+// long-lived connection, see `db-tier/migrate-test-database.ts`) would otherwise fail every
+// `repositories` query with "Unknown column 'provider'" for the rest of the run.
+const PROVIDER_MIGRATION = new RepositoriesAddProvider20261124120031();
 
 async function indexesOf(table: string): Promise<Array<{ name: string; unique: boolean; columns: string }>> {
   const ds = await getTestDataSource();
@@ -36,6 +45,22 @@ async function tableExists(table: string): Promise<boolean> {
   } finally {
     await runner.release();
   }
+}
+
+interface ColumnInfo {
+  type: string;
+  nullable: boolean;
+}
+
+async function columnInfo(table: string, column: string): Promise<ColumnInfo | undefined> {
+  const ds = await getTestDataSource();
+  const rows: Array<{ data_type: string; is_nullable: 'YES' | 'NO' }> = await ds.query(
+    'SELECT data_type AS data_type, is_nullable AS is_nullable FROM information_schema.columns '
+    + 'WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?',
+    [table, column],
+  );
+
+  return rows[0] && { type: rows[0].data_type, nullable: rows[0].is_nullable === 'YES' };
 }
 
 describe('Repositories migrations (real MySQL)', () => {
@@ -90,6 +115,24 @@ describe('Repositories migrations (real MySQL)', () => {
       }
     } finally {
       await runner.release();
+    }
+
+    // `repositories` just came back bare (see `PROVIDER_MIGRATION`'s comment): re-apply the
+    // later ALTER so the rest of the run (and any other `.db-spec.ts` sharing this worker's
+    // schema) sees the same `repositories` shape `globalSetup` migrated. This needs its own,
+    // never-before-used `QueryRunner`: the `runner` above just dropped and recreated
+    // `repositories` on itself, and TypeORM's per-`QueryRunner` table cache (`loadedTables`,
+    // populated by `dropTable`/`getCachedTable`) is never invalidated by a drop — reusing
+    // `runner` here would read that stale, pre-drop `Table` (which already believed `provider`
+    // existed as `NOT NULL`) instead of the real, freshly bare table, and silently skip the
+    // `CHANGE` to `NOT NULL` that follows the backfill.
+    const providerRunner = ds.createQueryRunner();
+
+    try {
+      await PROVIDER_MIGRATION.up(providerRunner);
+      expect(await columnInfo('repositories', 'provider')).toEqual({ type: 'varchar', nullable: false });
+    } finally {
+      await providerRunner.release();
     }
 
     expect((await indexesOf('repositories')).map((index) => index.name)).toContain('idx_repositories_user_id_github_id');
