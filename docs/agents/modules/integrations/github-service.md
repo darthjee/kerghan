@@ -10,11 +10,25 @@ The Integrations module exports **`IntegrationsGithubService`** (from `Integrati
 fixed, `GET`-only operations and no generic `request(path)`: `listUsableIntegrations`,
 `listIntegrations`, `listRepositories`, `listHandleRepositories`, `getRepository`, `getIssue` and
 `probeIssues`. The one non-`GET` call, `updateIssue`, lives on the separate exported
-**`IntegrationsGithubIssueWriter`** ([issues](github-service/issues.md)). Other modules
+**`IntegrationsGithubIssueWriter`** ([issues](github-service/issues.md)). Both, and their
+GitHub-only result/walk types, live inside `integrations/github/` — a clean internal submodule,
+still inside Integrations (never a sibling top-level backend module). Other modules
 import it only through `integrations/integrations-github.public.ts`. Results are typed and
 normalised, never a raw `Response`; the integration is always loaded scoped to the user. The full
 signatures, result types, endpoints and GitHub App installation tokens are in
 [API](github-service/api.md#exported-service).
+
+### Provider registry
+
+`Repository.provider` (today, always `'github'`) is the generic Repositories code's handle on
+*which* remote system backs a row — GitLab or another Kerghan instance, later. Resolving it to an
+implementation goes through **`ProviderRegistry`**, exported the same way as
+`IntegrationsGithubService` (through `integrations-github.public.ts`): a `Map<provider,
+ProviderStrategy>` lookup, mirroring `IntegrationTypeRegistry`/`IntegrationTypeStrategy`
+but keyed by `provider` instead of `type`. `GithubStrategy` (`integrations/github/github.strategy.ts`)
+is the only registered strategy today, wrapping `IntegrationsGithubService`'s `listRepositories` /
+`listHandleRepositories`. A repository's `integration_id` may only ever reference an `Integration`
+whose `provider` matches the repository's own.
 
 ## Pages
 

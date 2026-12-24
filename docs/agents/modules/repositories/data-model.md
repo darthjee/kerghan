@@ -21,7 +21,7 @@ several `NULL`s) nor a `0` sentinel.
 
 | Table | Columns | Indexes |
 |---|---|---|
-| `repositories` | `id`; `user_id int`; `github_id bigint`; `owner varchar(39)`; `name varchar(100)`; `private boolean`; `added_at datetime NULL`; `integration_id int NULL`; `last_seen_at datetime`; `created_at`, `updated_at` | unique (`user_id`, `github_id`); (`user_id`, `added_at`); (`user_id`, `owner`, `name`); (`user_id`, `integration_id`) |
+| `repositories` | `id`; `user_id int`; `github_id bigint`; `owner varchar(39)`; `name varchar(100)`; `private boolean`; `added_at datetime NULL`; `integration_id int NULL`; `provider varchar(32)`; `last_seen_at datetime`; `created_at`, `updated_at` | unique (`user_id`, `github_id`); (`user_id`, `added_at`); (`user_id`, `owner`, `name`); (`user_id`, `integration_id`) |
 | `repositories_sources` | `id`; `user_id int`; `repository_id int`; `source_key`; `page smallint` | unique (`repository_id`, `source_key`); (`user_id`, `source_key`, `page`) |
 | `repositories_source_pages` | `id`; `user_id int`; `source_key`; `page smallint`; `etag varchar(255) NULL` (no `If-None-Match` sent when null); `has_next boolean`; `fetched_at datetime` | unique (`user_id`, `source_key`, `page`) |
 | `repositories_sync_states` | `user_id int` **primary key** (one row per user: the exception to the auto-increment `id` convention); `state varchar(16)`; `run_id char(36) NULL`; `last_started_at datetime NULL`; `heartbeat_at datetime NULL`; `last_synced_at datetime NULL`; `handle varchar(39) NULL`; `created_at`, `updated_at` | primary key (`user_id`) |
@@ -46,7 +46,8 @@ added it.
 | `name` | Last known repository name (`varchar(100)`, GitHub's limit). |
 | `private` | Last known visibility. |
 | `added_at` | Nullable. Set when the user adds the repo; `null` means not added. |
-| `integration_id` | Nullable. The access link, set on Add ([GitHub service](../integrations/github-service/add-and-deletion.md#access-link-on-add)). Logical FK to `integrations.id`. Empty for a repo added through the public source only. |
+| `integration_id` | Nullable. The access link, set on Add ([GitHub service](../integrations/github-service/add-and-deletion.md#access-link-on-add)). Logical FK to `integrations.id`, of a matching `provider` (`#ownedLink`'s check). Empty for a repo added through the public source only. |
+| `provider` | Which remote system this row is backed by (today, always `'github'`; see [Provider registry](../integrations/github-service.md#provider-registry)). Backfilled for every pre-existing row; internal only — not surfaced in the listing response. |
 | `last_seen_at` | When a source page last returned the repo (`200` or `304`), even if that source failed on a later page. Informational: no status derives from it ([sync](sync/write-path.md#write-path)). |
 | `created_at`, `updated_at` | Timestamps. |
 

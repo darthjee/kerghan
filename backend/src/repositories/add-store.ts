@@ -1,12 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { parseSourceKey } from './source-key.js';
+import type { RepositoryProvider } from './types/repository-provider.js';
 import { Clock } from '../core/clock.js';
 import type { RepoRef, RepositoryRename, RepositorySnapshot } from './types/repositories-api.types.js';
 
-/** A resolved row: its internal id never leaves the module. */
+/** A resolved row: its internal id never leaves the module. `provider` tells `#ownedLink` which integrations may link it. */
 export interface ResolvedRow {
   id: number;
+  provider: RepositoryProvider;
 }
 
 // The `repositories.owner` and `repositories.name` column widths.
@@ -41,7 +43,7 @@ export class AddStore {
    */
   async resolve(userId: number, ref: RepoRef): Promise<ResolvedRow | null> {
     if ('githubId' in ref) {
-      return this.#first('SELECT id FROM repositories WHERE user_id = ? AND github_id = ?', [userId, ref.githubId]);
+      return this.#first('SELECT id, provider FROM repositories WHERE user_id = ? AND github_id = ?', [userId, ref.githubId]);
     }
 
     const parts = ref.fullName.split('/');
@@ -49,7 +51,7 @@ export class AddStore {
     if (parts.length !== 2) return null;
 
     return this.#first(
-      'SELECT id FROM repositories WHERE user_id = ? AND LOWER(owner) = LOWER(?) AND LOWER(name) = LOWER(?) '
+      'SELECT id, provider FROM repositories WHERE user_id = ? AND LOWER(owner) = LOWER(?) AND LOWER(name) = LOWER(?) '
       + 'ORDER BY last_seen_at DESC, id DESC LIMIT 1',
       [userId, parts[0], parts[1]],
     );
@@ -124,13 +126,13 @@ export class AddStore {
   }
 
   /**
-   * @param {string} sql - A `SELECT id …` query.
+   * @param {string} sql - A `SELECT id, provider …` query.
    * @param {unknown[]} params - Its parameters.
    * @returns {Promise<ResolvedRow | null>} The first row, or `null`.
    */
   async #first(sql: string, params: unknown[]): Promise<ResolvedRow | null> {
-    const rows: Array<{ id: number }> = await this.dataSource.query(sql, params);
+    const rows: Array<{ id: number; provider: RepositoryProvider }> = await this.dataSource.query(sql, params);
 
-    return rows.length === 0 ? null : { id: rows[0].id };
+    return rows.length === 0 ? null : { id: rows[0].id, provider: rows[0].provider };
   }
 }

@@ -2,11 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { PageWriter, type SourceEndWrite, type StoredPage, type WriteTarget } from './page-writer.js';
 import { HANDLE_SOURCE_KEY } from './source-key.js';
 import { Clock } from '../core/clock.js';
-import { IntegrationsGithubService, type RepoPageResult } from '../integrations/integrations-github.public.js';
+import type { IntegrationRef, RepoPageResult } from '../integrations/integrations-github.public.js';
+import { ProviderRegistry } from '../integrations/integrations-github.public.js';
+
+/** The provider a public handle listing is of — no other provider has one yet. */
+const HANDLE_PROVIDER: IntegrationRef['provider'] = 'github';
 
 /** One source of a run. */
 export type SourcePlan =
-  | { kind: 'integration'; key: string; integrationId: number }
+  | { kind: 'integration'; key: string; integrationId: number; provider: IntegrationRef['provider'] }
   | { kind: 'handle'; handle: string; credentials: Array<number | null> };
 
 /** What a run needs to know while running a source. */
@@ -42,12 +46,12 @@ type Step = { kind: 'continue'; hasNext: boolean } | Walk;
 @Injectable()
 export class SourceRunner {
   /**
-   * @param {IntegrationsGithubService} github - Integrations' exported GitHub service.
+   * @param {ProviderRegistry} providers - Integrations' exported provider registry.
    * @param {PageWriter} writer - The guarded transactions.
    * @param {Clock} clock - The time source (hard deadline).
    */
   constructor(
-    private readonly github: IntegrationsGithubService,
+    private readonly providers: ProviderRegistry,
     private readonly writer: PageWriter,
     private readonly clock: Clock,
   ) {}
@@ -104,7 +108,9 @@ export class SourceRunner {
   }
 
   /**
-   * Fetches one page through Integrations.
+   * Fetches one page through Integrations, resolving the target provider's
+   * strategy through `ProviderRegistry` — the handle-based (public) path
+   * stays `'github'`-specific, since no other provider has a public handle.
    * @param {RunContext} ctx - The run.
    * @param {SourcePlan} plan - The source.
    * @param {number | null} credential - The integration, or `null`.
@@ -114,8 +120,8 @@ export class SourceRunner {
    */
   #fetch(ctx: RunContext, plan: SourcePlan, credential: number | null, page: number, etag: string | null): Promise<RepoPageResult> {
     return plan.kind === 'handle'
-      ? this.github.listHandleRepositories(ctx.userId, credential, plan.handle, page, etag)
-      : this.github.listRepositories(ctx.userId, plan.integrationId, page, etag);
+      ? this.providers.get(HANDLE_PROVIDER).listHandleRepositories(ctx.userId, credential, plan.handle, page, etag)
+      : this.providers.get(plan.provider).listRepositories(ctx.userId, plan.integrationId, page, etag);
   }
 
   /**

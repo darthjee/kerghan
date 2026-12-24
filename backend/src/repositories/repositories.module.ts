@@ -58,8 +58,10 @@ export const REPOSITORIES_PROVIDERS: Provider[] = [
  * `repositories_source_pages`, `repositories_sync_states` and
  * `repositories_source_statuses`; `user_id` / `integration_id` are logical
  * FKs only. Its routes (`RepositoriesController`) are all `POST`,
- * user-scoped and never warmed. It reads Auth only through `AccountHandleService` and calls
- * GitHub only through Integrations' exported `IntegrationsGithubService`.
+ * user-scoped and never warmed. It reads Auth only through `AccountHandleService`; it reads
+ * integration metadata through Integrations' exported `IntegrationsGithubService` and fetches a
+ * repository's own provider (today, always `'github'`) through the exported `ProviderRegistry`
+ * (issue #737) — never a hardcoded call to a specific provider module.
  */
 @Module({
   imports: [TypeOrmModule.forFeature(REPOSITORIES_ENTITIES), AuthModule, IntegrationsModule],

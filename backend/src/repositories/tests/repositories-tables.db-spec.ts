@@ -15,7 +15,8 @@ describe('Repositories tables (real MySQL)', () => {
 
   async function insertRepo(userId: number, githubId: number): Promise<RepositoryRecord> {
     return harness.ds.getRepository(RepositoryRecord).save({
-      userId, githubId, owner: 'octo', name: `r${githubId}`, private: false, addedAt: null, integrationId: null, lastSeenAt: NOW,
+      userId, githubId, owner: 'octo', name: `r${githubId}`, private: false, addedAt: null, integrationId: null,
+      provider: 'github', lastSeenAt: NOW,
     });
   }
 

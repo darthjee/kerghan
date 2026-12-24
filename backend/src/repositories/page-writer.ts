@@ -180,11 +180,12 @@ export class PageWriter {
     if (repos.length === 0) return new Map();
 
     await manager.query(
-      'INSERT INTO repositories (user_id, github_id, owner, name, private, last_seen_at, created_at, updated_at) VALUES '
-      + repos.map(() => '(?, ?, ?, ?, ?, ?, ?, ?)').join(', ')
+      'INSERT INTO repositories (user_id, github_id, owner, name, private, provider, last_seen_at, created_at, updated_at) VALUES '
+      + repos.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')
       + ' AS new ON DUPLICATE KEY UPDATE owner = new.owner, name = new.name, private = new.private, '
       + 'last_seen_at = new.last_seen_at, updated_at = new.updated_at',
-      repos.flatMap((repo) => [userId, repo.githubId, repo.owner, repo.name, repo.private, now, now, now]),
+      // Every source today is GitHub-backed (step 03's provider registry has no second strategy yet).
+      repos.flatMap((repo) => [userId, repo.githubId, repo.owner, repo.name, repo.private, 'github', now, now, now]),
     );
 
     const rows: Array<{ id: number; github_id: string }> = await manager.query(

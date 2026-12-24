@@ -44,6 +44,10 @@ are not built yet.
 The module owns five tables and every row belongs to exactly one user. It reads the integrations
 only through `IntegrationsGithubService` ([GitHub service](integrations/github-service.md)) and
 the handle only through Auth's `AccountHandleService` ([GitHub handle](auth/github-handle.md#auth-export)).
+Each `repositories` row also carries `provider` (today, always `'github'`); fetching a source's
+pages routes through Integrations' exported `ProviderRegistry`, keyed by the row's own provider,
+instead of a hardcoded call into a specific provider module — see the Provider abstraction in
+[GitHub service](integrations/github-service.md#provider-registry).
 
 ### Lookups exported to Issues
 
