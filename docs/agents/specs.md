@@ -125,7 +125,9 @@ Rules:
 
 ## Active specs
 
-None.
+| Spec | Summary | Status |
+| --- | --- | --- |
+| [Issue dependencies ("blocked by")](specs/issue-dependencies/specs.md) | Directed "blocked by" relationship between two Kerghan issues, synced with GitHub's own issue-dependencies API when both sides are linked; analysis only, no enforcement. Origin #739; folded by #742. | Ready |
 
 When no feature is in progress, this list reads "None."
 
