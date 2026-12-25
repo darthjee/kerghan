@@ -16,7 +16,7 @@ specialist agent owner — the architect writes it directly.
 analysis only — no enforcement). #740 is its generation sub-issue: create the hub and its parts,
 set `Status`/`Folded by`, and add the row to `docs/agents/specs.md`.
 
-Spec: [Issue dependencies ("blocked by")](../../specs/issue-dependencies/specs.md)
+Spec: [Issue dependencies ("blocked by")](docs/agents/specs/issue-dependencies/specs.md)
 Spec revision: `sha256:cc1640f521c4dade3bf518ef0a6d3633126c3d045c66ca4ce403d080660d4de9`
 The spec wins on technical detail; the issue on scope.
 
