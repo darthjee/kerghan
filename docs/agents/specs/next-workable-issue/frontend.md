@@ -1,0 +1,55 @@
+# Next workable issue: Frontend
+
+Part of [the hub](specs.md). Additions to the existing
+[screens](../../modules/issues/frontend/screens-and-flows.md). There is no screen for
+`next.json`: it is used through the API.
+
+## Labels
+
+- The issue page and the project issue list show each issue's labels as plain text badges. No
+  GitHub colors, since only names are stored.
+- The new and edit forms get a labels input: type a name and add it, remove a badge. Save sends
+  `labels` as the full set, only when it changed.
+- On a linked issue the existing "Changes are sent to GitHub issue #N" note covers labels.
+- The attach confirmation names "labels" when it is among the differences.
+
+## Parent and sub-issues
+
+- The issue page gets a panel with the parent (title link, state, sync badge, Remove) and the
+  sub-issues (read-only rows).
+- "Set parent" uses the same search picker pattern as
+  [#739's](../issue-dependencies/frontend.md#issue-page-the-blocked-by-panel): the caller's own
+  issues, debounced, out-of-order answers ignored, the issue itself excluded.
+- `ISSUE_PARENT_NOT_SET` on Remove counts as done. Other refusals show inline, and the rate limit
+  shows the existing countdown.
+
+## Bulk import
+
+- The project page gets "Import open issues", next to "Import from GitHub", only when the project
+  has a repository. It is disabled while in flight.
+- The result and errors use the existing error map. What the result shows depends on the
+  [execution model](import.md#open-questions).
+
+## Claims
+
+- An issue with an unexpired claim shows "Claimed until <time>" on its page and a "Claimed" badge in
+  the list.
+- The issue page offers "Release", with `ISSUE_NOT_CLAIMED` treated as done.
+- A claim disables no other action.
+
+## Security
+
+The module's static rules apply ([security](../../modules/issues/security.md#github-and-user-content),
+[S1 to S5](../../modules/issues/frontend/decisions.md#performance-and-security)): label names and
+titles render as text, no `dangerouslySetInnerHTML`, no credential or internal id on screen, ids
+from the hash checked as uuids.
+
+## Required tests
+
+Client, controller and render layers, as in [testing](../../modules/issues/testing.md#frontend-tests).
+
+- Labels shown on the page and list; add, remove, unchanged save and validation in the forms.
+- Parent panel: set, remove, picker rules, each error, empty state.
+- Bulk import button visibility, in-flight state, result and errors.
+- Claim badge and time, release, and `ISSUE_NOT_CLAIMED` as done.
+- Label names with markup render as text.
