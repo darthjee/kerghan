@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
+import { FakeIssueDependenciesService } from './fake-issue-dependencies.service.js';
 import { FakeIssueLinksService } from './fake-issue-links.service.js';
 import { FakeIssuesService } from './fake-issues.service.js';
 import { FakeProjectsService } from './fake-projects.service.js';
@@ -27,6 +28,8 @@ import { LoggingModule } from '../../../core/logging.module.js';
 import { OriginGuard } from '../../../core/origin.guard.js';
 import { SESSION_LOOKUP } from '../../../core/session-lookup.js';
 import { createConsoleSpies, type ConsoleSpies } from '../../../core/tests/console-spies.test-support.js';
+import { IssueDependenciesController } from '../../issue-dependencies.controller.js';
+import { IssueDependenciesService } from '../../issue-dependencies.service.js';
 import { IssueLinksController } from '../../issue-links.controller.js';
 import { IssueLinksService } from '../../issue-links.service.js';
 import { IssueSyncTriggersService } from '../../issue-sync-triggers.service.js';
@@ -42,6 +45,8 @@ export interface IssuesTestContext {
   issues: FakeIssuesService;
   /** The recording stand-in behind the GitHub link routes and the sync trigger routes. */
   links: FakeIssueLinksService;
+  /** The recording stand-in behind the "blocked by" dependency routes. */
+  dependencies: FakeIssueDependenciesService;
   ids: { owner: number; intruder: number; admin: number };
   /** Cookie of `darthjee` (the main user). */
   owner: string;
@@ -64,6 +69,7 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
   const projects = new FakeProjectsService();
   const issues = new FakeIssuesService();
   const links = new FakeIssueLinksService();
+  const dependencies = new FakeIssueDependenciesService();
   const userRepo = createInMemoryRepo<User>();
   const refreshTokenRepo = createInMemoryRepo<RefreshToken>();
 
@@ -75,12 +81,13 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
       LoggingModule,
       AuthModule,
     ],
-    controllers: [ProjectsController, IssuesController, IssueLinksController],
+    controllers: [ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController],
     providers: [
       { provide: ProjectsService, useValue: projects },
       { provide: IssuesService, useValue: issues },
       { provide: IssueLinksService, useValue: links },
       { provide: IssueSyncTriggersService, useValue: links },
+      { provide: IssueDependenciesService, useValue: dependencies },
       { provide: APP_GUARD, useClass: OriginGuard },
       { provide: APP_GUARD, useClass: JwtGuard },
       { provide: APP_GUARD, useClass: AdminGuard },
@@ -123,6 +130,7 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
     projects,
     issues,
     links,
+    dependencies,
     ids: { owner: owner.id, intruder: intruder.id, admin: admin.id },
     owner: owner.cookie,
     intruder: intruder.cookie,
@@ -179,7 +187,13 @@ export function expectNeverCached(response: request.Response): void {
   expect(response.headers['cache-control']).toBe('no-store');
 }
 
-/** Keys that must never appear anywhere in a Projects or Issues response body. */
+/**
+ * Keys that must never appear anywhere in a Projects or Issues response body. `projectId`/
+ * `project_id` are exempted on the dependency routes only (`exceptions`), whose entry's `issue`
+ * sub-object documents the counterpart's **public** project uuid, the same public-id convention as
+ * every other `id` field (`docs/agents/specs/issue-dependencies/api.md#dependency-object`) — never
+ * the internal numeric column this list otherwise guards against.
+ */
 export const FORBIDDEN_BODY_KEYS = [
   'userId', 'user_id', 'repositoryId', 'repository_id', 'integrationId', 'integration_id', 'secretHint', 'deletedAt', 'deleted_at',
   'deletedToken', 'deleted_token', 'githubLogin', 'github_login', 'projectId', 'project_id',
@@ -200,12 +214,13 @@ export function keysOf(value: unknown): string[] {
 /**
  * Asserts a body carries none of the forbidden keys.
  * @param {unknown} body - The response body.
+ * @param {string[]} [exceptions] - Forbidden keys this particular route is allowed to carry (see `FORBIDDEN_BODY_KEYS`).
  * @returns {void}
  */
-export function expectNoForbiddenKeys(body: unknown): void {
+export function expectNoForbiddenKeys(body: unknown, exceptions: string[] = []): void {
   const keys = keysOf(body);
 
-  FORBIDDEN_BODY_KEYS.forEach((key) => expect(keys).not.toContain(key));
+  FORBIDDEN_BODY_KEYS.filter((key) => !exceptions.includes(key)).forEach((key) => expect(keys).not.toContain(key));
 }
 
 /**

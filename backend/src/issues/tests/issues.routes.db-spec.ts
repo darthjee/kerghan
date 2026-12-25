@@ -135,7 +135,7 @@ describe('Issues routes (real MySQL)', () => {
         FORBIDDEN_KEYS.forEach((key) => expect(keysOf(response.body)).not.toContain(key));
       }
 
-      expect(keysOf(created.body).sort()).toEqual(['body', 'createdAt', 'id', 'link', 'state', 'title', 'updatedAt']);
+      expect(keysOf(created.body).sort()).toEqual(['blockedByCount', 'blockingCount', 'body', 'createdAt', 'id', 'link', 'state', 'title', 'updatedAt']);
     });
   });
 

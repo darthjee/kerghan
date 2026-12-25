@@ -3,7 +3,10 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ISSUES_ENTITIES } from './entities/index.js';
 import { IssueBulkState } from './issue-bulk-state.js';
 import { IssueCandidates } from './issue-candidates.js';
+import { IssueDependenciesController } from './issue-dependencies.controller.js';
+import { IssueDependenciesService } from './issue-dependencies.service.js';
 import { IssueDependencyCounts } from './issue-dependency-counts.js';
+import { IssueDependencyPresenter } from './issue-dependency-presenter.js';
 import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
 import { IssueGithubReader } from './issue-github-reader.js';
@@ -57,7 +60,9 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueEditRateLimiter,
   IssueLinkRateLimiter,
   IssueCandidates,
+  IssueDependenciesService,
   IssueDependencyCounts,
+  IssueDependencyPresenter,
   IssueDependencyStore,
   IssueGithubReader,
   IssueLinkStore,
@@ -93,8 +98,9 @@ export const ISSUES_PROVIDERS: Provider[] = [
  * optionally linked to one GitHub issue (see `docs/agents/modules/issues.md`). Owns tables
  * `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes` and
  * `issues_dependencies`; every `*_id` is a logical FK only. Its controllers are
- * `ProjectsController` (the Projects API), `IssuesController` (the Issues API) and
- * `IssueLinksController` (the GitHub link and sync-trigger routes). It reads Auth through
+ * `ProjectsController` (the Projects API), `IssuesController` (the Issues API),
+ * `IssueLinksController` (the GitHub link and sync-trigger routes) and
+ * `IssueDependenciesController` (the "blocked by" dependency routes). It reads Auth through
  * `AccountHandleService` and Repositories through the exported `RepositoriesService`.
  * The only Issues code that calls GitHub is the link creation read (`IssueLinksController`, through
  * the exported, `GET`-only `IntegrationsGithubService`) and the two-way sync (`IssuesSyncService`,
@@ -112,7 +118,7 @@ export const ISSUES_PROVIDERS: Provider[] = [
     { provide: Clock, useClass: SystemClock },
     { provide: Scheduler, useClass: SystemScheduler },
   ],
-  controllers: [ProjectsController, IssuesController, IssueLinksController],
+  controllers: [ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController],
   exports: [IssuesAccess],
 })
 // NestJS module classes are intentionally empty; all behavior lives in @Module().

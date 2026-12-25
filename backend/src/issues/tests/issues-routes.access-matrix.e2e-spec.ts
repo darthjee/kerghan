@@ -43,7 +43,7 @@ describe('Issues routes access matrix (e2e)', () => {
     fake(row).failWith(row.method as never, error);
   };
   const send = (row: RouteRow, cookie?: string, body: Record<string, unknown> = row.body): request.Test => call(ctx.app, 'post', row.path, cookie).send(body);
-  const allCalls = () => [...ctx.projects.calls, ...ctx.issues.calls, ...ctx.links.calls];
+  const allCalls = () => [...ctx.projects.calls, ...ctx.issues.calls, ...ctx.links.calls, ...ctx.dependencies.calls];
 
   it('has a row for every route the Issues module registers (completeness)', () => {
     expect(registeredRoutes()).toEqual(MATRIX.map((row) => `POST ${row.path}`).sort());
@@ -193,7 +193,9 @@ describe('Issues routes access matrix (e2e)', () => {
       ctx.issues.issue = sampleIssue();
       ctx.links.issue = sampleIssue();
 
-      for (const row of MATRIX) expectNoForbiddenKeys((await send(row, ctx.owner).expect(row.success)).body);
+      for (const row of MATRIX) {
+        expectNoForbiddenKeys((await send(row, ctx.owner).expect(row.success)).body, row.allowProjectId ? ['projectId', 'project_id'] : []);
+      }
     });
 
     it('routes the static create and import paths to their own handlers, never to a show or edit handler', async () => {

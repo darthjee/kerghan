@@ -1,9 +1,18 @@
 import type request from 'supertest';
 import { githubIssue, issue as issueCase } from '../../integrations/tests/support/github-builders.js';
-import { ISSUES_UNIQUE_INDEX_MAPPINGS, LINK_ISSUE_INDEX, LINK_USER_GITHUB_ISSUE_INDEX, MARKER_LINK_INDEX, PROJECT_NAME_INDEX, PROJECT_REPOSITORY_INDEX } from '../duplicate-entry.js';
+import {
+  DEPENDENCY_PAIR_INDEX,
+  ISSUES_UNIQUE_INDEX_MAPPINGS,
+  LINK_ISSUE_INDEX,
+  LINK_USER_GITHUB_ISSUE_INDEX,
+  MARKER_LINK_INDEX,
+  PROJECT_NAME_INDEX,
+  PROJECT_REPOSITORY_INDEX,
+} from '../duplicate-entry.js';
 import { expectNoCanary, serializeLogs } from './support/canary-assertions.js';
 import { buildCanaryWorld, CANARY_NUMBER, type CanaryContent, type CanaryWorld } from './support/canary-world.js';
 import { buildIssuesCanaryHarness, postAs, type IssuesCanaryHarness } from './support/issues-canary-harness.js';
+import { seedIssue } from './support/issues-seeds.js';
 import { linkIssue } from './support/sync-outcomes.js';
 
 // A unique-index duplicate never reaches the logs (docs/agents/modules/issues/security.md, "Exception messages never reach the logs"):
@@ -92,6 +101,26 @@ describe('Issues unique-index duplicates are mapped and never logged (real MySQL
       github: { title: DUPLICATE, body: DUPLICATE },
       sequential: { run: async (w) => [await link(w, 12, w.issue.uuid), await link(w, 13, w.issue.uuid)].map(statusOf), expect: ['200', 'ISSUE_ALREADY_LINKED'] },
       concurrent: { run: (w) => together([12, 13].map((number) => () => link(w, number, w.issue.uuid))), expect: ['200', 'ISSUE_ALREADY_LINKED'] },
+    },
+    [DEPENDENCY_PAIR_INDEX]: {
+      sequential: {
+        run: async (w) => {
+          const blocking = await seedIssue(harness.ds, w.project.id);
+          const add = (): request.Test => call(w, `/projects/${w.project.uuid}/issues/${w.issue.uuid}/blocked-by/add.json`, { blockingIssueId: blocking.uuid });
+
+          return [await add(), await add()].map(statusOf);
+        },
+        expect: ['200', 'ISSUE_DEPENDENCY_ALREADY_EXISTS'],
+      },
+      concurrent: {
+        run: async (w) => {
+          const blocking = await seedIssue(harness.ds, w.project.id);
+          const add = (): request.Test => call(w, `/projects/${w.project.uuid}/issues/${w.issue.uuid}/blocked-by/add.json`, { blockingIssueId: blocking.uuid });
+
+          return together([1, 2].map(() => add));
+        },
+        expect: ['200', 'ISSUE_DEPENDENCY_ALREADY_EXISTS'],
+      },
     },
     [MARKER_LINK_INDEX]: {
       sequential: {

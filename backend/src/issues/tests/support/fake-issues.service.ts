@@ -22,6 +22,8 @@ export function sampleIssue(overrides: Partial<IssueResponse> = {}): IssueRespon
     createdAt: '2026-11-17T12:00:00.000Z',
     updatedAt: '2026-11-17T12:00:00.123Z',
     link: null,
+    blockedByCount: 0,
+    blockingCount: 0,
     ...overrides,
   };
 }

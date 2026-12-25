@@ -34,7 +34,10 @@ describe('Issue unlink (real MySQL)', () => {
     const response = await api().unlink(issue.uuid).expect(200);
 
     expect(response.body).toEqual({
-      issue: { id: issue.uuid, title: 'Local', body: 'body', state: 'open', createdAt: before.createdAt.toISOString(), updatedAt: before.updatedAt.toISOString(), link: null },
+      issue: {
+        id: issue.uuid, title: 'Local', body: 'body', state: 'open', createdAt: before.createdAt.toISOString(),
+        updatedAt: before.updatedAt.toISOString(), link: null, blockedByCount: 0, blockingCount: 0,
+      },
       droppedUnsentChanges: false,
     });
     expect(await linkCount()).toBe(0);

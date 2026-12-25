@@ -130,6 +130,8 @@ describe('IssuesService#list / #show (real MySQL)', () => {
         createdAt: '2026-06-01T12:00:00.000Z',
         updatedAt: '2026-06-01T12:00:00.000Z',
         link: null,
+        blockedByCount: 0,
+        blockingCount: 0,
       });
     });
 
