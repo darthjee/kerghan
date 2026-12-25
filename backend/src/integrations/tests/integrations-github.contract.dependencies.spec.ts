@@ -20,6 +20,7 @@ import type { GithubIssueRepo } from '../github/github-issue-results.js';
 import { GithubDependencyClientService } from '../github-dependency-client.service.js';
 import { Secret } from '../secret.js';
 import { jsonResponse } from './support/github-builders.js';
+import { blockedByListing, dependencyRefused, dependencyWritten } from './support/github-issue-builders.js';
 import { fetchCalls, fetchMock, installNoNetworkGuard } from './support/no-network-guard.js';
 import { FakeClock } from '../../core/tests/support/fake-clock.js';
 
@@ -35,6 +36,25 @@ describe('dependency contract (recorded)', () => {
 
   const client = new GithubDependencyClientService(new FakeClock(new Date('2026-01-01T00:00:00Z')));
 
+  it.each([blockedByListing([BLOCKING_GITHUB_ID]), blockedByListing([]), dependencyRefused(403), dependencyRefused(404)])(
+    'getBlockedBy answers the builder\'s typed result for $name',
+    async (builder) => {
+      fetchMock().mockResolvedValueOnce(builder.raw());
+
+      expect((await client.getBlockedBy(TOKEN, REPO, NUMBER)).result).toEqual(builder.result);
+    },
+  );
+
+  it.each([dependencyWritten(201), dependencyWritten(200), dependencyWritten(204), dependencyRefused(403), dependencyRefused(404), dependencyRefused(422)])(
+    'both writes answer the builder\'s typed result for $name',
+    async (builder) => {
+      fetchMock().mockResolvedValueOnce(builder.raw()).mockResolvedValueOnce(builder.raw());
+
+      expect((await client.addBlockedBy(TOKEN, REPO, NUMBER, BLOCKING_GITHUB_ID)).result).toEqual(builder.result);
+      expect((await client.removeBlockedBy(TOKEN, REPO, NUMBER, BLOCKING_GITHUB_ID)).result).toEqual(builder.result);
+    },
+  );
+
   describe('getBlockedBy', () => {
     it('a 200 array is ok with the blocking ids, dropping malformed entries', async () => {
       fetchMock().mockResolvedValueOnce(jsonResponse(200, [{ id: BLOCKING_GITHUB_ID }, { id: 'not-a-number' }, { no_id: true }]));
@@ -44,7 +64,7 @@ describe('dependency contract (recorded)', () => {
       const [call] = fetchCalls();
 
       expect(call.init.method).toBe('GET');
-      expect(call.url).toBe(PATH);
+      expect(call.url).toBe(`${PATH}?per_page=100`);
     });
 
     it('a 403 is forbidden', async () => {
@@ -161,7 +181,7 @@ liveDescribe('dependency contract (live, opt-in)', () => {
   it('a live add then remove round-trips without forbidden (confirms the GitHub App permission)', async () => {
     const added = await client.addBlockedBy(token, repo, issueNumber, blockingGithubId);
 
-    expect(added.result.kind).not.toBe('forbidden');
+    expect(added.result).toEqual({ kind: 'ok' });
 
     const removed = await client.removeBlockedBy(token, repo, issueNumber, blockingGithubId);
 

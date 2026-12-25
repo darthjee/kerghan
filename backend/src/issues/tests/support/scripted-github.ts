@@ -15,7 +15,7 @@ const ROUTES: Array<{ method: string; pattern: RegExp; target: 'mint' | 'reads' 
   { method: 'POST', pattern: /\/app\/installations\/\d+\/access_tokens$/, target: 'mint' },
   { method: 'PATCH', pattern: /\/repos\/[^/]+\/[^/]+\/issues\/\d+$/, target: 'writes' },
   { method: 'GET', pattern: /\/repos\/[^/]+\/[^/]+\/issues\?per_page=1$/, target: 'probes' },
-  { method: 'GET', pattern: /\/repos\/[^/]+\/[^/]+\/issues\/\d+\/dependencies\/blocked_by$/, target: 'blocked_by' },
+  { method: 'GET', pattern: /\/repos\/[^/]+\/[^/]+\/issues\/\d+\/dependencies\/blocked_by\?per_page=100$/, target: 'blocked_by' },
   { method: 'GET', pattern: /\/repos\/[^/]+\/[^/]+\/issues\/\d+$/, target: 'reads' },
 ];
 

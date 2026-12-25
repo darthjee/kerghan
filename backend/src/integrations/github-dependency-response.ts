@@ -11,7 +11,7 @@ import { classifyRange, isGithubId, isRateLimitAnswer, resetAtFor } from './gith
 import type { Clock } from '../core/clock.js';
 
 /** The largest `getBlockedBy` listing body accepted. */
-export const DEPENDENCY_LIST_MAX_BYTES = 256 * 1024;
+export const DEPENDENCY_LIST_MAX_BYTES = 4 * 1024 * 1024;
 /** The largest `addBlockedBy` / `removeBlockedBy` response body accepted (its content is unused). */
 export const DEPENDENCY_WRITE_MAX_BYTES = 64 * 1024;
 

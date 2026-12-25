@@ -3,8 +3,8 @@
  * built only from the stored `owner`, `name`, `number` and the blocking issue's global id.
  * Internal to the Integrations module.
  */
-import { assertPositiveInteger, issuePath } from './github-issue-request.js';
 import type { GithubIssueRepo } from './github/github-issue-results.js';
+import { assertPositiveInteger, issuePath } from './github-issue-request.js';
 
 /**
  * `/repos/{owner}/{name}/issues/{number}/dependencies/blocked_by`.
@@ -14,6 +14,16 @@ import type { GithubIssueRepo } from './github/github-issue-results.js';
  */
 export function blockedByPath(repo: GithubIssueRepo, number: number): string {
   return `${issuePath(repo, number)}/dependencies/blocked_by`;
+}
+
+/**
+ * The listing path of `getBlockedBy`: one page of 100, above GitHub's own cap of blockers per issue.
+ * @param {GithubIssueRepo} repo - The **blocked** issue's repository.
+ * @param {number} number - The **blocked** issue's number.
+ * @returns {string} The path with its query.
+ */
+export function blockedByListPath(repo: GithubIssueRepo, number: number): string {
+  return `${blockedByPath(repo, number)}?per_page=100`;
 }
 
 /**

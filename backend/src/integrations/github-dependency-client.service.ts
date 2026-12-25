@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import type { BlockedByResult, DependencyWriteResult, GithubIssueRepo } from './github/github-issue-results.js';
+import type { UnavailableReason } from './github/github-repo-results.js';
 import { apiHeaders, GITHUB_API_URL, GithubClientError, send } from './github-client.service.js';
-import { addBlockedByBody, blockedByItemPath, blockedByPath } from './github-dependency-request.js';
+import { addBlockedByBody, blockedByItemPath, blockedByListPath, blockedByPath } from './github-dependency-request.js';
 import {
   classifyDependencyResponse,
   DEPENDENCY_LIST_MAX_BYTES,
@@ -9,8 +11,6 @@ import {
   parseJsonArrayBody,
 } from './github-dependency-response.js';
 import { rateLimitFields } from './github-http.js';
-import type { BlockedByResult, DependencyWriteResult, GithubIssueRepo } from './github/github-issue-results.js';
-import type { UnavailableReason } from './github/github-repo-results.js';
 import type { RepoCall } from './github-repo-client.service.js';
 import { unexpected } from './github-repo-response.js';
 import type { Secret } from './secret.js';
@@ -41,7 +41,7 @@ export class GithubDependencyClientService {
   constructor(private readonly clock: Clock) {}
 
   /**
-   * `GET /repos/{owner}/{name}/issues/{number}/dependencies/blocked_by`.
+   * `GET /repos/{owner}/{name}/issues/{number}/dependencies/blocked_by?per_page=100`.
    * @param {Secret<string>} token - The credential.
    * @param {GithubIssueRepo} repo - The blocked issue's repository.
    * @param {number} number - The blocked issue's number.
@@ -50,7 +50,7 @@ export class GithubDependencyClientService {
   getBlockedBy(token: Secret<string>, repo: GithubIssueRepo, number: number): Promise<RepoCall<BlockedByResult>> {
     return this.#call<BlockedByResult>({
       method: 'GET',
-      path: blockedByPath(repo, number),
+      path: blockedByListPath(repo, number),
       headers: apiHeaders(`Bearer ${token.reveal()}`),
       maxBodyBytes: DEPENDENCY_LIST_MAX_BYTES,
       onOk: (body) => {
