@@ -3,26 +3,58 @@ import { DataSource, type EntityManager } from 'typeorm';
 import { IssueDependencyRemovalQueue } from './issue-dependency-removal-queue.js';
 import type { DependencyRow, DependencySyncFailure } from './issue-dependency-sync-store.js';
 import { IssueDependencySyncStore } from './issue-dependency-sync-store.js';
+import { IssueStore } from './issue-store.js';
 import { stampOf } from './timestamps.js';
 import { Clock } from '../core/clock.js';
 import { LoggerService } from '../core/logger.service.js';
 import type { BlockedByResult, DependencyWriteResult } from '../integrations/integrations-github.public.js';
 
-/** One dependency push's result, for the caller to classify. */
-export type PushCallResult = DependencyWriteResult;
+/**
+ * The three GitHub calls of one dependency sync, already bound to the blocked issue's repository,
+ * number and integration by the caller (only the issues sync service may inject the writer).
+ */
+export interface DependencyGithub {
+  list(): Promise<BlockedByResult>;
+  add(blockingGithubIssueId: number): Promise<DependencyWriteResult>;
+  remove(blockingGithubIssueId: number): Promise<DependencyWriteResult>;
+}
+
+/** The blocked side of one dependency sync. */
+export interface DependencySubject {
+  userId: number;
+  issueId: number;
+  linkId: number;
+}
 
 /**
- * The DB-only half of the dependency sync (`docs/agents/specs/issue-dependencies/sync.md`): the
- * push-create diff, the best-effort removal drain and the pull reconcile. It never imports the
- * GitHub issue writer itself (only the issues sync service may, `integrations-writer-boundary.spec.ts`);
- * the actual GitHub calls are made by the caller and handed in as typed results or as
- * `getBlockedBy`/`removeBlockedBy`-shaped callbacks.
+ * What one dependency sync came to: `retry` asks for another attempt of the job, `rate_limited`
+ * pauses the integration without consuming one.
+ */
+export type DependencySyncResult =
+  | { kind: 'done' }
+  | { kind: 'retry' }
+  | { kind: 'rate_limited'; resetAt: Date | null };
+
+/** Ends a step early: GitHub answered `rate_limited`, so no further call is made. */
+class RateLimited {
+  /**
+   * @param {Date | null} resetAt - When the limit resets, or `null`.
+   */
+  constructor(readonly resetAt: Date | null) {}
+}
+
+/**
+ * The dependency sync of one blocked issue (`docs/agents/specs/issue-dependencies/sync.md`): the
+ * removal drain, the push of pending creates and the pull reconcile. A failure here is scoped to
+ * its edge and never changes the link's own status. It never imports the GitHub issue writer: the
+ * calls are handed in by the issues sync service.
  */
 @Injectable()
 export class IssueDependencySync {
   /**
    * @param {IssueDependencySyncStore} store - The push/pull queries.
    * @param {IssueDependencyRemovalQueue} removals - The in-memory, best-effort removal queue.
+   * @param {IssueStore} issues - Locks the issues of a pulled edge.
    * @param {DataSource} dataSource - Opens the pull's transaction.
    * @param {Clock} clock - The time source.
    * @param {LoggerService} logger - Safe-field logs only.
@@ -30,121 +62,194 @@ export class IssueDependencySync {
   constructor(
     private readonly store: IssueDependencySyncStore,
     private readonly removals: IssueDependencyRemovalQueue,
+    private readonly issues: IssueStore,
     private readonly dataSource: DataSource,
     private readonly clock: Clock,
     private readonly logger: LoggerService,
   ) {}
 
   /**
-   * Pushes every pending "blocked by" create of a blocked issue, one GitHub call each.
-   * @param {number} blockedIssueId - The blocked issue's internal id.
-   * @param {(blockingGithubIssueId: number) => Promise<PushCallResult>} call - Makes the actual
-   *   `addBlockedBy` call (owned by the caller, the issues sync service).
-   * @param {boolean} lastAttempt - The job's last try: a transient failure exhausts instead of
-   *   waiting for a further attempt.
-   * @returns {Promise<boolean>} Whether a transient failure still needs a further attempt (the
-   *   caller folds this into the overall reconcile outcome, without ever touching the link's own
-   *   status).
+   * Pushes the queued removals and the pending creates, then pulls GitHub's blockers. Never
+   * throws: an unexpected failure is logged with the link id and error class only.
+   * @param {DependencySubject} subject - The blocked issue and its link.
+   * @param {DependencyGithub} github - The bound GitHub calls.
+   * @param {boolean} lastAttempt - The job's last try: a failed push is then final.
+   * @returns {Promise<DependencySyncResult>} Whether anything is still owed.
    */
-  async pushCreates(blockedIssueId: number, call: (blockingGithubIssueId: number) => Promise<PushCallResult>, lastAttempt: boolean): Promise<boolean> {
-    const candidates = await this.store.listPushCandidates(this.dataSource.manager, blockedIssueId);
-    let needsRetry = false;
+  async run(subject: DependencySubject, github: DependencyGithub, lastAttempt: boolean): Promise<DependencySyncResult> {
+    try {
+      const removalsOwed = await this.#pushRemovals(subject.issueId, github, lastAttempt);
+      const createsOwed = await this.#pushCreates(subject.issueId, github, lastAttempt);
+      const pullOwed = await this.#pull(subject, github, lastAttempt);
 
-    for (const candidate of candidates) {
-      needsRetry = await this.#pushOne(candidate, call, lastAttempt) || needsRetry;
+      return { kind: removalsOwed || createsOwed || pullOwed ? 'retry' : 'done' };
+    } catch (error) {
+      if (error instanceof RateLimited) return { kind: 'rate_limited', resetAt: error.resetAt };
+
+      this.logger.error('dependency sync failed', {
+        context: 'IssueDependencySync',
+        linkId: subject.linkId,
+        errorClass: error instanceof Error ? error.constructor.name : typeof error,
+      });
+
+      return { kind: 'done' };
     }
-
-    return needsRetry;
   }
 
   /**
-   * Drains and attempts every removal queued for a blocked issue; best-effort, so any outcome
-   * (success, not-found, or any failure) is final: there is no row left to retry from.
+   * Drains the removals queued for a blocked issue. A `404` means already gone. Any other failure
+   * stays queued for the next attempt, and is dropped on the last one (there is no row left to
+   * carry a failure reason).
    * @param {number} blockedIssueId - The blocked issue's internal id.
-   * @param {(blockingGithubIssueId: number) => Promise<PushCallResult>} call - Makes the actual
-   *   `removeBlockedBy` call.
-   * @returns {Promise<void>}
+   * @param {DependencyGithub} github - The bound GitHub calls.
+   * @param {boolean} lastAttempt - The job's last try.
+   * @returns {Promise<boolean>} Whether a removal is still owed.
    */
-  async pushRemovals(blockedIssueId: number, call: (blockingGithubIssueId: number) => Promise<PushCallResult>): Promise<void> {
-    for (const blockingIssueId of this.removals.drain(blockedIssueId)) {
+  async #pushRemovals(blockedIssueId: number, github: DependencyGithub, lastAttempt: boolean): Promise<boolean> {
+    let owed = false;
+
+    for (const blockingIssueId of this.removals.pending(blockedIssueId)) {
       const githubId = await this.store.findBlockingGithubId(this.dataSource.manager, blockingIssueId);
+      const result = githubId === null ? null : await github.remove(githubId);
 
-      if (githubId !== null) await call(githubId);
-    }
-  }
+      if (result?.kind === 'rate_limited') throw new RateLimited(result.resetAt);
 
-  /**
-   * Reconciles a blocked issue's dependency rows against GitHub's current "blocked by" listing.
-   * @param {number} userId - The project owner, scoping the GitHub-id lookup.
-   * @param {number} blockedIssueId - The blocked issue's internal id.
-   * @param {() => Promise<BlockedByResult>} call - Makes the actual `getBlockedBy` call.
-   * @returns {Promise<void>}
-   */
-  async pull(userId: number, blockedIssueId: number, call: () => Promise<BlockedByResult>): Promise<void> {
-    const result = await call();
-
-    if (result.kind !== 'ok') {
-      this.logger.debug('dependency pull did not answer ok', { context: 'IssueDependencySync', blockedIssueId, result: result.kind });
-      return;
-    }
-
-    const remoteIds = new Set(result.blockingIds);
-
-    await this.dataSource.transaction(async (manager) => {
-      const synced = await this.store.listSyncedForPull(manager, blockedIssueId);
-      const staleIds = synced.filter((row) => !remoteIds.has(row.blockingGithubIssueId)).map((row) => row.id);
-
-      await this.store.deleteByIds(manager, staleIds);
-
-      for (const githubId of remoteIds) {
-        await this.#createFromRemote(manager, userId, blockedIssueId, githubId);
+      if (result === null || result.kind === 'ok' || result.kind === 'not_found' || lastAttempt) {
+        this.removals.discard(blockedIssueId, blockingIssueId);
+      } else {
+        owed = true;
       }
-    });
+    }
+
+    return owed;
   }
 
   /**
-   * One push attempt: success sets `synced_at`; a non-transient failure sets the edge's own
-   * `sync_failed_reason`; a transient one exhausts on `lastAttempt`, else is left pending for a
-   * further attempt.
+   * Pushes every pending "blocked by" create of a blocked issue, one GitHub call each. The
+   * candidates are a live query, so it is also the push-time "both sides still linked" re-check.
+   * @param {number} blockedIssueId - The blocked issue's internal id.
+   * @param {DependencyGithub} github - The bound GitHub calls.
+   * @param {boolean} lastAttempt - The job's last try.
+   * @returns {Promise<boolean>} Whether a create still needs a further attempt.
+   */
+  async #pushCreates(blockedIssueId: number, github: DependencyGithub, lastAttempt: boolean): Promise<boolean> {
+    let owed = false;
+
+    for (const candidate of await this.store.listPushCandidates(this.dataSource.manager, blockedIssueId)) {
+      owed = await this.#pushOne(candidate, github, lastAttempt) || owed;
+    }
+
+    return owed;
+  }
+
+  /**
+   * One push attempt: success sets `synced_at`; a failure is retried within the job's budget, and
+   * on the last attempt sets the edge's own `sync_failed_reason`.
    * @param {DependencyRow} candidate - The row to push.
-   * @param {(blockingGithubIssueId: number) => Promise<PushCallResult>} call - Makes the call.
+   * @param {DependencyGithub} github - The bound GitHub calls.
    * @param {boolean} lastAttempt - The job's last try.
    * @returns {Promise<boolean>} Whether this candidate still needs a further attempt.
    */
-  async #pushOne(candidate: DependencyRow, call: (blockingGithubIssueId: number) => Promise<PushCallResult>, lastAttempt: boolean): Promise<boolean> {
-    const result = await call(candidate.blockingGithubIssueId);
+  async #pushOne(candidate: DependencyRow, github: DependencyGithub, lastAttempt: boolean): Promise<boolean> {
+    const result = await github.add(candidate.blockingGithubIssueId);
+
+    if (result.kind === 'rate_limited') throw new RateLimited(result.resetAt);
 
     if (result.kind === 'ok') {
       await this.store.markSynced(this.dataSource.manager, candidate.id, stampOf(this.clock));
       return false;
     }
 
-    const reason = classifyPushFailure(result);
+    if (!lastAttempt) return true;
 
-    if (reason !== 'retries_exhausted') {
-      await this.store.markSyncFailed(this.dataSource.manager, candidate.id, reason);
-      return false;
+    await this.store.markSyncFailed(this.dataSource.manager, candidate.id, failureReason(result));
+
+    return false;
+  }
+
+  /**
+   * Reconciles the blocked issue's rows against GitHub's "blocked by" listing: GitHub wins.
+   * @param {DependencySubject} subject - The blocked issue.
+   * @param {DependencyGithub} github - The bound GitHub calls.
+   * @param {boolean} lastAttempt - The job's last try.
+   * @returns {Promise<boolean>} Whether a transient failure asks for a further attempt.
+   */
+  async #pull(subject: DependencySubject, github: DependencyGithub, lastAttempt: boolean): Promise<boolean> {
+    const result = await github.list();
+
+    if (result.kind === 'rate_limited') throw new RateLimited(result.resetAt);
+
+    if (result.kind !== 'ok') {
+      this.logger.debug('dependency pull did not answer ok', { context: 'IssueDependencySync', linkId: subject.linkId, result: result.kind });
+
+      return result.kind === 'unavailable' && !lastAttempt;
     }
 
-    if (lastAttempt) {
-      await this.store.markSyncFailed(this.dataSource.manager, candidate.id, reason);
-      return false;
+    await this.#apply(subject, new Set(result.blockingIds));
+
+    return false;
+  }
+
+  /**
+   * The pull's transaction: the issues are locked first (the module's lock order), then stale
+   * synced rows are deleted and the missing representable ones created.
+   * @param {DependencySubject} subject - The blocked issue.
+   * @param {Set<number>} remoteIds - The global ids GitHub lists as blockers.
+   * @returns {Promise<void>}
+   */
+  async #apply(subject: DependencySubject, remoteIds: Set<number>): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const blockers = await this.#representable(manager, subject, remoteIds);
+
+      if (!await this.#lock(manager, subject.issueId)) return;
+
+      const synced = await this.store.listSyncedForPull(manager, subject.issueId);
+      const staleIds = synced.filter((row) => !remoteIds.has(row.blockingGithubIssueId)).map((row) => row.id);
+
+      await this.store.deleteByIds(manager, staleIds);
+
+      for (const blockingIssueId of blockers) await this.#createFromRemote(manager, subject.issueId, blockingIssueId);
+    });
+  }
+
+  /**
+   * The Kerghan issues GitHub's blockers resolve to, ascending. An id with no linked issue of this
+   * user is not representable and is ignored, and so is one whose removal is still queued.
+   * @param {EntityManager} manager - The pull's transaction manager.
+   * @param {DependencySubject} subject - The blocked issue.
+   * @param {Set<number>} remoteIds - The global ids GitHub lists as blockers.
+   * @returns {Promise<number[]>} The blocking issues' internal ids.
+   */
+  async #representable(manager: EntityManager, subject: DependencySubject, remoteIds: Set<number>): Promise<number[]> {
+    const removed = new Set(this.removals.pending(subject.issueId));
+    const found: number[] = [];
+
+    for (const githubId of remoteIds) {
+      const issueId = await this.store.resolveLinkedIssue(manager, subject.userId, githubId);
+
+      if (issueId !== null && issueId !== subject.issueId && !removed.has(issueId)) found.push(issueId);
     }
 
-    return true;
+    return found.sort((a, b) => a - b);
   }
 
   /**
    * @param {EntityManager} manager - The pull's transaction manager.
-   * @param {number} userId - The project owner.
+   * @param {number} issueId - The issue to lock.
+   * @returns {Promise<boolean>} Whether it still exists.
+   */
+  async #lock(manager: EntityManager, issueId: number): Promise<boolean> {
+    return await this.issues.lockById(manager, issueId) !== null;
+  }
+
+  /**
+   * @param {EntityManager} manager - The pull's transaction manager.
    * @param {number} blockedIssueId - The blocked issue's internal id.
-   * @param {number} githubId - A global GitHub issue id GitHub currently lists as a blocker.
+   * @param {number} blockingIssueId - A blocker GitHub currently lists.
    * @returns {Promise<void>}
    */
-  async #createFromRemote(manager: EntityManager, userId: number, blockedIssueId: number, githubId: number): Promise<void> {
-    const blockingIssueId = await this.store.resolveLinkedIssue(manager, userId, githubId);
-
-    if (blockingIssueId === null) return;
+  async #createFromRemote(manager: EntityManager, blockedIssueId: number, blockingIssueId: number): Promise<void> {
+    if (!await this.#lock(manager, blockingIssueId)) return;
 
     const now = stampOf(this.clock);
 
@@ -153,15 +258,12 @@ export class IssueDependencySync {
 }
 
 /**
- * Maps a push's failure to the edge's vocabulary. `rate_limited`/`invalid_credentials`/
- * `integration_unusable`/`unavailable` are transient (retried within the budget);
- * `forbidden`/`unprocessable` are immediate; `not_found` (the blocking issue no longer exists on
- * GitHub) is treated like a validation failure.
- * @param {PushCallResult} result - The failed call's result.
- * @returns {DependencySyncFailure} The edge's `sync_failed_reason`, or `'retries_exhausted'` to
- *   mean "transient, within budget".
+ * The edge's `sync_failed_reason` once the retry budget is used up: what GitHub refused, or
+ * `retries_exhausted` for a transient failure.
+ * @param {DependencyWriteResult} result - The last failed call's result.
+ * @returns {DependencySyncFailure} The reason.
  */
-function classifyPushFailure(result: PushCallResult): DependencySyncFailure {
+function failureReason(result: DependencyWriteResult): DependencySyncFailure {
   switch (result.kind) {
     case 'forbidden':
       return 'forbidden';

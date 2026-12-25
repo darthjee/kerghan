@@ -7,36 +7,43 @@ describe('IssueDependencyRemovalQueue', () => {
     queue = new IssueDependencyRemovalQueue();
   });
 
-  it('drains what was enqueued, in insertion order', () => {
+  it('lists what was enqueued, in insertion order, without removing it', () => {
     queue.enqueue(1, 10);
     queue.enqueue(1, 11);
 
-    expect(queue.drain(1)).toEqual([10, 11]);
+    expect(queue.pending(1)).toEqual([10, 11]);
+    expect(queue.pending(1)).toEqual([10, 11]);
   });
 
-  it('drains nothing for a blocked issue with no queued removal', () => {
-    expect(queue.drain(1)).toEqual([]);
+  it('has nothing for a blocked issue with no queued removal', () => {
+    expect(queue.pending(1)).toEqual([]);
   });
 
-  it('clears the queue once drained: a second drain answers empty', () => {
+  it('forgets one removal at a time', () => {
     queue.enqueue(1, 10);
-    queue.drain(1);
+    queue.enqueue(1, 11);
+    queue.discard(1, 10);
 
-    expect(queue.drain(1)).toEqual([]);
+    expect(queue.pending(1)).toEqual([11]);
+
+    queue.discard(1, 11);
+    queue.discard(1, 11);
+
+    expect(queue.pending(1)).toEqual([]);
   });
 
-  it('dedupes the same pair queued twice', () => {
+  it('never duplicates a pair enqueued twice', () => {
     queue.enqueue(1, 10);
     queue.enqueue(1, 10);
 
-    expect(queue.drain(1)).toEqual([10]);
+    expect(queue.pending(1)).toEqual([10]);
   });
 
-  it('keeps separate blocked issues apart', () => {
+  it('keeps blocked issues independent', () => {
     queue.enqueue(1, 10);
     queue.enqueue(2, 20);
+    queue.discard(1, 10);
 
-    expect(queue.drain(1)).toEqual([10]);
-    expect(queue.drain(2)).toEqual([20]);
+    expect(queue.pending(2)).toEqual([20]);
   });
 });

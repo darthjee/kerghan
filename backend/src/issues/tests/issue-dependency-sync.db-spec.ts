@@ -90,13 +90,13 @@ describe('IssuesSyncService dependency sync (real MySQL)', () => {
       harness.github.scriptDependency(SYNC_INTEGRATION, 'getBlockedBy', SYNC_NUMBER, { kind: 'ok', blockingIds: [] });
       harness.github.scriptDependency(SYNC_INTEGRATION, 'addBlockedBy', SYNC_NUMBER, { kind: 'forbidden' });
 
-      expect(await run(w)).toEqual({ kind: 'done' });
+      expect(await run(w, true)).toEqual({ kind: 'done' });
       expect(calls().filter((call) => call.operation === 'updateIssue')).toHaveLength(1);
       expect(await dependencyRow(w.issueId, blocking.id)).toMatchObject({ syncedAt: null, syncFailedReason: 'forbidden' });
       expect(await linkOf(w.issueId)).toMatchObject({ status: 'linked', statusReason: null });
     });
 
-    it('a 422 sets validation_failed, with no retry', async () => {
+    it('a 422 sets validation_failed once the budget is used up', async () => {
       const w = await world();
       const blocking = await seedIssue(harness.ds, w.projectId);
 
@@ -107,7 +107,7 @@ describe('IssuesSyncService dependency sync (real MySQL)', () => {
       harness.github.scriptDependency(SYNC_INTEGRATION, 'getBlockedBy', SYNC_NUMBER, { kind: 'ok', blockingIds: [] });
       harness.github.scriptDependency(SYNC_INTEGRATION, 'addBlockedBy', SYNC_NUMBER, { kind: 'unprocessable' });
 
-      expect(await run(w)).toEqual({ kind: 'done' });
+      expect(await run(w, true)).toEqual({ kind: 'done' });
       expect(await dependencyRow(w.issueId, blocking.id)).toMatchObject({ syncFailedReason: 'validation_failed' });
     });
 

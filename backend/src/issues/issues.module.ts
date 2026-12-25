@@ -9,8 +9,8 @@ import { IssueDependencyCounts } from './issue-dependency-counts.js';
 import { IssueDependencyPresenter } from './issue-dependency-presenter.js';
 import { IssueDependencyRemovalQueue } from './issue-dependency-removal-queue.js';
 import { IssueDependencyStore } from './issue-dependency-store.js';
-import { IssueDependencySync } from './issue-dependency-sync.js';
 import { IssueDependencySyncStore } from './issue-dependency-sync-store.js';
+import { IssueDependencySync } from './issue-dependency-sync.js';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
 import { IssueGithubReader } from './issue-github-reader.js';
 import { IssueLinkPresenter } from './issue-link-presenter.js';
@@ -29,6 +29,7 @@ import { EnqueueIssueSyncTrigger } from './issue-sync-enqueuer.js';
 import { IssueSyncGithub } from './issue-sync-github.js';
 import { IssueSyncQueue } from './issue-sync-queue.js';
 import { IssueSyncReader } from './issue-sync-reader.js';
+import { IssueSyncStatus } from './issue-sync-status.js';
 import { IssueSyncTrigger } from './issue-sync-trigger.js';
 import { IssueSyncTriggersService } from './issue-sync-triggers.service.js';
 import { IssuesAccess } from './issues-access.js';
@@ -69,6 +70,7 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueDependencyRemovalQueue,
   IssueDependencyStore,
   IssueDependencySync,
+  IssueSyncStatus,
   IssueDependencySyncStore,
   IssueGithubReader,
   IssueLinkStore,

@@ -2,8 +2,8 @@ import { seedUser } from '../../repositories/tests/support/two-user-baseline.js'
 import { IssuePendingWrite } from '../entities/issue-pending-write.entity.js';
 import { IssueDependenciesService } from '../issue-dependencies.service.js';
 import { IssueDependencyStore } from '../issue-dependency-store.js';
-import { ISSUES_RECONCILE_JOB } from '../jobs/issues-reconcile.job.js';
 import { IssuesService } from '../issues.service.js';
+import { ISSUES_RECONCILE_JOB } from '../jobs/issues-reconcile.job.js';
 import { buildIssuesDbHarness, type IssuesDbHarness } from './support/issues-db-harness.js';
 import { seedDependency, seedIssue, seedLink, seedProject, type SeededProject } from './support/issues-seeds.js';
 
