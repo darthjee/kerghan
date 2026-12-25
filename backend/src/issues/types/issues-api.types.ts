@@ -91,3 +91,51 @@ export interface RefreshProjectResponse {
 export interface RetrySyncResponse {
   issue: IssueResponse;
 }
+
+/** The counterpart issue of a dependency entry: only what the list needs to display, never an internal id. */
+export interface DependencyIssueResponse {
+  id: string;
+  title: string;
+  state: string;
+  projectId: string;
+}
+
+/** How a dependency edge reads, derived at request time, never stored verbatim (`model.md`, `api.md#dependency-object`). */
+export type DependencySyncState = 'local' | 'pending' | 'synced' | 'failed';
+
+/** Why a dependency's push failed; `null` unless `syncState` is `failed`. */
+export type DependencySyncFailedReason = 'retries_exhausted' | 'forbidden' | 'validation_failed';
+
+/** One row of `blocked-by.json`/`blocking.json` (`api.md#dependency-object`). */
+export interface IssueDependencyEntry {
+  issue: DependencyIssueResponse;
+  createdAt: string;
+  syncState: DependencySyncState;
+  syncFailedReason: DependencySyncFailedReason | null;
+}
+
+/** `blocked-by.json`'s body: every issue that blocks `:issueId`. */
+export interface BlockedByListResponse {
+  blockedBy: IssueDependencyEntry[];
+}
+
+/** `blocking.json`'s body (read-only): every issue `:issueId` blocks. */
+export interface BlockingListResponse {
+  blocking: IssueDependencyEntry[];
+}
+
+/** `blocked-by/add.json` and `/remove.json`'s body: the refreshed list plus its count, so the caller never needs a second read. */
+export interface BlockedByWriteResponse {
+  blockedBy: IssueDependencyEntry[];
+  blockedByCount: number;
+}
+
+/** `blocked-by/add.json`'s input: the other issue's public uuid. */
+export interface BlockedByAddInput {
+  blockingIssueId: string;
+}
+
+/** `blocked-by/remove.json`'s input: the other issue's public uuid. */
+export interface BlockedByRemoveInput {
+  blockingIssueId: string;
+}

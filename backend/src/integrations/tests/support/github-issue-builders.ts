@@ -1,10 +1,17 @@
 import type { GithubCase, GithubOperation } from './github-builders.js';
 import { jsonResponse, rateLimitHeaders, rawIssue } from './github-raw.js';
-import type { GithubIssue, GithubIssueRepo, RenamedTo } from '../../github/github-issue-results.js';
+import type {
+  BlockedByResult,
+  DependencyFailure,
+  DependencyWriteResult,
+  GithubIssue,
+  GithubIssueRepo,
+  RenamedTo,
+} from '../../github/github-issue-results.js';
 
 /**
  * The typed builders of the issue operations (`getIssue`, `probeIssues`,
- * `updateIssue`), part of the shared GitHub builders (`github-builders.ts`
+ * `updateIssue`) and of the "blocked by" operations, part of the shared GitHub builders (`github-builders.ts`
  * re-exports them). Each case gives the raw `fetch` answer and the typed
  * result the real service answers for it, which `FakeIntegrationsGithubService`
  * returns for the same case. There is no recorded JSON: the raw bodies are
@@ -209,4 +216,52 @@ function assertIssueOperation(name: string, operation: GithubOperation): void {
   if (operation !== 'getIssue' && operation !== 'probeIssues' && operation !== 'updateIssue') {
     throw new Error(`${name} is an issue case`);
   }
+}
+
+/** A "blocked by" case: the raw `fetch` answer and the typed result the dependency operations give. */
+export interface DependencyCase<R extends BlockedByResult | DependencyWriteResult> {
+  readonly name: string;
+  readonly raw: () => Response;
+  readonly result: R;
+}
+
+/**
+ * `getBlockedBy`'s `200`: the listed blockers, as raw issues with those global ids.
+ * @param {number[]} blockingIds - The blocking issues' global ids.
+ * @returns {DependencyCase<BlockedByResult>} The case.
+ */
+export function blockedByListing(blockingIds: number[]): DependencyCase<BlockedByResult> {
+  return {
+    name: `blockedByListing(${blockingIds.length} blockers)`,
+    raw: () => jsonResponse(200, blockingIds.map((id) => rawIssue(githubIssue({ id })))),
+    result: { kind: 'ok', blockingIds },
+  };
+}
+
+/**
+ * A successful dependency write: `201` for `addBlockedBy`, `200` or `204` for `removeBlockedBy`.
+ * @param {200 | 201 | 204} status - GitHub's status.
+ * @returns {DependencyCase<DependencyWriteResult>} The case.
+ */
+export function dependencyWritten(status: 200 | 201 | 204 = 201): DependencyCase<DependencyWriteResult> {
+  return {
+    name: `dependencyWritten(${status})`,
+    raw: () => (status === 204 ? new Response(null, { status }) : jsonResponse(status, rawIssue(githubIssue()))),
+    result: { kind: 'ok' },
+  };
+}
+
+/**
+ * A refused dependency call.
+ * @param {403 | 404 | 422} status - GitHub's status.
+ * @returns {DependencyCase<DependencyFailure>} The case.
+ */
+export function dependencyRefused(status: 403 | 404 | 422): DependencyCase<DependencyFailure> {
+  const kinds = { 403: 'forbidden', 404: 'not_found', 422: 'unprocessable' } as const;
+
+  return {
+    name: `dependencyRefused(${status})`,
+    raw: () => jsonResponse(status, { message: 'Refused CANARYcanaryBODY' }),
+    result: { kind: kinds[status] },
+  };
 }

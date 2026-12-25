@@ -57,6 +57,18 @@ Every sync job runs the same **reconcile** of one link. An inbound refresh is a 
 - **Ping-pong (E11).** A pull never creates a marker, and the base takes the pushed values together with the `PATCH`'s `updated_at`, so GitHub's own bump after our push is not seen as a remote change.
 - **ETag from `GET` only.** The `etag` is stored from each `200` `GET` and set to `NULL` after a `PATCH`, so the read after a push is a full `GET`. No assumption is made that a `PATCH` response's ETag matches a later `GET`.
 
+## Dependencies
+
+The same reconcile job syncs "blocked by" edges with GitHub when both issues are linked ([spec](../../specs/issue-dependencies/sync.md)). No new job, marker table or trigger.
+
+- It runs after a successful field sync, with the integration that served it.
+- Add and remove bump the blocked issue's pending marker, and the second side getting linked does so for edges waiting on it. The marker is kept while a push is still owed.
+- Push sends pending creates and queued removals; pull reads GitHub's blockers (up to 100), creates the edges that map to linked Kerghan issues and deletes synced edges GitHub no longer lists. GitHub's reverse (`blocking`) listing is never called.
+- A refusal or transient failure uses the job's retry budget, then sets the edge's own `sync_failed_reason`; the link's status is never changed. A rate limit pauses the integration.
+- A queued removal is discarded when the pair is added again or either side is unlinked. A create GitHub refuses as unprocessable but already lists counts as synced.
+- Unlinking clears the edge's `synced_at` and `sync_failed_reason`, so a relink pushes it again.
+- **Known limit:** queued removals are kept in memory. One not sent when the process restarts, or still failing on the last attempt, is dropped, and the next pull recreates the edge from GitHub.
+
 ## Triggers
 
 Every trigger enqueues the same reconcile job with a link id. No trigger fires for a `gone` link (E1). Triggers stay on demand: no timer or polling.
@@ -167,7 +179,8 @@ Complements the marker rules of [data-model.md](data-model.md#issues_pending_wri
 | `probeIssues(userId, integrationId, repo)` | `ok` | `not_found`, `forbidden` |
 
 - `changes` holds only the fields to push (`title?`, `body?`, `state?`); never `state_reason`. The writer rejects any other field before a call.
-- **Token permissions per operation** (GitHub App): `getIssue` and `probeIssues` mint `{ issues: read, metadata: read }`, `updateIssue` mints `{ issues: write }`; the token cache is keyed by installation and permission set ([security.md](security.md#the-github-app-gains-issues-write)).
+- The dependency operations (`getBlockedBy`, `addBlockedBy`, `removeBlockedBy`) are listed in [github-service/issues.md](../integrations/github-service/issues.md#operations).
+- **Token permissions per operation** (GitHub App): `getIssue`, `probeIssues` and `getBlockedBy` mint `{ issues: read, metadata: read }`, `updateIssue`, `addBlockedBy` and `removeBlockedBy` mint `{ issues: write }`; the token cache is keyed by installation and permission set ([security.md](security.md#the-github-app-gains-issues-write)).
 - **Redirect host check.** No client follows a redirect automatically. A rename is followed once only when the `Location` is `https://api.github.com/` in the rename form; any other scheme, host, port or path shape is unclassifiable: not followed, no credential sent; the client answers `unavailable{reason:'redirect'}`, which the sync treats as `transient` (E65). This applies to `updateIssue` too.
 - `renamed` stays adapter-internal: the client retries once at the `Location` and returns the result with a `renamedTo: { owner, name }` hint, which the caller hands to Repositories (E65).
 - **`forbidden` is its own kind** (a non-rate-limit `403`) for issue operations, rather than `unavailable{reason:'forbidden'}`, so the sync tells E5 and E21 apart from transient failures without inspecting reasons.

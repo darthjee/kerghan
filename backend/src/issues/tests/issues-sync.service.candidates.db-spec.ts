@@ -6,7 +6,7 @@ import {
 
 // The reconcile of `docs/agents/modules/issues/sync.md#reconcile` on real MySQL, with a scripted GitHub: candidate walk.
 describe('IssuesSyncService candidate walk (real MySQL)', () => {
-  const { harness, world, run, state, calls } = useReconcileHarness();
+  const { harness, world, run, state, fieldCalls: calls } = useReconcileHarness();
 
   describe('the candidate walk', () => {
     const two = () => world({ integrations: [41, 42] });

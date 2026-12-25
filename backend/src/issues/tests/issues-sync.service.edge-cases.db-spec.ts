@@ -6,7 +6,7 @@ import { githubCase, scriptGet, SYNC_INTEGRATION, SYNC_NUMBER, SYNC_REPOSITORY, 
 
 // The reconcile of `docs/agents/modules/issues/sync.md#reconcile` on real MySQL, with a scripted GitHub: edge cases.
 describe('IssuesSyncService edge cases (real MySQL)', () => {
-  const { harness, world, run, state, calls, puts, scriptPut } = useReconcileHarness();
+  const { harness, world, run, state, fieldCalls: calls, puts, scriptPut } = useReconcileHarness();
 
   describe('the edge cases of docs/agents/modules/issues/edge-cases.md that the tables above do not name', () => {
     it('E5: a 403 on a push to an archived or read-only repository follows E19: the read worked, the job stops with no retry, the marker is kept', async () => {

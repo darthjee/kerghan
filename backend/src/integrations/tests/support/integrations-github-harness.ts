@@ -10,6 +10,7 @@ import { IntegrationsGithubIssueWriter } from '../../github/integrations-github-
 import { IntegrationsGithubService } from '../../github/integrations-github.service.js';
 import { GithubAppRepoCaller } from '../../github-app-repo-caller.js';
 import { GithubAuthenticatedRunner } from '../../github-authenticated-runner.js';
+import { GithubDependencyClientService } from '../../github-dependency-client.service.js';
 import { GithubInstallationTokenCache } from '../../github-installation-token-cache.js';
 import { GithubIssueClientService } from '../../github-issue-client.service.js';
 import { GithubRepoClientService } from '../../github-repo-client.service.js';
@@ -72,6 +73,7 @@ export interface GithubServiceHarness {
   service: IntegrationsGithubService;
   writer: IntegrationsGithubIssueWriter;
   issueClient: GithubIssueClientService;
+  dependencyClient: GithubDependencyClientService;
   client: GithubRepoClientService;
   repo: InMemoryIntegrationRepo;
   store: IntegrationStoreService;
@@ -91,6 +93,7 @@ export interface GithubServices {
   service: IntegrationsGithubService;
   writer: IntegrationsGithubIssueWriter;
   issueClient: GithubIssueClientService;
+  dependencyClient: GithubDependencyClientService;
   client: GithubRepoClientService;
   store: IntegrationStoreService;
   encryption: IntegrationsEncryptionService;
@@ -122,12 +125,13 @@ export function buildGithubServices(repo: unknown, clock: FakeClock, logger: unk
   const log = logger as LoggerService;
   const githubApp = new GithubAppRepoCaller(client, tokens, store, clock, log, enabledGithubAppConfig());
   const issueClient = new GithubIssueClientService(clock);
+  const dependencyClient = new GithubDependencyClientService(clock);
   const runner = new GithubAuthenticatedRunner(store, encryption, registry, githubApp, clock, log);
 
   return {
-    service: new IntegrationsGithubService(store, runner, client, issueClient, budget, clock),
-    writer: new IntegrationsGithubIssueWriter(runner, issueClient),
-    issueClient, client, store, encryption, tokens, budget, enabled,
+    service: new IntegrationsGithubService(store, runner, client, issueClient, dependencyClient, budget, clock),
+    writer: new IntegrationsGithubIssueWriter(runner, issueClient, dependencyClient),
+    issueClient, dependencyClient, client, store, encryption, tokens, budget, enabled,
   };
 }
 

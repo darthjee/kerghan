@@ -66,3 +66,21 @@ export type IssueProbeResult =
   | { kind: 'not_found' }
   | { kind: 'forbidden' }
   | RepoFailure;
+
+/** The failure kinds specific to the "blocked by" dependency operations. */
+export type DependencyFailure =
+  | { kind: 'not_found' }
+  | { kind: 'forbidden' }
+  | { kind: 'unprocessable' };
+
+/** `getBlockedBy` (`GET /repos/{owner}/{name}/issues/{number}/dependencies/blocked_by`). */
+export type BlockedByResult =
+  | { kind: 'ok'; blockingIds: number[] }
+  | DependencyFailure
+  | RepoFailure;
+
+/** `addBlockedBy` / `removeBlockedBy` (the two dependency writes). */
+export type DependencyWriteResult =
+  | { kind: 'ok' }
+  | DependencyFailure
+  | RepoFailure;

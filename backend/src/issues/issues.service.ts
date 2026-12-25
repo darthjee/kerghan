@@ -4,6 +4,8 @@ import { DataSource, type EntityManager } from 'typeorm';
 import { normalizeBody } from './dto/issue-fields.js';
 import type { Issue } from './entities/issue.entity.js';
 import { IssueBulkState } from './issue-bulk-state.js';
+import { IssueDependencyCounts } from './issue-dependency-counts.js';
+import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
 import { issueEditRateLimited, issueLinked, issuesLimitReached } from './issue-http-errors.js';
 import { IssueLinkPresenter } from './issue-link-presenter.js';
@@ -57,6 +59,8 @@ export class IssuesService {
    * @param {Clock} clock - The time source of `created_at` and `updated_at`.
    * @param {LoggerService} logger - Safe-field logs only (link ids, never content).
    * @param {IssueBulkState} bulk - The bulk close/reopen flow.
+   * @param {IssueDependencyCounts} dependencyCounts - The additive `blockedByCount`/`blockingCount`.
+   * @param {IssueDependencyStore} dependencies - The issue-delete cascade of `issues_dependencies`.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -70,6 +74,8 @@ export class IssuesService {
     private readonly clock: Clock,
     private readonly logger: LoggerService,
     private readonly bulk: IssueBulkState,
+    private readonly dependencyCounts: IssueDependencyCounts,
+    private readonly dependencies: IssueDependencyStore,
   ) {}
 
   /**
@@ -84,9 +90,13 @@ export class IssuesService {
   async list(userId: number, projectUuid: string, input: ListIssuesInput): Promise<IssueListingResponse> {
     const project = await this.access.findLiveProject(userId, projectUuid);
     const { issues, total } = await this.store.page(project.id, input);
-    const links = await this.linkPresenter.forIssues(issues.map((issue) => issue.id));
+    const issueIds = issues.map((issue) => issue.id);
+    const [links, counts] = await Promise.all([
+      this.linkPresenter.forIssues(issueIds),
+      this.dependencyCounts.forIssues(issueIds),
+    ]);
 
-    return issueListingResponse(issues, links, {
+    return issueListingResponse(issues, links, counts, {
       page: input.page,
       perPage: input.perPage,
       total,
@@ -198,6 +208,8 @@ export class IssuesService {
 
       if (await this.markers.hasLink(manager, issue.id)) throw issueLinked();
 
+      await this.dependencies.lockForIssue(manager, issue.id);
+      await this.dependencies.deleteForIssue(manager, issue.id);
       await this.store.delete(manager, issue.id);
     });
 
@@ -259,9 +271,12 @@ export class IssuesService {
    * @returns {Promise<IssueResponse>} The wire shape.
    */
   async #respond(issue: Issue): Promise<IssueResponse> {
-    const links = await this.linkPresenter.forIssues([issue.id]);
+    const [links, counts] = await Promise.all([
+      this.linkPresenter.forIssues([issue.id]),
+      this.dependencyCounts.forIssue(issue.id),
+    ]);
 
-    return issueResponse(issue, links.get(issue.id));
+    return issueResponse(issue, links.get(issue.id), counts);
   }
 }
 

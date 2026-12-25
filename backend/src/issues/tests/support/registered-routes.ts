@@ -48,7 +48,7 @@ function routesOf(controller: Type): string[] {
     });
 }
 
-export type Service = 'projects' | 'issues' | 'links';
+export type Service = 'projects' | 'issues' | 'links' | 'dependencies';
 
 /** One row of the route table: every route of the Issues module (`docs/agents/modules/issues/testing.md#security-verification`). */
 export interface RouteRow {
@@ -62,6 +62,13 @@ export interface RouteRow {
   success: number;
   /** The service method behind the route, to make it fail inside the handler. */
   method: string;
+  /**
+   * `true` for the dependency routes only, whose entry's `issue` sub-object documents the
+   * counterpart's public project uuid under the key `projectId` by design
+   * (`docs/agents/specs/issue-dependencies/api.md#dependency-object`) — exempts it from the
+   * blanket "no `projectId`/`project_id` anywhere" body check.
+   */
+  allowProjectId?: boolean;
 }
 
 const project = (path: string): string => `/projects/${PROJECT_ID}/${path}`;
@@ -87,5 +94,15 @@ export const ROUTE_ROWS: RouteRow[] = [
   { service: 'links', path: issue('refresh.json'), body: {}, invalidBody: null, success: 202, method: 'refreshIssue' },
   { service: 'links', path: project('refresh.json'), body: {}, invalidBody: null, success: 202, method: 'refreshProject' },
   { service: 'links', path: issue('retry-sync.json'), body: {}, invalidBody: null, success: 202, method: 'retrySync' },
+  { service: 'dependencies', path: issue('blocked-by.json'), body: {}, invalidBody: null, success: 200, method: 'listBlockedBy', allowProjectId: true },
+  {
+    service: 'dependencies', path: issue('blocked-by/add.json'), body: { blockingIssueId: ISSUE_ID },
+    invalidBody: { blockingIssueId: 'not-a-uuid' }, success: 200, method: 'add', allowProjectId: true,
+  },
+  {
+    service: 'dependencies', path: issue('blocked-by/remove.json'), body: { blockingIssueId: ISSUE_ID },
+    invalidBody: { blockingIssueId: 'not-a-uuid' }, success: 200, method: 'remove', allowProjectId: true,
+  },
+  { service: 'dependencies', path: issue('blocking.json'), body: {}, invalidBody: null, success: 200, method: 'listBlocking', allowProjectId: true },
 ];
 

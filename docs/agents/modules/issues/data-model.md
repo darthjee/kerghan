@@ -6,7 +6,7 @@ Part of the [Issues and Projects module](../issues.md).
 ## Overview and module layout
 
 - One `issues` module owns projects and issues, so the single access check, the soft-delete cascade and the sync live together (no separate `projects` module).
-- Four tables, named as Repositories does (main table named after the module, the others prefixed): `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes`.
+- Five tables, named as Repositories does (main table named after the module, the others prefixed): `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes`, `issues_dependencies`.
 - Conventions: `int` auto-increment `id`; plain `int` `user_id` (logical FK to `auth_users.id`); explicit `varchar` lengths; `datetime` columns; index names `idx_<table>_<cols>`; timestamps from the injected `Clock` (never `NOW()` in SQL). All foreign keys are logical (no physical constraints), as in Repositories.
 - A project's repository is `repository_id`, a logical FK to `repositories.id`; the summary is read through Repositories' exported service, never a join.
 - Ownership is by user; issues derive access from their project ([security.md](security.md)).
@@ -87,6 +87,24 @@ Part of the [Issues and Projects module](../issues.md).
 - **Lifecycle details** (creation for `linked` and `sync_failed` links only, timestamps from the injected `Clock`, compare-and-clear miss re-read, boot enqueues all, markers never expire, several instances) are in [sync.md](sync.md#marker-lifecycle).
 - Cleanup needs no `user_id` on the marker: user cleanup goes marker, then link (links carry `user_id`); project deletion goes through the project's issues.
 
+## `issues_dependencies`
+
+See [the "blocked by" spec](../../specs/issue-dependencies/model.md) for the full rules; summary:
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `int` auto-increment | Internal; never exposed. |
+| `blocked_issue_id` | `int` | Logical FK to `issues.id`. The issue that is blocked. |
+| `blocking_issue_id` | `int` | Logical FK to `issues.id`. The issue that blocks it. |
+| `created_at` | `datetime` | |
+| `synced_at` | `datetime NULL` | Set once this edge is confirmed pushed to GitHub (both sides linked, call succeeded); `NULL` while local-only or pending push ([sync.md](sync.md)). |
+| `sync_failed_reason` | `varchar(32) NULL` | `retries_exhausted`, `forbidden` or `validation_failed`; scoped to this edge only, never changes the link's own `status`. |
+
+- A directed edge only: "`blocked_issue_id` is blocked by `blocking_issue_id`"; there is no stored inverse, "what does issue X block" is always the reverse query (`WHERE blocking_issue_id = X`).
+- Unique on (`blocked_issue_id`, `blocking_issue_id`); a duplicate add is refused (`409 ISSUE_DEPENDENCY_ALREADY_EXISTS`), self-reference is refused (`422 ISSUE_SELF_DEPENDENCY`), no cycle detection in v1.
+- Both issues must resolve to the caller's own project(s), not necessarily the same one.
+- No new field on `issues` or `issues_github_links`: purely additive, with `blockedByCount`/`blockingCount` computed from this table on every issue response.
+
 ## Indexes
 
 | Table | Index | Serves |
@@ -99,6 +117,7 @@ Part of the [Issues and Projects module](../issues.md).
 | `issues_github_links` | unique (`user_id`, `github_issue_id`) | The link rule; its leftmost column also covers user cleanup. |
 | `issues_github_links` | unique (`issue_id`) | At most one link per issue; issue-to-link lookup; project cleanup. |
 | `issues_pending_writes` | unique (`link_id`) | One marker per link; marker lookup from a job. |
+| `issues_dependencies` | unique (`blocked_issue_id`, `blocking_issue_id`) (`idx_issues_dependencies_blocked_blocking`) | Duplicate-edge refusal; pair lookup for add/remove. |
 
 - The "live project" predicate is `deleted_token = 0` (not `deleted_at IS NULL`), so reads use the unique indexes.
 - Not added on purpose: a separate index on `issues_projects.user_id` (the unique indexes cover it), any index on the marker table (it holds only unsent changes), and one for "links by status" (the status is read per link, so none is needed). The issues listing sort is decided in [routes/issues.md](../../backend/routes/issues/issues.md#issues-listing).
@@ -106,11 +125,11 @@ Part of the [Issues and Projects module](../issues.md).
 
 ## Cleanup
 
-- **Lock order.** Every multi-table write in the module locks projects, then issues, then links, then markers, so cleanups never deadlock with a running job or a project deletion.
-- **`user.deleted`** (an awaited event after the user-row delete commits; nothing emits it yet). The Issues module listens, as Repositories does. One transaction deletes the markers (through links), the links by `user_id`, the issues (through the user's projects) and the user's projects, including soft-deleted ones. A failure is logged at error level with safe fields (`userId`, error class) and never blocks the deletion; a future deletion path must retry the event or run an orphan sweep. Creating a project re-reads the user through Auth's export (`lockExistingUser`) in the same transaction, so no orphan is created for a user deleted a moment earlier. A job after the delete only updates or deletes guarded rows and never inserts.
+- **Lock order.** Every multi-table write in the module locks projects, then issues, then dependency edges, then links, then markers, so cleanups never deadlock with a running job or a project deletion.
+- **`user.deleted`** (an awaited event after the user-row delete commits; nothing emits it yet). The Issues module listens, as Repositories does. One transaction deletes the markers (through links), the links by `user_id`, the dependency edges (through the user's issues), the issues (through the user's projects) and the user's projects, including soft-deleted ones. A failure is logged at error level with safe fields (`userId`, error class) and never blocks the deletion; a future deletion path must retry the event or run an orphan sweep. Creating a project re-reads the user through Auth's export (`lockExistingUser`) in the same transaction, so no orphan is created for a user deleted a moment earlier. A job after the delete only updates or deletes guarded rows and never inserts.
 - **`integration.deleted`: no hook.** Nothing in the module stores an integration id; the owner's integrations are resolved at job time through the Integrations module. If none is usable the job follows the no-credential rule of [sync.md](sync.md#integration-selection) and the markers stay.
-- **Project deletion (soft project row, hard issues)**, one transaction in lock order: lock the project row; count the project's issues that have markers (the number the response reports, counted before the delete); delete the markers, the links and the issues; clear `description` to `NULL`; set `deleted_at` and `deleted_token`. The project row stays as a tombstone, so the live-uniqueness indexes, the `404` and the no-op of queued jobs keep working; no restore and no purge in v1 ([security.md](security.md#project-deletion-removes-the-issues-at-once)).
-- **Single issue deletion:** the issue only, refused while a link exists (`409 ISSUE_LINKED`), under the project then issue lock, so a concurrent attach cannot leave a link on a deleted issue. A linked issue is unlinked first ([github-link.md](github-link.md#unlinking)).
+- **Project deletion (soft project row, hard issues)**, one transaction in lock order: lock the project row; count the project's issues that have markers (the number the response reports, counted before the delete); delete the markers, the links, the dependency edges and the issues; clear `description` to `NULL`; set `deleted_at` and `deleted_token`. The project row stays as a tombstone, so the live-uniqueness indexes, the `404` and the no-op of queued jobs keep working; no restore and no purge in v1 ([security.md](security.md#project-deletion-removes-the-issues-at-once)).
+- **Single issue deletion:** the issue and its dependency edges (either side) only, refused while a link exists (`409 ISSUE_LINKED`), under the project then issue lock, so a concurrent attach cannot leave a link on a deleted issue. A linked issue is unlinked first ([github-link.md](github-link.md#unlinking)).
 - **Bulk state change:** one transaction in lock order: lock the project row, lock the requested issues by uuid in internal-id order, flip their `state`, lock their links in id order, upsert the markers of `linked`/`sync_failed` links; T1 jobs only after the commit ([routes/issues/issues.md](../../backend/routes/issues/issues.md#bulk-close-and-reopen)). No new column, table or migration.
 - **Unlinking:** project, issue, link, marker in lock order; it deletes the link and its marker and keeps the issue ([github-link.md](github-link.md#unlinking)).
 - **Repository removal (not built).** It must refuse with `409` while a live project of the user uses the repository. A project requires `added_at`, so its repository row is never pruned; a dangling `repository_id` reads as Unavailable. The rule is fixed here, with a read-only check the Issues module exposes ("does a live project of this user use repository X?"). Because Issues already depends on Repositories, the removal feature must not create an import cycle; the mechanism is chosen when that feature is built (not decided, no owner issue yet).

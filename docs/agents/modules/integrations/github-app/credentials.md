@@ -22,8 +22,8 @@ which installations they can access.
 
 - The app is registered with exactly **Issues: write** and **Metadata: read** (repository
   permissions), and nothing else: no organization or account permission. Issues: write is what
-  the issue push (`IntegrationsGithubIssueWriter.updateIssue`) needs; reads mint with
-  `issues: read`, the push with `issues: write`
+  the writes of `IntegrationsGithubIssueWriter` (`updateIssue`, `addBlockedBy`, `removeBlockedBy`)
+  need; reads mint with `issues: read`, the writes with `issues: write`
   ([issues](../github-service/issues.md#github-app-token-permissions)).
 - **Operator action:** the registered app must be updated on GitHub to Issues: write, and each
   installation owner must accept the new permission. Installations still on `issues: read` are

@@ -27,6 +27,12 @@ export interface ReconcileHarness {
   state(w: SyncWorld): Promise<SyncState>;
   /** Every GitHub call the scripted service captured since the last `world()`. */
   calls(): FakeCall[];
+  /**
+   * The field-sync calls only: `getBlockedBy` excluded, since the dependency pull
+   * (`docs/agents/specs/issue-dependencies/sync.md#pull-github-local-edge`) runs on every
+   * reconcile independently of the field walk these specs exercise.
+   */
+  fieldCalls(): FakeCall[];
   /** The captured `updateIssue` calls. */
   puts(): FakeCall[];
   /** Scripts the fixture issue's PATCH on `SYNC_INTEGRATION` to succeed, answering `updatedAt`. */
@@ -60,6 +66,7 @@ export function useReconcileHarness(): ReconcileHarness {
     run: (w, lastAttempt = false) => service.reconcile(w.linkId, { lastAttempt }),
     state: (w) => readState(harness, w),
     calls,
+    fieldCalls: () => calls().filter((call) => call.operation !== 'getBlockedBy'),
     puts: () => calls().filter((call) => call.operation === 'updateIssue'),
     scriptPut: (updatedAt = PUT_AT) => harness.github.script(
       SYNC_INTEGRATION, 'updateIssue', SYNC_NUMBER, issueCase(githubIssue({ number: SYNC_NUMBER, updatedAt })),

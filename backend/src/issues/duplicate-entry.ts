@@ -14,6 +14,8 @@ export const LINK_USER_GITHUB_ISSUE_INDEX = 'idx_issues_github_links_user_id_git
 export const LINK_ISSUE_INDEX = 'idx_issues_github_links_issue_id';
 /** The unique index of a pending-write marker per link. */
 export const MARKER_LINK_INDEX = 'idx_issues_pending_writes_link_id';
+/** The unique index of a dependency edge per (blocked issue, blocking issue) pair. */
+export const DEPENDENCY_PAIR_INDEX = 'idx_issues_dependencies_blocked_blocking';
 
 /**
  * Every unique index of the Issues tables and where its `ER_DUP_ENTRY` is mapped, so that the
@@ -29,6 +31,7 @@ export const ISSUES_UNIQUE_INDEX_MAPPINGS: ReadonlyArray<{ index: string; mapped
   { index: LINK_USER_GITHUB_ISSUE_INDEX, mappedBy: '409 GITHUB_ISSUE_ALREADY_LINKED (import and attach)' },
   { index: LINK_ISSUE_INDEX, mappedBy: '409 ISSUE_ALREADY_LINKED (attach)' },
   { index: MARKER_LINK_INDEX, mappedBy: 'the marker upsert (ON DUPLICATE KEY UPDATE): a second edit bumps the revision, no error' },
+  { index: DEPENDENCY_PAIR_INDEX, mappedBy: '409 ISSUE_DEPENDENCY_ALREADY_EXISTS (blocked-by/add)' },
 ];
 
 // MySQL's driver error code for a unique-index violation.

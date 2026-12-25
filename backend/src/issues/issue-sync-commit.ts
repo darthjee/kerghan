@@ -20,6 +20,8 @@ export interface CommitPlan {
   githubUpdatedAt: Date | null;
   /** The `ETag` of the `200` `GET` (the stored one after a `304`): kept only when it stays valid. */
   etag: string | null;
+  /** A dependency is still owed to GitHub: the marker stays (`specs/issue-dependencies/sync.md`). */
+  keepMarker?: boolean;
 }
 
 /** How a commit ended: `requeue` when the marker was bumped meanwhile (T6). */
@@ -64,9 +66,9 @@ export class IssueSyncCommit {
       const current = await this.#currentRevision(manager, subject.linkId);
       // Unchanged: still the revision the job read (or still no marker). Any edit bumps it.
       const unchanged = current === read;
-      const cleared = await this.#clear(manager, subject.linkId, unchanged ? read : null);
+      const settled = unchanged && await this.#settleMarker(manager, subject.linkId, read, plan.keepMarker === true);
 
-      await this.#write(manager, subject, plan, unchanged, unchanged && (read === null || cleared));
+      await this.#write(manager, subject, plan, unchanged, settled);
 
       return !unchanged && current !== null ? 'requeue' : 'done';
     });
@@ -83,14 +85,16 @@ export class IssueSyncCommit {
   }
 
   /**
-   * The compare-and-clear, skipped when there is nothing to clear.
+   * The compare-and-clear of an unchanged marker, skipped when there is nothing to clear or when
+   * the plan keeps it.
    * @param {EntityManager} manager - The commit transaction's manager.
    * @param {number} linkId - The link.
-   * @param {number | null} revision - The revision to clear, or `null` for none.
-   * @returns {Promise<boolean>} `true` when a marker was deleted.
+   * @param {number | null} revision - The revision the job read, or `null` for none.
+   * @param {boolean} keep - Whether the marker stays (a dependency is still owed).
+   * @returns {Promise<boolean>} Whether the field push is settled: no marker, cleared, or kept on purpose.
    */
-  async #clear(manager: EntityManager, linkId: number, revision: number | null): Promise<boolean> {
-    return revision !== null && await this.markers.compareAndClear(manager, linkId, revision);
+  async #settleMarker(manager: EntityManager, linkId: number, revision: number | null, keep: boolean): Promise<boolean> {
+    return revision === null || keep || this.markers.compareAndClear(manager, linkId, revision);
   }
 
   /**

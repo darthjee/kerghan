@@ -11,10 +11,11 @@ export interface ScriptedCall {
 }
 
 /** What a request is answered with: the mint, or the scripted case of that name. */
-const ROUTES: Array<{ method: string; pattern: RegExp; target: 'mint' | 'reads' | 'probes' | 'writes' }> = [
+const ROUTES: Array<{ method: string; pattern: RegExp; target: 'mint' | 'reads' | 'probes' | 'writes' | 'blocked_by' }> = [
   { method: 'POST', pattern: /\/app\/installations\/\d+\/access_tokens$/, target: 'mint' },
   { method: 'PATCH', pattern: /\/repos\/[^/]+\/[^/]+\/issues\/\d+$/, target: 'writes' },
   { method: 'GET', pattern: /\/repos\/[^/]+\/[^/]+\/issues\?per_page=1$/, target: 'probes' },
+  { method: 'GET', pattern: /\/repos\/[^/]+\/[^/]+\/issues\/\d+\/dependencies\/blocked_by\?per_page=100$/, target: 'blocked_by' },
   { method: 'GET', pattern: /\/repos\/[^/]+\/[^/]+\/issues\/\d+$/, target: 'reads' },
 ];
 
@@ -22,9 +23,11 @@ const ROUTES: Array<{ method: string; pattern: RegExp; target: 'mint' | 'reads' 
  * GitHub, mocked at the `fetch` level for the canary sweeps: the real Integrations services run
  * and send real requests (credentials included), and this answers them. Routes:
  * `GET /repos/{owner}/{name}/issues/{n}` answers the `reads` case, `GET .../issues?per_page=1` (the
- * access probe) the `probes` case, `PATCH .../issues/{n}` the `writes` case, and the GitHub App's
- * installation-token mint answers a `ghs_` canary token. Any other request throws like the
- * no-network guard.
+ * access probe) the `probes` case, `PATCH .../issues/{n}` the `writes` case,
+ * `GET .../issues/{n}/dependencies/blocked_by` (the reconcile's unconditional dependency pull,
+ * `docs/agents/specs/issue-dependencies/sync.md#pull-github-local-edge`) always answers an empty
+ * list, and the GitHub App's installation-token mint answers a `ghs_` canary token. Any other
+ * request throws like the no-network guard.
  */
 export class ScriptedGithub {
   readonly calls: ScriptedCall[] = [];
@@ -93,9 +96,14 @@ export class ScriptedGithub {
     this.fetch.mockClear();
   }
 
-  /** The recorded calls to the issue endpoints (the mint excluded). */
+  /**
+   * The recorded calls to the field-sync issue endpoints: the mint and the dependency pull's
+   * `GET .../dependencies/blocked_by` excluded (`docs/agents/specs/issue-dependencies/sync.md`
+   * runs that call unconditionally on every reconcile, independently of the field sync this
+   * sweep verifies).
+   */
   issueCalls(): ScriptedCall[] {
-    return this.calls.filter((call) => !call.url.includes('/access_tokens'));
+    return this.calls.filter((call) => !call.url.includes('/access_tokens') && !call.url.includes('/dependencies/blocked_by'));
   }
 
   async #answer(url: string, init: RequestInit | undefined): Promise<Response> {
@@ -108,6 +116,7 @@ export class ScriptedGithub {
 
     if (route === undefined) throw new UnexpectedNetworkCall(url);
     if (route.target === 'mint') return this.#mint();
+    if (route.target === 'blocked_by') return jsonResponse(200, []);
 
     return this.#respond(this.#scripted(route.target, url));
   }

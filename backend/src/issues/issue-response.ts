@@ -1,4 +1,5 @@
 import type { Issue, IssueState } from './entities/issue.entity.js';
+import type { DependencyCounts } from './issue-dependency-counts.js';
 import type { IssueLinkResponse } from './issue-link-presenter.js';
 import type { IssueListRecord } from './issue-store.js';
 import type { BulkIssueStateResponse } from './types/issues-api.types.js';
@@ -20,6 +21,8 @@ export interface IssueResponse {
   createdAt: string;
   updatedAt: string;
   link: IssueLinkResponse | null;
+  blockedByCount: number;
+  blockingCount: number;
 }
 
 /** A listing row: the issue object without `body`. */
@@ -42,13 +45,17 @@ export interface IssueListingResponse {
 /** The delete body. */
 export type IssueDeleteResponse = Record<string, never>;
 
+/** The counts member, zero when the issue has no entry in the map (never undefined on the wire). */
+const ZERO_COUNTS: DependencyCounts = { blockedByCount: 0, blockingCount: 0 };
+
 /**
  * The issue object.
  * @param {Issue} issue - The issue row.
  * @param {IssueLinkResponse | undefined} link - Its link object, `undefined` when it has none.
+ * @param {DependencyCounts | undefined} counts - Its `blockedByCount`/`blockingCount`, `undefined` meaning zero.
  * @returns {IssueResponse} The wire shape (`id` is the uuid, `link` is `null` without a link).
  */
-export function issueResponse(issue: Issue, link: IssueLinkResponse | undefined): IssueResponse {
+export function issueResponse(issue: Issue, link: IssueLinkResponse | undefined, counts?: DependencyCounts): IssueResponse {
   return {
     id: issue.uuid,
     title: issue.title,
@@ -57,6 +64,8 @@ export function issueResponse(issue: Issue, link: IssueLinkResponse | undefined)
     createdAt: issue.createdAt.toISOString(),
     updatedAt: issue.updatedAt.toISOString(),
     link: link ?? null,
+    blockedByCount: (counts ?? ZERO_COUNTS).blockedByCount,
+    blockingCount: (counts ?? ZERO_COUNTS).blockingCount,
   };
 }
 
@@ -64,9 +73,14 @@ export function issueResponse(issue: Issue, link: IssueLinkResponse | undefined)
  * A listing row: the issue object without `body`.
  * @param {IssueListRecord} issue - The row, loaded without its body.
  * @param {IssueLinkResponse | undefined} link - Its link object, `undefined` when it has none.
+ * @param {DependencyCounts | undefined} counts - Its `blockedByCount`/`blockingCount`, `undefined` meaning zero.
  * @returns {IssueListRowResponse} The wire shape.
  */
-export function issueListRow(issue: IssueListRecord, link: IssueLinkResponse | undefined): IssueListRowResponse {
+export function issueListRow(
+  issue: IssueListRecord,
+  link: IssueLinkResponse | undefined,
+  counts?: DependencyCounts,
+): IssueListRowResponse {
   return {
     id: issue.uuid,
     title: issue.title,
@@ -74,6 +88,8 @@ export function issueListRow(issue: IssueListRecord, link: IssueLinkResponse | u
     createdAt: issue.createdAt.toISOString(),
     updatedAt: issue.updatedAt.toISOString(),
     link: link ?? null,
+    blockedByCount: (counts ?? ZERO_COUNTS).blockedByCount,
+    blockingCount: (counts ?? ZERO_COUNTS).blockingCount,
   };
 }
 
@@ -81,16 +97,18 @@ export function issueListRow(issue: IssueListRecord, link: IssueLinkResponse | u
  * The listing body.
  * @param {IssueListRecord[]} rows - The page's rows, in order.
  * @param {Map<number, IssueLinkResponse>} links - The page's link objects, by issue id.
+ * @param {Map<number, DependencyCounts>} counts - The page's dependency counts, by issue id.
  * @param {IssuesPagination} pagination - The page and the filtered totals.
  * @returns {IssueListingResponse} `{ issues, pagination }`.
  */
 export function issueListingResponse(
   rows: IssueListRecord[],
   links: Map<number, IssueLinkResponse>,
+  counts: Map<number, DependencyCounts>,
   pagination: IssuesPagination,
 ): IssueListingResponse {
   return {
-    issues: rows.map((row) => issueListRow(row, links.get(row.id))),
+    issues: rows.map((row) => issueListRow(row, links.get(row.id), counts.get(row.id))),
     pagination: {
       page: pagination.page,
       perPage: pagination.perPage,

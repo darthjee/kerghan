@@ -39,7 +39,7 @@ Part of the [GitHub App type](../github-app.md). Server variables, the disabled 
     URL, which isn't used);
   - *Expire user authorization tokens*: either; the refresh token is never used;
   - *Webhook*: **inactive** (no webhook URL or secret);
-  - repository permissions: Issues: read, Metadata: read; nothing else;
+  - repository permissions: Issues: write, Metadata: read; nothing else;
   - *Where can this GitHub App be installed?*: *Any account* in production; either in dev.
 - The variables and the per-environment setup are documented in
   [environment variables](../../../environment-variables.md); `.env.dev.sample` lists them

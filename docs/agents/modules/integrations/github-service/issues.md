@@ -12,6 +12,9 @@ in [sync.md](../../issues/sync.md#github-issue-client-operations) and
 | `getIssue(userId, integrationId, repo, number, etag?)` | `IntegrationsGithubService` | `GET /repos/{owner}/{name}/issues/{number}` | `ok{issue, etag, renamedTo?}`, `not_modified` | `not_found`, `gone` (`410`), `moved`, `forbidden` |
 | `probeIssues(userId, integrationId, repo)` | `IntegrationsGithubService` | `GET /repos/{owner}/{name}/issues?per_page=1` | `ok` | `not_found`, `forbidden` |
 | `updateIssue(userId, integrationId, repo, number, changes)` | `IntegrationsGithubIssueWriter` | `PATCH /repos/{owner}/{name}/issues/{number}` | `ok{issue, renamedTo?}` | `not_found`, `gone`, `moved`, `forbidden` |
+| `getBlockedBy(userId, integrationId, repo, number)` | `IntegrationsGithubService` | `GET /repos/{owner}/{name}/issues/{number}/dependencies/blocked_by?per_page=100` | `ok{blockingIds}` | see `github-dependency-response.ts` |
+| `addBlockedBy(userId, integrationId, repo, number, blockingGithubIssueId)` | `IntegrationsGithubIssueWriter` | `POST .../dependencies/blocked_by` body `{ issue_id }` | `ok` | see `github-dependency-response.ts` |
+| `removeBlockedBy(userId, integrationId, repo, number, blockingGithubIssueId)` | `IntegrationsGithubIssueWriter` | `DELETE .../dependencies/blocked_by/{issue_id}` | `ok` | see `github-dependency-response.ts` |
 
 - `repo` is `{ githubId, owner, name }` (from the repository row); `issue` is
   `{ id, number, title, body, state, updatedAt, isPullRequest }`; `renamedTo` is `{ owner, name }`.
@@ -47,8 +50,8 @@ non-`GET` request to GitHub with a user's credential; `IntegrationsGithubService
 | Operation | Permission set |
 |---|---|
 | Repository listings | `{ metadata: read }` |
-| `getIssue`, `probeIssues` | `{ issues: read, metadata: read }` |
-| `updateIssue` | `{ issues: write }` |
+| `getIssue`, `probeIssues`, `getBlockedBy` | `{ issues: read, metadata: read }` |
+| `updateIssue`, `addBlockedBy`, `removeBlockedBy` | `{ issues: write }` |
 
 The sets are in `github-installation-permissions.ts`. `GithubInstallationTokenCache` is keyed by
 `integrationId` and the permission set, so a token is never reused across sets; single-flight and

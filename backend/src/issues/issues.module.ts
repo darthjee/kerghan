@@ -3,6 +3,14 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ISSUES_ENTITIES } from './entities/index.js';
 import { IssueBulkState } from './issue-bulk-state.js';
 import { IssueCandidates } from './issue-candidates.js';
+import { IssueDependenciesController } from './issue-dependencies.controller.js';
+import { IssueDependenciesService } from './issue-dependencies.service.js';
+import { IssueDependencyCounts } from './issue-dependency-counts.js';
+import { IssueDependencyPresenter } from './issue-dependency-presenter.js';
+import { IssueDependencyRemovalQueue } from './issue-dependency-removal-queue.js';
+import { IssueDependencyStore } from './issue-dependency-store.js';
+import { IssueDependencySyncStore } from './issue-dependency-sync-store.js';
+import { IssueDependencySync } from './issue-dependency-sync.js';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
 import { IssueGithubReader } from './issue-github-reader.js';
 import { IssueLinkPresenter } from './issue-link-presenter.js';
@@ -21,6 +29,7 @@ import { EnqueueIssueSyncTrigger } from './issue-sync-enqueuer.js';
 import { IssueSyncGithub } from './issue-sync-github.js';
 import { IssueSyncQueue } from './issue-sync-queue.js';
 import { IssueSyncReader } from './issue-sync-reader.js';
+import { IssueSyncStatus } from './issue-sync-status.js';
 import { IssueSyncTrigger } from './issue-sync-trigger.js';
 import { IssueSyncTriggersService } from './issue-sync-triggers.service.js';
 import { IssuesAccess } from './issues-access.js';
@@ -55,6 +64,14 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueEditRateLimiter,
   IssueLinkRateLimiter,
   IssueCandidates,
+  IssueDependenciesService,
+  IssueDependencyCounts,
+  IssueDependencyPresenter,
+  IssueDependencyRemovalQueue,
+  IssueDependencyStore,
+  IssueDependencySync,
+  IssueSyncStatus,
+  IssueDependencySyncStore,
   IssueGithubReader,
   IssueLinkStore,
   IssueLinkWriter,
@@ -87,8 +104,11 @@ export const ISSUES_PROVIDERS: Provider[] = [
  * The Issues module — always-on (imported directly into `AppModule`, so its `user.deleted`
  * listener exists at boot): projects and the Kerghan issues that belong to them, each issue
  * optionally linked to one GitHub issue (see `docs/agents/modules/issues.md`). Owns tables
- * `issues_projects`, `issues`, `issues_github_links` and `issues_pending_writes`; every
- * `*_id` is a logical FK only. Its controllers are `ProjectsController` (the Projects API) and `IssuesController` (the Issues API). It reads Auth through
+ * `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes` and
+ * `issues_dependencies`; every `*_id` is a logical FK only. Its controllers are
+ * `ProjectsController` (the Projects API), `IssuesController` (the Issues API),
+ * `IssueLinksController` (the GitHub link and sync-trigger routes) and
+ * `IssueDependenciesController` (the "blocked by" dependency routes). It reads Auth through
  * `AccountHandleService` and Repositories through the exported `RepositoriesService`.
  * The only Issues code that calls GitHub is the link creation read (`IssueLinksController`, through
  * the exported, `GET`-only `IntegrationsGithubService`) and the two-way sync (`IssuesSyncService`,
@@ -106,7 +126,7 @@ export const ISSUES_PROVIDERS: Provider[] = [
     { provide: Clock, useClass: SystemClock },
     { provide: Scheduler, useClass: SystemScheduler },
   ],
-  controllers: [ProjectsController, IssuesController, IssueLinksController],
+  controllers: [ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController],
   exports: [IssuesAccess],
 })
 // NestJS module classes are intentionally empty; all behavior lives in @Module().

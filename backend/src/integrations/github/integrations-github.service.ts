@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../../core/clock.js';
 import { GithubAuthenticatedRunner } from '../github-authenticated-runner.js';
+import { GithubDependencyClientService } from '../github-dependency-client.service.js';
 import { ISSUE_READ_PERMISSIONS, REPO_LISTING_PERMISSIONS } from '../github-installation-permissions.js';
 import { GithubIssueClientService } from '../github-issue-client.service.js';
 import { GithubRepoClientService, type RepoCall } from '../github-repo-client.service.js';
@@ -8,7 +9,7 @@ import { GithubUnauthenticatedBudget, type UnauthenticatedPurpose } from '../git
 import { integrationRef as toRef } from '../integration-response.js';
 import { IntegrationStoreService } from '../integration-store.service.js';
 import type { Secret } from '../secret.js';
-import type { GithubIssueRepo, IssueProbeResult, IssueResult } from './github-issue-results.js';
+import type { BlockedByResult, GithubIssueRepo, IssueProbeResult, IssueResult } from './github-issue-results.js';
 import type { IntegrationRef, RepoPageResult, RepoResult } from './github-repo-results.js';
 
 /** A repo call made with a credential, or with none (`null`). */
@@ -29,8 +30,9 @@ type AnyRepoResult = RepoPageResult | RepoResult;
  * user_id = ?`; a missing, foreign or non-usable one answers
  * `integration_unusable` without a GitHub call. `integrationId: null` is an
  * unauthenticated call (repo operations only), gated by the process-wide
- * budget tracker. The one write, `updateIssue`, lives on
- * `IntegrationsGithubIssueWriter`.
+ * budget tracker. `getBlockedBy` is a `GET`, so it is minted with the issue read
+ * set, like `getIssue`. The writes, `updateIssue` and the dependency
+ * add/remove, live on `IntegrationsGithubIssueWriter`.
  */
 @Injectable()
 export class IntegrationsGithubService {
@@ -39,6 +41,7 @@ export class IntegrationsGithubService {
    * @param {GithubAuthenticatedRunner} runner - The shared authenticated path.
    * @param {GithubRepoClientService} client - The repo HTTP client.
    * @param {GithubIssueClientService} issueClient - The issue HTTP client.
+   * @param {GithubDependencyClientService} dependencyClient - The "blocked by" dependency HTTP client.
    * @param {GithubUnauthenticatedBudget} budget - The unauthenticated budget tracker.
    * @param {Clock} clock - The time source.
    */
@@ -47,6 +50,7 @@ export class IntegrationsGithubService {
     private readonly runner: GithubAuthenticatedRunner,
     private readonly client: GithubRepoClientService,
     private readonly issueClient: GithubIssueClientService,
+    private readonly dependencyClient: GithubDependencyClientService,
     private readonly budget: GithubUnauthenticatedBudget,
     private readonly clock: Clock,
   ) {}
@@ -139,6 +143,22 @@ export class IntegrationsGithubService {
   ): Promise<IssueResult> {
     return this.runner.run<IssueResult>(userId, integrationId, 'get_issue', ISSUE_READ_PERMISSIONS, (token) =>
       this.issueClient.getIssue(token, repo, number, etag));
+  }
+
+  /**
+   * Every issue that blocks `number`
+   * (`GET /repos/{owner}/{name}/issues/{number}/dependencies/blocked_by`). Used only to reconcile
+   * GitHub's current blockers against local rows; the reverse ("blocking") direction is never
+   * fetched (`sync.md#github-service-operations-integrations-module`).
+   * @param {number} userId - The owner's id.
+   * @param {number} integrationId - The internal `integrations.id`.
+   * @param {GithubIssueRepo} repo - The blocked issue's repository.
+   * @param {number} number - The blocked issue's number.
+   * @returns {Promise<BlockedByResult>} The typed result.
+   */
+  getBlockedBy(userId: number, integrationId: number, repo: GithubIssueRepo, number: number): Promise<BlockedByResult> {
+    return this.runner.run<BlockedByResult>(userId, integrationId, 'get_blocked_by', ISSUE_READ_PERMISSIONS, (token) =>
+      this.dependencyClient.getBlockedBy(token, repo, number));
   }
 
   /**

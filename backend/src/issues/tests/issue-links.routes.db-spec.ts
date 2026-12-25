@@ -49,7 +49,10 @@ describe('Issue link routes (real MySQL)', () => {
     for (const response of [imported, unlinked, invalid]) expectNoForbiddenKeys(response.body);
 
     expect(keysOf(imported.body).sort()).toEqual(
-      ['body', 'createdAt', 'id', 'lastSyncedAt', 'link', 'number', 'rateLimitedUntil', 'reason', 'state', 'state', 'states', 'stale', 'title', 'updatedAt', 'url'].sort(),
+      [
+        'blockedByCount', 'blockingCount', 'body', 'createdAt', 'id', 'lastSyncedAt', 'link', 'number', 'rateLimitedUntil',
+        'reason', 'state', 'state', 'states', 'stale', 'title', 'updatedAt', 'url',
+      ].sort(),
     );
   });
 

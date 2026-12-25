@@ -1,32 +1,22 @@
-import type { GithubCase, GithubOperation, GithubResult } from './github-builders.js';
+import { type DependencyOperation, type DependencyScript, FakeDependencyScripts } from './fake-dependency-scripts.js';
+import { ANY_PAGE, type FakeAnswer, type FakeCall, isCase, slotKey } from './fake-github-slots.js';
+import type { GithubOperation, GithubResult } from './github-builders.js';
 import { deferred, type Deferred } from './no-network-guard.js';
-import type { GithubIssueChanges, GithubIssueRepo, IssueProbeResult, IssueResult, IssueUpdateResult } from '../../github/github-issue-results.js';
+import type {
+  BlockedByResult,
+  DependencyWriteResult,
+  GithubIssueChanges,
+  GithubIssueRepo,
+  IssueProbeResult,
+  IssueResult,
+  IssueUpdateResult,
+} from '../../github/github-issue-results.js';
 import type { IntegrationRef, RepoPageResult, RepoResult } from '../../github/github-repo-results.js';
 import { assertIssueChanges, type IntegrationsGithubIssueWriter } from '../../github/integrations-github-issue-writer.service.js';
 import type { IntegrationsGithubService } from '../../github/integrations-github.service.js';
 
-/** A scripted answer: a builder case, or a typed result. */
-export type FakeAnswer = GithubCase | GithubResult;
-
-/** One logged call. */
-export interface FakeCall {
-  operation: GithubOperation | 'listUsableIntegrations' | 'listIntegrations';
-  userId: number;
-  integrationId?: number | null;
-  /** The page (listings) or the `githubId` (`getRepository`). */
-  page?: number;
-  etag?: string | null;
-  handle?: string;
-  /** The repository passed to an issue operation (copied). */
-  repo?: GithubIssueRepo;
-  /** The issue number passed to `getIssue` / `updateIssue`. */
-  number?: number;
-  /** The diff passed to `updateIssue` (copied), so a spec asserts the `PATCH` carried only the diff. */
-  changes?: GithubIssueChanges;
-}
-
-// The script slot that answers any page of a (integration, operation) pair.
-const ANY_PAGE = '*';
+export type { DependencyOperation } from './fake-dependency-scripts.js';
+export type { FakeAnswer, FakeCall } from './fake-github-slots.js';
 
 /**
  * A scriptable `IntegrationsGithubService` for the Repositories specs
@@ -44,11 +34,14 @@ const ANY_PAGE = '*';
  *   so a spec asserts counts, order and "no GitHub call" (`githubCalls()`).
  * - **Deferred answers:** `hold(...)` parks the next call of a slot on a
  *   deferred promise, released by the spec (race specs).
- * - **The writer:** it also implements `updateIssue`, with the writer's allowlist
- *   (the same `TypeError`), so one fake stands in for `IntegrationsGithubService`
- *   and `IntegrationsGithubIssueWriter` (`asWriter()` for Nest overrides).
- * - Add's candidate walk runs the shared `walkAddCandidates` over this
- *   fake's `getRepository`, like it does over the real service.
+ * - **The writer:** it also implements `updateIssue`, `addBlockedBy` and `removeBlockedBy`, with
+ *   the writer's allowlist (the same `TypeError`), so one fake stands in for
+ *   `IntegrationsGithubService` and `IntegrationsGithubIssueWriter` (`asWriter()` for Nest
+ *   overrides).
+ * - **Dependency operations** (`getBlockedBy`/`addBlockedBy`/`removeBlockedBy`) are scripted
+ *   through `scriptDependency`, a slot keyed by `(integrationId, operation, number)` separate from
+ *   the shared `GithubCase` system (their typed results do not fit `GithubOperation`).
+ * - Add's candidate walk runs the shared `walkAddCandidates` over this fake's `getRepository`.
  */
 export class FakeIntegrationsGithubService implements Pick<
   IntegrationsGithubService,
@@ -59,12 +52,14 @@ export class FakeIntegrationsGithubService implements Pick<
   | 'getRepository'
   | 'getIssue'
   | 'probeIssues'
+  | 'getBlockedBy'
 > {
   readonly calls: FakeCall[] = [];
   readonly #usable = new Map<number, IntegrationRef[]>();
   readonly #all = new Map<number, IntegrationRef[]>();
   readonly #scripts = new Map<string, FakeAnswer[]>();
   readonly #held = new Map<string, Deferred<FakeAnswer>[]>();
+  readonly #dependencies = new FakeDependencyScripts();
 
   /**
    * Sets what `listUsableIntegrations` answers for a user.
@@ -98,6 +93,19 @@ export class FakeIntegrationsGithubService implements Pick<
    */
   script(integrationId: number | null, operation: GithubOperation, page: number | '*', ...answers: FakeAnswer[]): this {
     this.#scripts.set(slotKey(integrationId, operation, page), [...answers]);
+    return this;
+  }
+
+  /**
+   * Scripts the answers of one dependency slot.
+   * @param {number} integrationId - The integration.
+   * @param {DependencyOperation} operation - `getBlockedBy`, `addBlockedBy` or `removeBlockedBy`.
+   * @param {number} number - The blocked issue's number.
+   * @param {...DependencyScript} answers - Builder cases or typed results, used in order (the last one sticks).
+   * @returns {this} The fake.
+   */
+  scriptDependency(integrationId: number, operation: DependencyOperation, number: number, ...answers: DependencyScript[]): this {
+    this.#dependencies.set(integrationId, operation, number, answers);
     return this;
   }
 
@@ -196,11 +204,68 @@ export class FakeIntegrationsGithubService implements Pick<
   }
 
   /**
-   * The fake as the writer, for Nest overrides of `IntegrationsGithubIssueWriter`.
-   * @returns {Pick<IntegrationsGithubIssueWriter, 'updateIssue'>} The writer view.
+   * `GET /repos/{owner}/{name}/issues/{number}/dependencies/blocked_by`.
+   * @param {number} userId - The owner's id.
+   * @param {number} integrationId - The internal `integrations.id`.
+   * @param {GithubIssueRepo} repo - The blocked issue's repository.
+   * @param {number} number - The blocked issue's number.
+   * @returns {Promise<BlockedByResult>} The scripted answer.
    */
-  asWriter(): Pick<IntegrationsGithubIssueWriter, 'updateIssue'> {
-    return { updateIssue: (...args) => this.updateIssue(...args) };
+  getBlockedBy(userId: number, integrationId: number, repo: GithubIssueRepo, number: number): Promise<BlockedByResult> {
+    this.calls.push({ operation: 'getBlockedBy', userId, integrationId, repo: { ...repo }, number });
+    return Promise.resolve(this.#dependencies.next(integrationId, 'getBlockedBy', number) as BlockedByResult);
+  }
+
+  /**
+   * `POST .../dependencies/blocked_by`.
+   * @param {number} userId - The owner's id.
+   * @param {number} integrationId - The internal `integrations.id`.
+   * @param {GithubIssueRepo} repo - The blocked issue's repository.
+   * @param {number} number - The blocked issue's number.
+   * @param {number} blockingGithubIssueId - The blocking issue's global id.
+   * @returns {Promise<DependencyWriteResult>} The scripted answer.
+   */
+  addBlockedBy(
+    userId: number,
+    integrationId: number,
+    repo: GithubIssueRepo,
+    number: number,
+    blockingGithubIssueId: number,
+  ): Promise<DependencyWriteResult> {
+    this.calls.push({ operation: 'addBlockedBy', userId, integrationId, repo: { ...repo }, number, blockingGithubIssueId });
+    return Promise.resolve(this.#dependencies.next(integrationId, 'addBlockedBy', number) as DependencyWriteResult);
+  }
+
+  /**
+   * `DELETE .../dependencies/blocked_by/{issue_id}`.
+   * @param {number} userId - The owner's id.
+   * @param {number} integrationId - The internal `integrations.id`.
+   * @param {GithubIssueRepo} repo - The blocked issue's repository.
+   * @param {number} number - The blocked issue's number.
+   * @param {number} blockingGithubIssueId - The blocking issue's global id.
+   * @returns {Promise<DependencyWriteResult>} The scripted answer.
+   */
+  removeBlockedBy(
+    userId: number,
+    integrationId: number,
+    repo: GithubIssueRepo,
+    number: number,
+    blockingGithubIssueId: number,
+  ): Promise<DependencyWriteResult> {
+    this.calls.push({ operation: 'removeBlockedBy', userId, integrationId, repo: { ...repo }, number, blockingGithubIssueId });
+    return Promise.resolve(this.#dependencies.next(integrationId, 'removeBlockedBy', number) as DependencyWriteResult);
+  }
+
+  /**
+   * The fake as the writer, for Nest overrides of `IntegrationsGithubIssueWriter`.
+   * @returns {Pick<IntegrationsGithubIssueWriter, 'updateIssue' | 'addBlockedBy' | 'removeBlockedBy'>} The writer view.
+   */
+  asWriter(): Pick<IntegrationsGithubIssueWriter, 'updateIssue' | 'addBlockedBy' | 'removeBlockedBy'> {
+    return {
+      updateIssue: (...args) => this.updateIssue(...args),
+      addBlockedBy: (...args) => this.addBlockedBy(...args),
+      removeBlockedBy: (...args) => this.removeBlockedBy(...args),
+    };
   }
 
   async #answer(integrationId: number | null, operation: GithubOperation, page: number): Promise<GithubResult> {
@@ -232,24 +297,4 @@ export class FakeIntegrationsGithubService implements Pick<
 
     return queue.length > 1 ? queue.shift() as FakeAnswer : queue[0];
   }
-}
-
-/**
- * The script slot key.
- * @param {number | null} integrationId - The integration, or `null`.
- * @param {GithubOperation} operation - The operation.
- * @param {number | '*'} page - The page, `githubId` or `'*'`.
- * @returns {string} The key.
- */
-function slotKey(integrationId: number | null, operation: GithubOperation, page: number | '*'): string {
-  return `${integrationId === null ? 'null' : integrationId}|${operation}|${page}`;
-}
-
-/**
- * Whether an answer is a builder case (rather than a typed result).
- * @param {FakeAnswer} answer - The answer.
- * @returns {boolean} `true` for a case.
- */
-function isCase(answer: FakeAnswer): answer is GithubCase {
-  return typeof (answer as GithubCase).resultFor === 'function';
 }

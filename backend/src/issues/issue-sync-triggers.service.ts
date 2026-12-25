@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import type { IssueGithubLink } from './entities/issue-github-link.entity.js';
 import type { Issue } from './entities/issue.entity.js';
 import type { IssuesProject } from './entities/issues-project.entity.js';
+import { IssueDependencyCounts } from './issue-dependency-counts.js';
 import { issueLinkGone, issueNotLinked } from './issue-link-http-errors.js';
 import { IssueLinkPresenter } from './issue-link-presenter.js';
 import { IssueLinkStore } from './issue-link-store.js';
@@ -59,6 +60,7 @@ export class IssueSyncTriggersService {
    * @param {IssueReconcileQueue} queue - The deduplicating queue.
    * @param {Clock} clock - The time source (the fresh skip, the reset's `updated_at`).
    * @param {DataSource} dataSource - Opens the reads and the reset.
+   * @param {IssueDependencyCounts} dependencyCounts - The additive `blockedByCount`/`blockingCount`.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -69,6 +71,7 @@ export class IssueSyncTriggersService {
     private readonly queue: IssueReconcileQueue,
     private readonly clock: Clock,
     private readonly dataSource: DataSource,
+    private readonly dependencyCounts: IssueDependencyCounts,
   ) {}
 
   /**
@@ -184,8 +187,11 @@ export class IssueSyncTriggersService {
    * @returns {Promise<IssueResponse>} The wire shape, with its link read once (after the reset or enqueue).
    */
   async #respond(issue: Issue): Promise<IssueResponse> {
-    const links = await this.presenter.forIssues([issue.id]);
+    const [links, counts] = await Promise.all([
+      this.presenter.forIssues([issue.id]),
+      this.dependencyCounts.forIssue(issue.id),
+    ]);
 
-    return issueResponse(issue, links.get(issue.id));
+    return issueResponse(issue, links.get(issue.id), counts);
   }
 }

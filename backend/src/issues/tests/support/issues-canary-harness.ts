@@ -45,6 +45,7 @@ import { RepositoriesService } from '../../../repositories/repositories.service.
 import { FakeWorkersService } from '../../../workers/tests/support/fake-workers.service.js';
 import { WorkersService } from '../../../workers/workers.service.js';
 import { ISSUES_ENTITIES } from '../../entities/index.js';
+import { IssueDependenciesController } from '../../issue-dependencies.controller.js';
 import { IssueLinksController } from '../../issue-links.controller.js';
 import { IssuesController } from '../../issues.controller.js';
 import { ISSUES_PROVIDERS } from '../../issues.module.js';
@@ -126,7 +127,7 @@ export async function buildIssuesCanaryHarness(env: Record<string, string> = {})
       TypeOrmModule.forFeature([...ISSUES_ENTITIES, User]),
       LoggingModule,
     ],
-    controllers: [ProjectsController, IssuesController, IssueLinksController],
+    controllers: [ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController],
     providers: [
       ...ISSUES_PROVIDERS,
       AccountHandleService,

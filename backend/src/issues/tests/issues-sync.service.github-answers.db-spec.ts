@@ -6,7 +6,7 @@ import {
 
 // The reconcile of `docs/agents/modules/issues/sync.md#reconcile` on real MySQL, with a scripted GitHub: GitHub answers.
 describe('IssuesSyncService GitHub answers (real MySQL)', () => {
-  const { harness, world, run, state, calls, puts, scriptPut } = useReconcileHarness();
+  const { harness, world, run, state, fieldCalls: calls, puts, scriptPut } = useReconcileHarness();
 
   describe('transient failures and exhaustion', () => {
     it('answers transient and writes no state until the last attempt', async () => {

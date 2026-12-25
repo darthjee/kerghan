@@ -5,7 +5,7 @@ import { githubCase, scriptGet, SYNC_INTEGRATION, SYNC_NUMBER } from './support/
 
 // The reconcile of `docs/agents/modules/issues/sync.md#reconcile` on real MySQL, with a scripted GitHub: rate limits.
 describe('IssuesSyncService rate limits (real MySQL)', () => {
-  const { harness, world, run, state, calls } = useReconcileHarness();
+  const { harness, world, run, state, fieldCalls: calls } = useReconcileHarness();
 
   describe('rate limits', () => {
     const RESET = () => new Date(harness.clock.now().getTime() + 120_000);

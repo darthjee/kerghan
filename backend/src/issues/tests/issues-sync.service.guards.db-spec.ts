@@ -5,7 +5,7 @@ import { seedUser } from '../../repositories/tests/support/two-user-baseline.js'
 
 // The reconcile of `docs/agents/modules/issues/sync.md#reconcile` on real MySQL, with a scripted GitHub: guards.
 describe('IssuesSyncService guards (real MySQL)', () => {
-  const { harness, service, world, run, state, calls, scriptPut } = useReconcileHarness();
+  const { harness, service, world, run, state, fieldCalls: calls, scriptPut } = useReconcileHarness();
 
   describe('guards', () => {
     it.each([

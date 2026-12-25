@@ -88,6 +88,11 @@ export async function buildSyncWorld(harness: IssuesDbHarness, options: SyncWorl
 
   harness.repositories.seed(userId, { repositoryId: SYNC_REPOSITORY_ID, ...SYNC_REPOSITORY, integrationSourceIds: integrations });
   harness.github.setUsable(userId, integrations.map((id) => integrationRef(id)));
+  // The dependency pull (`sync.md#pull-github-local-edge`) runs on every reconcile, with the
+  // resolved walk's first free candidate, whatever the field sync itself does. A harmless default
+  // (no remote blockers) keeps every field-only spec from having to script it; a spec that cares
+  // about dependencies calls `scriptDependency` again to override it.
+  harness.github.scriptDependency(integrations[0], 'getBlockedBy', SYNC_NUMBER, { kind: 'ok', blockingIds: [] });
 
   const project = await seedProject(harness.ds, userId, { repositoryId: SYNC_REPOSITORY_ID });
   const issue = await seedIssue(harness.ds, project.id, { title: 'T', body: 'B', state: 'open', ...options.local });
