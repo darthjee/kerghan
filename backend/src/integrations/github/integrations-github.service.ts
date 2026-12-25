@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Clock } from '../../core/clock.js';
 import { GithubAuthenticatedRunner } from '../github-authenticated-runner.js';
 import { GithubDependencyClientService } from '../github-dependency-client.service.js';
-import { ISSUE_READ_PERMISSIONS, ISSUE_WRITE_PERMISSIONS, REPO_LISTING_PERMISSIONS } from '../github-installation-permissions.js';
+import { ISSUE_READ_PERMISSIONS, REPO_LISTING_PERMISSIONS } from '../github-installation-permissions.js';
 import { GithubIssueClientService } from '../github-issue-client.service.js';
 import { GithubRepoClientService, type RepoCall } from '../github-repo-client.service.js';
 import { GithubUnauthenticatedBudget, type UnauthenticatedPurpose } from '../github-unauthenticated-budget.js';
@@ -30,11 +30,9 @@ type AnyRepoResult = RepoPageResult | RepoResult;
  * user_id = ?`; a missing, foreign or non-usable one answers
  * `integration_unusable` without a GitHub call. `integrationId: null` is an
  * unauthenticated call (repo operations only), gated by the process-wide
- * budget tracker. `getBlockedBy` is minted with the same write-capable
- * permission set as `updateIssue` (the dependency endpoints' own GitHub App
- * permission is unconfirmed, `docs/agents/specs/issue-dependencies/sync.md`);
- * it is still a `GET`, read-only. The two actual writes, `updateIssue` and
- * the dependency add/remove, live on `IntegrationsGithubIssueWriter`.
+ * budget tracker. `getBlockedBy` is a `GET`, so it is minted with the issue read
+ * set, like `getIssue`. The writes, `updateIssue` and the dependency
+ * add/remove, live on `IntegrationsGithubIssueWriter`.
  */
 @Injectable()
 export class IntegrationsGithubService {
@@ -159,7 +157,7 @@ export class IntegrationsGithubService {
    * @returns {Promise<BlockedByResult>} The typed result.
    */
   getBlockedBy(userId: number, integrationId: number, repo: GithubIssueRepo, number: number): Promise<BlockedByResult> {
-    return this.runner.run<BlockedByResult>(userId, integrationId, 'get_blocked_by', ISSUE_WRITE_PERMISSIONS, (token) =>
+    return this.runner.run<BlockedByResult>(userId, integrationId, 'get_blocked_by', ISSUE_READ_PERMISSIONS, (token) =>
       this.dependencyClient.getBlockedBy(token, repo, number));
   }
 

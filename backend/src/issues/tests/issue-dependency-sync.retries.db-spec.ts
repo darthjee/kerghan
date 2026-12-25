@@ -5,6 +5,8 @@ import { IssueDependency } from '../entities/issue-dependency.entity.js';
 import { IssueGithubLink } from '../entities/issue-github-link.entity.js';
 import { IssuePendingWrite } from '../entities/issue-pending-write.entity.js';
 import { IssueDependenciesService } from '../issue-dependencies.service.js';
+import { IssueDependencyRemovalQueue } from '../issue-dependency-removal-queue.js';
+import { IssueLinksService } from '../issue-links.service.js';
 import { seedDependency, seedIssue, seedLink } from './support/issues-seeds.js';
 
 // The retry budget and rate limits of the dependency sync
@@ -100,5 +102,78 @@ describe('IssuesSyncService dependency retries (real MySQL)', () => {
 
     expect(await run(w, false)).toEqual({ kind: 'transient' });
     expect(await run(w, true)).toEqual({ kind: 'done' });
+  });
+
+  it('a pull whose token mint is refused is not retried', async () => {
+    const w = await world({ marker: {} });
+
+    harness.github.script(SYNC_INTEGRATION, 'getIssue', SYNC_NUMBER, githubCase());
+    harness.github.scriptDependency(SYNC_INTEGRATION, 'getBlockedBy', SYNC_NUMBER, { kind: 'unavailable', reason: 'unexpected' });
+
+    expect(await run(w, false)).toEqual({ kind: 'done' });
+    expect(await markerOf(w.linkId)).toBeNull();
+  });
+
+  it('a refused create GitHub already lists is synced, not failed', async () => {
+    const { w, blocking } = await pendingEdge(900_104);
+
+    harness.github.scriptDependency(SYNC_INTEGRATION, 'getBlockedBy', SYNC_NUMBER, blockedByListing([900_104]));
+    harness.github.scriptDependency(SYNC_INTEGRATION, 'addBlockedBy', SYNC_NUMBER, dependencyRefused(422));
+
+    expect(await run(w, false)).toEqual({ kind: 'done' });
+    expect(await dependencyRow(w.issueId, blocking.id)).toMatchObject({ syncedAt: harness.clock.now(), syncFailedReason: null });
+  });
+
+  /**
+   * A synced edge removed through the service, whose first `DELETE` fails, so it stays queued.
+   * @param githubIssueId - The blocking issue's global id.
+   * @returns The world, the public ids and the blocking issue.
+   */
+  async function queuedRemoval(githubIssueId: number) {
+    const w = await world();
+    const blocking = await seedIssue(harness.ds, w.projectId);
+    const uuids = await uuidsOf(harness, w);
+
+    await seedLink(harness.ds, { userId: w.userId, issueId: blocking.id, githubIssueId });
+    await seedDependency(harness.ds, { blockedIssueId: w.issueId, blockingIssueId: blocking.id, syncedAt: harness.clock.now() });
+    await harness.get(IssueDependenciesService).remove(w.userId, uuids.project, uuids.issue, { blockingIssueId: blocking.uuid });
+
+    harness.github.script(SYNC_INTEGRATION, 'getIssue', SYNC_NUMBER, githubCase());
+    harness.github.scriptDependency(SYNC_INTEGRATION, 'getBlockedBy', SYNC_NUMBER, blockedByListing([githubIssueId]));
+    harness.github.scriptDependency(
+      SYNC_INTEGRATION, 'removeBlockedBy', SYNC_NUMBER, { kind: 'unavailable', reason: 'server_error' }, dependencyWritten(204),
+    );
+
+    expect(await run(w, false)).toEqual({ kind: 'transient' });
+
+    return { w, uuids, blocking };
+  }
+
+  const removeCalls = () => calls().filter((call) => call.operation === 'removeBlockedBy');
+
+  it('adding the pair again discards its queued removal, so the new edge survives', async () => {
+    const { w, uuids, blocking } = await queuedRemoval(900_105);
+
+    await harness.get(IssueDependenciesService).add(w.userId, uuids.project, uuids.issue, { blockingIssueId: blocking.uuid });
+    harness.github.scriptDependency(SYNC_INTEGRATION, 'addBlockedBy', SYNC_NUMBER, dependencyWritten());
+
+    expect(await run(w)).toEqual({ kind: 'done' });
+    expect(removeCalls()).toHaveLength(1);
+    expect(await dependencyRow(w.issueId, blocking.id)).toMatchObject({ syncedAt: harness.clock.now() });
+  });
+
+  it.each(['blocked', 'blocking'])('unlinking the %s side discards its queued removals', async (side) => {
+    const { w, uuids, blocking } = await queuedRemoval(side === 'blocked' ? 900_106 : 900_107);
+    const issueUuid = side === 'blocked' ? uuids.issue : blocking.uuid;
+
+    await harness.get(IssueLinksService).unlink(w.userId, uuids.project, issueUuid, { discardUnsentChanges: true });
+
+    const issueId = side === 'blocked' ? w.issueId : blocking.id;
+
+    await seedLink(harness.ds, { userId: w.userId, issueId, githubIssueId: side === 'blocked' ? 900_108 : 900_109, githubNumber: SYNC_NUMBER });
+    harness.github.scriptDependency(SYNC_INTEGRATION, 'getBlockedBy', SYNC_NUMBER, blockedByListing([]));
+
+    expect(harness.get(IssueDependencyRemovalQueue).pending(w.issueId)).toEqual([]);
+    expect(removeCalls()).toHaveLength(1);
   });
 });

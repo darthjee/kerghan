@@ -37,7 +37,28 @@ export class IssueDependencyRemovalQueue {
   }
 
   /**
-   * Forgets one queued removal (done, or given up).
+   * @param {number} blockedIssueId - The blocked issue's internal id.
+   * @param {number} blockingIssueId - The blocking issue's internal id.
+   * @returns {boolean} Whether that removal is still queued.
+   */
+  has(blockedIssueId: number, blockingIssueId: number): boolean {
+    return this.#pending.get(blockedIssueId)?.has(blockingIssueId) ?? false;
+  }
+
+  /**
+   * Forgets every queued removal where the issue is either side (it was unlinked: a later link
+   * may be to another GitHub issue, which a stale removal must not touch).
+   * @param {number} issueId - The issue's internal id.
+   * @returns {void}
+   */
+  discardForIssue(issueId: number): void {
+    this.#pending.delete(issueId);
+
+    for (const blockedIssueId of [...this.#pending.keys()]) this.discard(blockedIssueId, issueId);
+  }
+
+  /**
+   * Forgets one queued removal (done, given up, or superseded by the pair being added again).
    * @param {number} blockedIssueId - The blocked issue's internal id.
    * @param {number} blockingIssueId - The blocking issue's internal id.
    * @returns {void}

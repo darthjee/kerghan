@@ -4,6 +4,7 @@ import { IssueDependencyRemovalQueue } from './issue-dependency-removal-queue.js
 import type { DependencyRow, DependencySyncFailure } from './issue-dependency-sync-store.js';
 import { IssueDependencySyncStore } from './issue-dependency-sync-store.js';
 import { IssueStore } from './issue-store.js';
+import { IssuesAccess } from './issues-access.js';
 import { stampOf } from './timestamps.js';
 import { Clock } from '../core/clock.js';
 import { LoggerService } from '../core/logger.service.js';
@@ -35,6 +36,9 @@ export type DependencySyncResult =
   | { kind: 'retry' }
   | { kind: 'rate_limited'; resetAt: Date | null };
 
+/** The `unavailable` reasons worth another attempt of the pull: a refused token mint is not one. */
+const TRANSIENT_REASONS: readonly string[] = ['timeout', 'network_error', 'server_error'];
+
 /** Ends a step early: GitHub answered `rate_limited`, so no further call is made. */
 class RateLimited {
   /**
@@ -58,6 +62,7 @@ export class IssueDependencySync {
    * @param {DataSource} dataSource - Opens the pull's transaction.
    * @param {Clock} clock - The time source.
    * @param {LoggerService} logger - Safe-field logs only.
+   * @param {IssuesAccess} access - Resolves a pulled blocker among the owner's own issues.
    */
   constructor(
     private readonly store: IssueDependencySyncStore,
@@ -66,6 +71,7 @@ export class IssueDependencySync {
     private readonly dataSource: DataSource,
     private readonly clock: Clock,
     private readonly logger: LoggerService,
+    private readonly access: IssuesAccess,
   ) {}
 
   /**
@@ -110,6 +116,10 @@ export class IssueDependencySync {
 
     for (const blockingIssueId of this.removals.pending(blockedIssueId)) {
       const githubId = await this.store.findBlockingGithubId(this.dataSource.manager, blockingIssueId);
+
+      // Discarded meanwhile (the pair was added again, or a side unlinked): send nothing.
+      if (!this.removals.has(blockedIssueId, blockingIssueId)) continue;
+
       const result = githubId === null ? null : await github.remove(githubId);
 
       if (result?.kind === 'rate_limited') throw new RateLimited(result.resetAt);
@@ -155,7 +165,7 @@ export class IssueDependencySync {
 
     if (result.kind === 'rate_limited') throw new RateLimited(result.resetAt);
 
-    if (result.kind === 'ok') {
+    if (result.kind === 'ok' || result.kind === 'unprocessable' && await this.#isListed(candidate, github)) {
       await this.store.markSynced(this.dataSource.manager, candidate.id, stampOf(this.clock));
       return false;
     }
@@ -165,6 +175,21 @@ export class IssueDependencySync {
     await this.store.markSyncFailed(this.dataSource.manager, candidate.id, failureReason(result));
 
     return false;
+  }
+
+  /**
+   * Whether GitHub already has a refused edge (re-added before its removal was sent, or an earlier
+   * `POST` that landed unanswered): then it is synced, as a `404` on `DELETE` is a success.
+   * @param {DependencyRow} candidate - The refused row.
+   * @param {DependencyGithub} github - The bound GitHub calls.
+   * @returns {Promise<boolean>} Whether the listing names the blocker.
+   */
+  async #isListed(candidate: DependencyRow, github: DependencyGithub): Promise<boolean> {
+    const result = await github.list();
+
+    if (result.kind === 'rate_limited') throw new RateLimited(result.resetAt);
+
+    return result.kind === 'ok' && result.blockingIds.includes(candidate.blockingGithubIssueId);
   }
 
   /**
@@ -182,7 +207,7 @@ export class IssueDependencySync {
     if (result.kind !== 'ok') {
       this.logger.debug('dependency pull did not answer ok', { context: 'IssueDependencySync', linkId: subject.linkId, result: result.kind });
 
-      return result.kind === 'unavailable' && !lastAttempt;
+      return !lastAttempt && result.kind === 'unavailable' && TRANSIENT_REASONS.includes(result.reason);
     }
 
     await this.#apply(subject, new Set(result.blockingIds));
@@ -201,7 +226,7 @@ export class IssueDependencySync {
     await this.dataSource.transaction(async (manager) => {
       const blockers = await this.#representable(manager, subject, remoteIds);
 
-      if (!await this.#lock(manager, subject.issueId)) return;
+      if (await this.issues.lockById(manager, subject.issueId) === null) return;
 
       const synced = await this.store.listSyncedForPull(manager, subject.issueId);
       const staleIds = synced.filter((row) => !remoteIds.has(row.blockingGithubIssueId)).map((row) => row.id);
@@ -225,7 +250,7 @@ export class IssueDependencySync {
     const found: number[] = [];
 
     for (const githubId of remoteIds) {
-      const issueId = await this.store.resolveLinkedIssue(manager, subject.userId, githubId);
+      const issueId = await this.access.findOwnIssueIdByGithubId(subject.userId, githubId, manager);
 
       if (issueId !== null && issueId !== subject.issueId && !removed.has(issueId)) found.push(issueId);
     }
@@ -235,21 +260,12 @@ export class IssueDependencySync {
 
   /**
    * @param {EntityManager} manager - The pull's transaction manager.
-   * @param {number} issueId - The issue to lock.
-   * @returns {Promise<boolean>} Whether it still exists.
-   */
-  async #lock(manager: EntityManager, issueId: number): Promise<boolean> {
-    return await this.issues.lockById(manager, issueId) !== null;
-  }
-
-  /**
-   * @param {EntityManager} manager - The pull's transaction manager.
    * @param {number} blockedIssueId - The blocked issue's internal id.
    * @param {number} blockingIssueId - A blocker GitHub currently lists.
    * @returns {Promise<void>}
    */
   async #createFromRemote(manager: EntityManager, blockedIssueId: number, blockingIssueId: number): Promise<void> {
-    if (!await this.#lock(manager, blockingIssueId)) return;
+    if (await this.issues.lockById(manager, blockingIssueId) === null) return;
 
     const now = stampOf(this.clock);
 

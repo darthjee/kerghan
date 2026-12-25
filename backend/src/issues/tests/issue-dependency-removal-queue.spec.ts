@@ -46,4 +46,24 @@ describe('IssueDependencyRemovalQueue', () => {
 
     expect(queue.pending(2)).toEqual([20]);
   });
+
+  it('says whether a removal is still queued', () => {
+    queue.enqueue(1, 10);
+
+    expect(queue.has(1, 10)).toBe(true);
+    expect(queue.has(1, 11)).toBe(false);
+    expect(queue.has(2, 10)).toBe(false);
+  });
+
+  it('forgets every removal where an issue is either side', () => {
+    queue.enqueue(1, 10);
+    queue.enqueue(2, 1);
+    queue.enqueue(2, 20);
+    queue.enqueue(3, 1);
+    queue.discardForIssue(1);
+
+    expect(queue.pending(1)).toEqual([]);
+    expect(queue.pending(2)).toEqual([20]);
+    expect(queue.pending(3)).toEqual([]);
+  });
 });

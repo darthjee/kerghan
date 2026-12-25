@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
+import { IssueGithubLink } from './entities/issue-github-link.entity.js';
 import { Issue } from './entities/issue.entity.js';
 import { IssuesProject } from './entities/issues-project.entity.js';
 import { issueNotFound } from './issue-http-errors.js';
@@ -111,5 +112,26 @@ export class IssuesAccess {
     }
 
     return issue;
+  }
+
+  /**
+   * The internal id of the issue linked to a global GitHub id, only when a live project of this
+   * user owns it. The link's `user_id` serves uniqueness only and is never read here.
+   * @param {number} userId - The project owner's id.
+   * @param {number} githubIssueId - A global GitHub issue id.
+   * @param {EntityManager} [manager] - The transaction manager to read through.
+   * @returns {Promise<number | null>} The internal id, or `null`.
+   */
+  async findOwnIssueIdByGithubId(userId: number, githubIssueId: number, manager?: EntityManager): Promise<number | null> {
+    const repository = manager ? manager.getRepository(Issue) : this.issues;
+    const issue = await repository.createQueryBuilder('issue')
+      .innerJoin(IssueGithubLink, 'link', 'link.issue_id = issue.id')
+      .innerJoin(IssuesProject, 'project', 'project.id = issue.project_id')
+      .where('link.github_issue_id = :githubIssueId', { githubIssueId })
+      .andWhere('project.user_id = :userId', { userId })
+      .andWhere('project.deleted_token = 0')
+      .getOne();
+
+    return issue?.id ?? null;
   }
 }

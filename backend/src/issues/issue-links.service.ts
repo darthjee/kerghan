@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import type { Issue } from './entities/issue.entity.js';
 import type { IssuesProject } from './entities/issues-project.entity.js';
 import { IssueDependencyCounts } from './issue-dependency-counts.js';
+import { IssueDependencyRemovalQueue } from './issue-dependency-removal-queue.js';
 import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueGithubReader, type LinkReadOutcome } from './issue-github-reader.js';
 import { issuesLimitReached } from './issue-http-errors.js';
@@ -44,15 +45,10 @@ interface Prepared {
 type ReadIssue = Extract<LinkReadOutcome, { kind: 'ok' }>; // The successful read of the GitHub issue.
 
 /**
- * The GitHub link of an issue (`docs/agents/backend/routes/issues/github-link.md`): import, attach and
- * unlink. Creating a link follows the documented order of checks: the rate limit, the access
- * checks, the cheap `409` pre-checks that make no GitHub call, then the single GitHub read
- * outside any transaction (no lock is held across the network call), then one transaction that
- * re-checks and writes (`IssueLinkWriter`). It never writes to GitHub itself, and creates no
- * marker for the issue's own fields: a link creation read GitHub in the request and needs no
- * field sync. It does backfill, once the write commits, any already-local dependency row whose
- * counterpart is now also linked (`specs/issue-dependencies/sync.md`), bumping and enqueuing a
- * marker for each. Unlink is local-only and works in every link state. The `404`s come from `IssuesAccess`.
+ * The GitHub link of an issue (`docs/agents/backend/routes/issues/github-link.md`): import, attach and unlink.
+ * Creating a link checks the rate limit, access and the cheap `409`s, reads GitHub once with no lock held,
+ * then `IssueLinkWriter` re-checks and writes; after the commit it backfills local dependency rows whose
+ * counterpart is now linked (`specs/issue-dependencies/sync.md`). Unlink is local-only. The `404`s come from `IssuesAccess`.
  */
 @Injectable()
 export class IssueLinksService {
@@ -73,6 +69,7 @@ export class IssueLinksService {
    * @param {IssueSyncTrigger} syncTrigger - The after-commit hook of a bumped marker.
    * @param {Clock} clock - The time source of the backfill's marker bump.
    * @param {LoggerService} logger - Safe-field logs only.
+   * @param {IssueDependencyRemovalQueue} removals - Forgets an unlinked issue's queued removals.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -91,6 +88,7 @@ export class IssueLinksService {
     private readonly syncTrigger: IssueSyncTrigger,
     private readonly clock: Clock,
     private readonly logger: LoggerService,
+    private readonly removals: IssueDependencyRemovalQueue,
   ) {}
 
   /**
@@ -153,6 +151,8 @@ export class IssueLinksService {
 
       return { issue: locked, droppedUnsentChanges: hadMarker };
     });
+
+    this.removals.discardForIssue(issue.id);
 
     return { issue: issueResponse(issue, undefined, await this.dependencyCounts.forIssue(issue.id)), droppedUnsentChanges };
   }

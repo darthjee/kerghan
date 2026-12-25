@@ -123,24 +123,6 @@ export class IssueDependencySyncStore {
   }
 
   /**
-   * The internal id of the linked Kerghan issue a global GitHub id resolves to, scoped to one
-   * owner (the pull's ghost-filter: an unmatched id is not representable and is ignored by the
-   * caller).
-   * @param {EntityManager} manager - The pull's manager.
-   * @param {number} userId - The project owner.
-   * @param {number} githubId - A global GitHub issue id.
-   * @returns {Promise<number | null>} The internal id, or `null`.
-   */
-  async resolveLinkedIssue(manager: EntityManager, userId: number, githubId: number): Promise<number | null> {
-    const rows: Array<{ issue_id: number }> = await manager.query(
-      'SELECT issue_id FROM issues_github_links WHERE user_id = ? AND github_issue_id = ? LIMIT 1',
-      [userId, githubId],
-    );
-
-    return rows.length === 0 ? null : rows[0].issue_id;
-  }
-
-  /**
    * @param {EntityManager} manager - The manager.
    * @param {string} sql - The query, selecting `d.id`, `d.blocking_issue_id`, `github_issue_id`.
    * @param {number} blockedIssueId - The blocked issue's internal id.

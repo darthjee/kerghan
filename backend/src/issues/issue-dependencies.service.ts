@@ -117,6 +117,8 @@ export class IssueDependenciesService {
 
     const linkId = await this.dataSource.transaction((manager) => this.#insertAndBump(manager, issue, blocking.id, issueUuid, input));
 
+    // A removal still queued for this pair would delete the edge just added.
+    this.removals.discard(issue.id, blocking.id);
     this.#afterCommit(linkId);
 
     return this.#respond(issue.id);

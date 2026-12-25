@@ -12,6 +12,7 @@ const USER = 1;
 const REPO = { githubId: 2 ** 31 + 7070, owner: 'octo-org', name: 'widgets' };
 const NUMBER = 9;
 const BLOCKING_GITHUB_ID = 2 ** 31 + 7171;
+const READ_MINT = '{"permissions":{"issues":"read","metadata":"read"}}';
 
 /**
  * The mint's `201`.
@@ -45,7 +46,7 @@ describe('dependency operations (getBlockedBy, addBlockedBy, removeBlockedBy)', 
     expect(fetchCalls()[0].init.method).toBe('GET');
   });
 
-  it('a github_app call mints getBlockedBy with { issues: write } (the working assumption)', async () => {
+  it('a github_app call mints getBlockedBy with the issue read set', async () => {
     const row = await harness.seed({ type: 'github_app' });
 
     fetchMock().mockResolvedValueOnce(minted());
@@ -55,7 +56,29 @@ describe('dependency operations (getBlockedBy, addBlockedBy, removeBlockedBy)', 
 
     const [mint] = fetchCalls();
 
-    expect(mint.init.body).toBe('{"permissions":{"issues":"write"}}');
+    expect(mint.init.body).toBe(READ_MINT);
+  });
+
+  it('getBlockedBy works on an installation still on issues: read, which refuses a write mint', async () => {
+    const row = await harness.seed({ type: 'github_app' });
+
+    fetchMock().mockImplementation(async (url: unknown, init: unknown) => {
+      if (!String(url).endsWith('/access_tokens')) return jsonResponse(200, [{ id: BLOCKING_GITHUB_ID }]);
+
+      return (init as RequestInit).body === READ_MINT ? minted() : jsonResponse(422, { message: 'permissions not granted' });
+    });
+
+    expect(await harness.service.getBlockedBy(USER, row.id, REPO, NUMBER)).toEqual({ kind: 'ok', blockingIds: [BLOCKING_GITHUB_ID] });
+  });
+
+  it('a refused mint answers getBlockedBy unavailable (unexpected) and leaves the integration active', async () => {
+    const row = await harness.seed({ type: 'github_app' });
+
+    fetchMock().mockResolvedValueOnce(jsonResponse(422, { message: 'permissions not granted' }));
+
+    expect(await harness.service.getBlockedBy(USER, row.id, REPO, NUMBER)).toEqual({ kind: 'unavailable', reason: 'unexpected' });
+    expect(fetchCalls()).toHaveLength(1);
+    expect(harness.repo.rows.find((candidate) => candidate.id === row.id)).toMatchObject({ status: 'active', statusReason: null });
   });
 
   it('addBlockedBy sends POST { issue_id } and answers ok', async () => {
@@ -107,19 +130,21 @@ describe('dependency operations (getBlockedBy, addBlockedBy, removeBlockedBy)', 
     expect(harness.repo.rows.find((candidate) => candidate.id === row.id)).toMatchObject({ status: 'invalid', statusReason: 'bad_credentials' });
   });
 
-  it('reuses the minted installation token between getBlockedBy and addBlockedBy: both mint { issues: write }', async () => {
+  it('never uses the read token of getBlockedBy for addBlockedBy', async () => {
     const row = await harness.seed({ type: 'github_app' });
 
     fetchMock().mockResolvedValueOnce(minted());
     fetchMock().mockResolvedValueOnce(jsonResponse(200, []));
+    fetchMock().mockResolvedValueOnce(minted());
     fetchMock().mockResolvedValueOnce(jsonResponse(201, {}));
 
     await harness.service.getBlockedBy(USER, row.id, REPO, NUMBER);
     await harness.writer.addBlockedBy(USER, row.id, REPO, NUMBER, BLOCKING_GITHUB_ID);
 
     expect(fetchCalls().map(({ init }) => init.body)).toEqual([
-      '{"permissions":{"issues":"write"}}',
+      READ_MINT,
       undefined,
+      '{"permissions":{"issues":"write"}}',
       JSON.stringify({ issue_id: BLOCKING_GITHUB_ID }),
     ]);
   });

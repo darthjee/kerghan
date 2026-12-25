@@ -3,7 +3,7 @@ import { githubCase, SYNC_INTEGRATION, SYNC_NUMBER, uuidsOf } from './support/sy
 import { IssueDependency } from '../entities/issue-dependency.entity.js';
 import { IssueGithubLink } from '../entities/issue-github-link.entity.js';
 import { IssueDependenciesService } from '../issue-dependencies.service.js';
-import { seedDependency, seedIssue, seedLink, type SeededIssue } from './support/issues-seeds.js';
+import { seedDependency, seedIssue, seedLink, seedProject, type SeededIssue } from './support/issues-seeds.js';
 
 // The dependency push/pull half of the reconcile (`docs/agents/specs/issue-dependencies/sync.md`),
 // on real MySQL with a scripted GitHub: `IssuesSyncService#reconcile` now also diffs the blocked
@@ -191,6 +191,20 @@ describe('IssuesSyncService dependency sync (real MySQL)', () => {
 
       expect(await run(w)).toEqual({ kind: 'done' });
       expect(await dependencyRow(w.issueId, blocking.id)).toMatchObject({ syncedAt: harness.clock.now(), syncFailedReason: null });
+    });
+
+    it('ignores a blocker whose link carries this user\'s id but whose project belongs to another user', async () => {
+      const w = await world();
+      const foreignProject = await seedProject(harness.ds, w.intruder.userId);
+      const foreign = await seedIssue(harness.ds, foreignProject.id);
+
+      await seedLink(harness.ds, { userId: w.userId, issueId: foreign.id, githubIssueId: 900_021 });
+
+      harness.github.script(SYNC_INTEGRATION, 'getIssue', SYNC_NUMBER, githubCase());
+      harness.github.scriptDependency(SYNC_INTEGRATION, 'getBlockedBy', SYNC_NUMBER, { kind: 'ok', blockingIds: [900_021] });
+
+      expect(await run(w)).toEqual({ kind: 'done' });
+      expect(await dependencyRow(w.issueId, foreign.id)).toBeNull();
     });
 
     it('ignores a GitHub blocker that maps to no Kerghan issue at all (not representable)', async () => {
