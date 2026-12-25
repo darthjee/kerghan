@@ -39,9 +39,13 @@ POST /projects/:projectId/issues/:issueId/attach.json
 POST /projects/:projectId/issues/:issueId/unlink.json
 POST /projects/:projectId/issues/:issueId/refresh.json
 POST /projects/:projectId/issues/:issueId/retry-sync.json
+POST /projects/:projectId/issues/:issueId/blocked-by.json
+POST /projects/:projectId/issues/:issueId/blocked-by/add.json
+POST /projects/:projectId/issues/:issueId/blocked-by/remove.json
+POST /projects/:projectId/issues/:issueId/blocking.json
 ```
 
-That is the complete list: 19 routes.
+That is the complete list: 23 routes.
 
 ## Exposed identifiers
 
@@ -61,7 +65,7 @@ None. The wording, screens and polling cadence are in [frontend.md](../../module
 
 Default tier: e2e with fakes ([testing.md](../../modules/issues/testing.md#default-tier-by-category)); races are `(db)`.
 
-- **Route access matrix** ([testing.md](../../modules/issues/testing.md#security-verification)): the single spec `issues-routes.access-matrix.e2e-spec.ts` (it replaced the three per-controller access specs), complete against the routes of every controller the Issues module registers (read from its module metadata; 19 routes, `bulk-state` included). Every route answers `401` without a session, runs `OriginGuard`, sends `X-Skip-Cache: true` and `Cache-Control: no-store` on success and on handler errors, declares `user-scoped`, and answers no `GET`. Another user's or a deleted project, and an issue of another project, answer `404`; malformed uuids answer `400`.
+- **Route access matrix** ([testing.md](../../modules/issues/testing.md#security-verification)): the single spec `issues-routes.access-matrix.e2e-spec.ts` (it replaced the three per-controller access specs), complete against the routes of every controller the Issues module registers (read from its module metadata; 23 routes, `bulk-state` and the dependency routes included). Every route answers `401` without a session, runs `OriginGuard`, sends `X-Skip-Cache: true` and `Cache-Control: no-store` on success and on handler errors, declares `user-scoped`, and answers no `GET`. Another user's or a deleted project, and an issue of another project, answer `404`; malformed uuids answer `400`.
 - No response contains an internal id, `user_id`, an integration field or credential material; `error.meta` carries only uuids, counts, field names, timestamps or reasons.
 - Every project, issue, link and trigger outcome and every code of the catalogue, including the project creation paths (`200`/`201`/`409`), the creation and repository-change races `(db)`, repository change or detach answering `409 PROJECT_HAS_LINKS` with the link count only while links exist and succeeding at zero, the attach stale confirmation within the same second (`datetime(3)`), a repeat unlink answering `ISSUE_NOT_LINKED`, delete refused while linked and the attach/delete race `(db)` (E61 to E64 of [edge-cases.md](../../modules/issues/edge-cases.md)).
 - Listing defaults, bounds, sort, filters, literal search and totals; issue rows without `body`.
@@ -77,4 +81,5 @@ Default tier: e2e with fakes ([testing.md](../../modules/issues/testing.md#defau
 - [Projects](issues/projects.md): read when changing the project routes (object, listing, creation, edit, repository, delete) or the `error.meta` refusal data.
 - [Issues](issues/issues.md): read when changing the issue routes (object, listing, create and edit, bulk close and reopen, delete).
 - [GitHub link](issues/github-link.md): read when changing import, attach, unlink or the trigger routes, or how link and sync state is exposed (link object).
+- [Dependencies](issues/dependencies.md): read when changing the "blocked by" routes, the dependency object or the dependency counts.
 - [Errors and validation](issues/errors-and-validation.md): read for the error catalogue (codes, messages, `meta`) and the input validation rules.

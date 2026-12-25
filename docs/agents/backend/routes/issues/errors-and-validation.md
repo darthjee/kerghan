@@ -4,7 +4,7 @@ The error catalogue and the input validation rules. Back to the [Issues and Proj
 
 ## Error catalogue
 
-Standard error shape ([backend.md](../../../architecture/backend/error-responses.md#error-responses)) plus the new optional `error.meta` ([Refusal data](projects.md#refusal-data-errormeta)). New codes join `ErrorCodes` (`core/error-codes.ts`); their helpers live in `issues/project-http-errors.ts`, `issues/issue-http-errors.ts` and `issues/issue-link-http-errors.ts` (one file per domain), like `repositories/repositories-http-errors.ts`. The `502`/`503` reuse `githubUnavailable()`/`githubRateLimited()` from `core/github-http-errors.ts`.
+Standard error shape ([backend.md](../../../architecture/backend/error-responses.md#error-responses)) plus the new optional `error.meta` ([Refusal data](projects.md#refusal-data-errormeta)). New codes join `ErrorCodes` (`core/error-codes.ts`); their helpers live in `issues/project-http-errors.ts`, `issues/issue-http-errors.ts`, `issues/issue-link-http-errors.ts` and `issues/issue-dependency-http-errors.ts` (one file per domain), like `repositories/repositories-http-errors.ts`. The `502`/`503` reuse `githubUnavailable()`/`githubRateLimited()` from `core/github-http-errors.ts`.
 
 | Status | Code | Message | `meta` | Where |
 |---|---|---|---|---|
@@ -32,13 +32,16 @@ Standard error shape ([backend.md](../../../architecture/backend/error-responses
 | `409` | `ISSUE_LINK_GONE` | `The GitHub issue is no longer available` | | Refresh, retry sync on a `gone` link |
 | `409` | `ISSUE_LINKED` | `Unlink this issue before deleting it` | | Issue delete |
 | `409` | `GITHUB_CREDENTIAL_UNUSABLE` | `The integration for this repository needs attention` | `reason` | Import/attach: no usable integration, `401`, `403` (E59) |
+| `409` | `ISSUE_DEPENDENCY_ALREADY_EXISTS` | `This dependency already exists` | `issueId`, `blockingIssueId` | [Dependency](dependencies.md) add on an existing pair |
+| `409` | `ISSUE_DEPENDENCY_NOT_FOUND` | `This dependency does not exist` | | Dependency remove of a pair that does not exist |
+| `422` | `ISSUE_SELF_DEPENDENCY` | `An issue cannot be blocked by itself` | | Dependency add with the issue itself |
 | `422` | `GITHUB_ISSUE_IS_PULL_REQUEST` | `This is a pull request, not an issue` | | Import, attach (E3) |
 | `502` | `GITHUB_UNAVAILABLE` (existing) | existing | | Import/attach: timeout, network, `5xx`, unclassifiable `301` (E60) |
 | `429` | `ISSUE_LINK_RATE_LIMITED` | `Too many link requests; try again later` | | Import, attach; with `Retry-After` and `retryAfterSeconds` |
-| `429` | `ISSUE_EDIT_RATE_LIMITED` | `Too many edits; try again later` | | Issue edit and [bulk state](issues.md#bulk-close-and-reopen) (weight = id count; a refused call consumes nothing); with `Retry-After` and `retryAfterSeconds` |
+| `429` | `ISSUE_EDIT_RATE_LIMITED` | `Too many edits; try again later` | | Issue edit, [dependency](dependencies.md) add and remove (weight 1) and [bulk state](issues.md#bulk-close-and-reopen) (weight = id count; a refused call consumes nothing); with `Retry-After` and `retryAfterSeconds` |
 | `503` | `GITHUB_RATE_LIMITED` (existing) | existing | | Import/attach rate limited (E58), with `retryAfterSeconds` |
 
-- 21 new codes; none is used outside this module.
+- 24 new codes; none is used outside this module.
 - **Not-found messages:** project first, then issue, so a foreign project never reveals its issues. The issue lookup is always inside the resolved project.
 - `meta` values are public ids (uuids), counts, field names, timestamps or the sync reason vocabulary; never internal ids, GitHub content or credential material.
 - Messages are final English strings; the UI may map codes to its own wording ([frontend.md](../../../modules/issues/frontend/states.md#empty-loading-and-error-states)).
@@ -53,6 +56,7 @@ Every failure answers `400 VALIDATION_FAILED` (with `error.details`) before any 
 | Field | Routes | Rule |
 |---|---|---|
 | Path `:projectId`, `:issueId` | all nested routes | A uuid (`ParseUUIDPipe`). |
+| `blockingIssueId` | dependency add, remove | Required uuid string. |
 | `name` | project create, shortcut, edit | String, trimmed, 1 to 100 code points after trimming; blank rejected. Required on explicit create, optional on the shortcut (default `owner/name`) and edit; `null` rejected. |
 | `description` | project create, shortcut, edit | String or `null`, trimmed, at most 2000 code points; blank or `null` is stored as none. |
 | `repository` | create, shortcut, repository | A [repo ref](../repositories/identity-and-sync.md#repo-ref) object with its own rules. Optional on explicit create (absent or `null` is a non-code project); required and non-null on the shortcut; required on the repository route, where `null` detaches. |

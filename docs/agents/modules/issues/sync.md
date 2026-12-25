@@ -57,6 +57,17 @@ Every sync job runs the same **reconcile** of one link. An inbound refresh is a 
 - **Ping-pong (E11).** A pull never creates a marker, and the base takes the pushed values together with the `PATCH`'s `updated_at`, so GitHub's own bump after our push is not seen as a remote change.
 - **ETag from `GET` only.** The `etag` is stored from each `200` `GET` and set to `NULL` after a `PATCH`, so the read after a push is a full `GET`. No assumption is made that a `PATCH` response's ETag matches a later `GET`.
 
+## Dependencies
+
+The same reconcile job syncs "blocked by" edges with GitHub when both issues are linked ([spec](../../specs/issue-dependencies/sync.md)). No new job, marker table or trigger.
+
+- It runs after a successful field sync, with the integration that served it.
+- Add and remove bump the blocked issue's pending marker, and the second side getting linked does so for edges waiting on it. The marker is kept while a push is still owed.
+- Push sends pending creates and queued removals; pull reads GitHub's blockers (up to 100), creates the edges that map to linked Kerghan issues and deletes synced edges GitHub no longer lists. GitHub's reverse (`blocking`) listing is never called.
+- A refusal or transient failure uses the job's retry budget, then sets the edge's own `sync_failed_reason`; the link's status is never changed. A rate limit pauses the integration.
+- Unlinking clears the edge's `synced_at` and `sync_failed_reason`, so a relink pushes it again.
+- **Known limit:** queued removals are kept in memory. One not sent when the process restarts, or still failing on the last attempt, is dropped, and the next pull recreates the edge from GitHub.
+
 ## Triggers
 
 Every trigger enqueues the same reconcile job with a link id. No trigger fires for a `gone` link (E1). Triggers stay on demand: no timer or polling.
