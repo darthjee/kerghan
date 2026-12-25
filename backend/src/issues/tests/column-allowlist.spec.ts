@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { getMetadataArgsStorage } from 'typeorm';
+import { IssueDependency } from '../entities/issue-dependency.entity.js';
 import { IssueGithubLink } from '../entities/issue-github-link.entity.js';
 import { IssuePendingWrite } from '../entities/issue-pending-write.entity.js';
 import { Issue } from '../entities/issue.entity.js';
@@ -17,6 +18,7 @@ const ALLOWLIST: Array<[string, new () => object, string[]]> = [
     'base_state', 'github_updated_at', 'last_synced_at', 'etag', 'created_at', 'updated_at',
   ]],
   ['issues_pending_writes', IssuePendingWrite, ['id', 'link_id', 'revision', 'marked_at', 'updated_at']],
+  ['issues_dependencies', IssueDependency, ['id', 'blocked_issue_id', 'blocking_issue_id', 'created_at', 'synced_at', 'sync_failed_reason']],
 ];
 
 /**

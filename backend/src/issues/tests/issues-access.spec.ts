@@ -79,4 +79,37 @@ describe('IssuesAccess', () => {
     expect(error).toBeInstanceOf(NotFoundException);
     expect((error as NotFoundException).message).toBe('Issue not found');
   });
+
+  describe('findOwnIssue', () => {
+    function buildWithQueryBuilder(row: unknown): { access: IssuesAccess; builder: Record<string, jest.Mock> } {
+      const builder: Record<string, jest.Mock> = {
+        innerJoin: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue(row),
+      };
+      const issues = { createQueryBuilder: jest.fn().mockReturnValue(builder) };
+      const access = new IssuesAccess({} as unknown as Repository<IssuesProject>, issues as unknown as Repository<Issue>);
+
+      return { access, builder };
+    }
+
+    it('joins the issue to its project, scoped to the user and a live project', async () => {
+      const issue = { id: 9 } as Issue;
+      const { access, builder } = buildWithQueryBuilder(issue);
+
+      await expect(access.findOwnIssue(7, 'issue-uuid')).resolves.toBe(issue);
+      expect(builder.where).toHaveBeenCalledWith('issue.uuid = :issueUuid', { issueUuid: 'issue-uuid' });
+      expect(builder.andWhere).toHaveBeenCalledWith('project.user_id = :userId', { userId: 7 });
+      expect(builder.andWhere).toHaveBeenCalledWith('project.deleted_token = 0');
+    });
+
+    it('answers 404 Issue not found when no live project of the user owns it', async () => {
+      const { access } = buildWithQueryBuilder(null);
+      const error = await access.findOwnIssue(7, 'issue-uuid').catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(NotFoundException);
+      expect((error as NotFoundException).message).toBe('Issue not found');
+    });
+  });
 });

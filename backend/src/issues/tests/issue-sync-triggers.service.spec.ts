@@ -44,6 +44,7 @@ describe('IssueSyncTriggersService', () => {
     const repositories = new FakeProjectRepositories().seed(7, { repositoryId: 30, githubId: 300 });
     const presenter = { forIssues: jest.fn(async () => new Map()) };
     const dataSource = { manager: {}, transaction: jest.fn(async (fn: (manager: object) => unknown) => fn({})) };
+    const dependencyCounts = { forIssue: jest.fn(async () => ({ blockedByCount: 0, blockingCount: 0 })) };
 
     service = new IssueSyncTriggersService(
       access as never,
@@ -54,6 +55,7 @@ describe('IssueSyncTriggersService', () => {
       queue,
       new FakeClock(NOW),
       dataSource as never,
+      dependencyCounts as never,
     );
   });
 

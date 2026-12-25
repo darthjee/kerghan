@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DataSource } from 'typeorm';
 import { seedIntegration, seedUser } from '../../../repositories/tests/support/two-user-baseline.js';
+import { IssueDependency } from '../../entities/issue-dependency.entity.js';
 import { IssueGithubLink } from '../../entities/issue-github-link.entity.js';
 import { IssuePendingWrite } from '../../entities/issue-pending-write.entity.js';
 import { Issue, type IssueState } from '../../entities/issue.entity.js';
@@ -165,6 +166,34 @@ export async function seedMarker(
     revision: seed.revision ?? 1,
     markedAt,
     updatedAt: seed.updatedAt ?? markedAt,
+  }));
+
+  return { id: saved.id };
+}
+
+/** What `seedDependency` can set; `blockedIssueId` and `blockingIssueId` are required. */
+export interface DependencySeed {
+  blockedIssueId: number;
+  blockingIssueId: number;
+  createdAt?: Date;
+  syncedAt?: Date | null;
+  syncFailedReason?: string | null;
+}
+
+/**
+ * Inserts a dependency edge: `blockedIssueId` is blocked by `blockingIssueId`.
+ * @param ds - The data source.
+ * @param seed - The pair and optional fields.
+ * @returns The row's internal id.
+ */
+export async function seedDependency(ds: DataSource, seed: DependencySeed): Promise<{ id: number }> {
+  const repository = ds.getRepository(IssueDependency);
+  const saved = await repository.save(repository.create({
+    blockedIssueId: seed.blockedIssueId,
+    blockingIssueId: seed.blockingIssueId,
+    createdAt: seed.createdAt ?? SEED_TIME,
+    syncedAt: seed.syncedAt ?? null,
+    syncFailedReason: seed.syncFailedReason ?? null,
   }));
 
   return { id: saved.id };

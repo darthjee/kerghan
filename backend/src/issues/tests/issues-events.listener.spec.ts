@@ -1,19 +1,42 @@
 import type { DataSource, EntityManager } from 'typeorm';
 import type { LoggerService } from '../../core/logger.service.js';
+import type { IssueDependencyStore } from '../issue-dependency-store.js';
 import { IssuesEventsListener } from '../issues-events.listener.js';
+
+// The same subqueries `USER_ISSUE_IDS` builds in the real listener, duplicated here only for the double below.
+const USER_ISSUE_IDS = 'SELECT id FROM issues WHERE project_id IN (SELECT id FROM issues_projects WHERE user_id = ?)';
+
+/** A dependency-store double whose user-cascade methods issue the same `manager.query` shape as the real store. */
+function fakeDependencies(): IssueDependencyStore {
+  return {
+    lockForUserIssues: jest.fn(async (manager: EntityManager, userId: number) => {
+      await manager.query(
+        `SELECT id FROM issues_dependencies WHERE blocked_issue_id IN (${USER_ISSUE_IDS}) OR blocking_issue_id IN (${USER_ISSUE_IDS}) FOR UPDATE`,
+        [userId, userId],
+      );
+    }),
+    deleteForUserIssues: jest.fn(async (manager: EntityManager, userId: number) => {
+      await manager.query(
+        `DELETE FROM issues_dependencies WHERE blocked_issue_id IN (${USER_ISSUE_IDS}) OR blocking_issue_id IN (${USER_ISSUE_IDS})`,
+        [userId, userId],
+      );
+    }),
+  } as unknown as IssueDependencyStore;
+}
 
 function build(transaction: jest.Mock): { listener: IssuesEventsListener; error: jest.Mock } {
   const error = jest.fn();
   const listener = new IssuesEventsListener(
     { transaction } as unknown as DataSource,
     { error } as unknown as LoggerService,
+    fakeDependencies(),
   );
 
   return { listener, error };
 }
 
 describe('IssuesEventsListener.onUserDeleted', () => {
-  it('locks projects, issues, links, markers, then deletes children first, all scoped to the user', async () => {
+  it('locks projects, issues, dependencies, links, markers, then deletes children first, all scoped to the user', async () => {
     const query = jest.fn().mockResolvedValue([]);
     const transaction = jest.fn(async (work: (manager: EntityManager) => Promise<void>) => work({ query } as unknown as EntityManager));
     const { listener } = build(transaction);
@@ -23,11 +46,11 @@ describe('IssuesEventsListener.onUserDeleted', () => {
     const statements = query.mock.calls.map(([sql]) => String(sql));
 
     expect(statements.map((sql) => sql.match(/(?:FROM|DELETE FROM) (\w+)/)?.[1])).toEqual([
-      'issues_projects', 'issues', 'issues_github_links', 'issues_pending_writes',
-      'issues_pending_writes', 'issues_github_links', 'issues', 'issues_projects',
+      'issues_projects', 'issues', 'issues_dependencies', 'issues_github_links', 'issues_pending_writes',
+      'issues_pending_writes', 'issues_github_links', 'issues_dependencies', 'issues', 'issues_projects',
     ]);
-    expect(statements.slice(0, 4).every((sql) => sql.endsWith('FOR UPDATE'))).toBe(true);
-    expect(statements.slice(4).every((sql) => sql.startsWith('DELETE'))).toBe(true);
+    expect(statements.slice(0, 5).every((sql) => sql.endsWith('FOR UPDATE'))).toBe(true);
+    expect(statements.slice(5).every((sql) => sql.startsWith('DELETE'))).toBe(true);
     expect(query.mock.calls.every(([, params]) => (params as number[])[0] === 7)).toBe(true);
   });
 

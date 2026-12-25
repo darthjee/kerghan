@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { Issue } from './entities/issue.entity.js';
 import type { IssuesProject } from './entities/issues-project.entity.js';
+import { IssueDependencyCounts } from './issue-dependency-counts.js';
 import { IssueGithubReader, type LinkReadOutcome } from './issue-github-reader.js';
 import { issuesLimitReached } from './issue-http-errors.js';
 import {
@@ -61,6 +62,7 @@ export class IssueLinksService {
    * @param {RepositoriesService} repositories - The project's repository summary.
    * @param {IssuesConfig} config - Supplies `maxIssuesPerProject`.
    * @param {DataSource} dataSource - Opens the unlink transaction.
+   * @param {IssueDependencyCounts} dependencyCounts - The additive `blockedByCount`/`blockingCount`.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -74,6 +76,7 @@ export class IssueLinksService {
     private readonly repositories: RepositoriesService,
     private readonly config: IssuesConfig,
     private readonly dataSource: DataSource,
+    private readonly dependencyCounts: IssueDependencyCounts,
   ) {}
 
   /**
@@ -136,7 +139,7 @@ export class IssueLinksService {
       return { issue: locked, droppedUnsentChanges: hadMarker };
     });
 
-    return { issue: issueResponse(issue, undefined), droppedUnsentChanges };
+    return { issue: issueResponse(issue, undefined, await this.dependencyCounts.forIssue(issue.id)), droppedUnsentChanges };
   }
 
   /**
@@ -237,9 +240,12 @@ export class IssueLinksService {
    * @returns {Promise<IssueResponse>} The wire shape.
    */
   async #respond(issue: Issue): Promise<IssueResponse> {
-    const links = await this.presenter.forIssues([issue.id]);
+    const [links, counts] = await Promise.all([
+      this.presenter.forIssues([issue.id]),
+      this.dependencyCounts.forIssue(issue.id),
+    ]);
 
-    return issueResponse(issue, links.get(issue.id));
+    return issueResponse(issue, links.get(issue.id), counts);
   }
 }
 

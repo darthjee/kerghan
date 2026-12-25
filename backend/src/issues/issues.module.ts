@@ -3,6 +3,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ISSUES_ENTITIES } from './entities/index.js';
 import { IssueBulkState } from './issue-bulk-state.js';
 import { IssueCandidates } from './issue-candidates.js';
+import { IssueDependencyCounts } from './issue-dependency-counts.js';
+import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
 import { IssueGithubReader } from './issue-github-reader.js';
 import { IssueLinkPresenter } from './issue-link-presenter.js';
@@ -55,6 +57,8 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueEditRateLimiter,
   IssueLinkRateLimiter,
   IssueCandidates,
+  IssueDependencyCounts,
+  IssueDependencyStore,
   IssueGithubReader,
   IssueLinkStore,
   IssueLinkWriter,
@@ -87,8 +91,10 @@ export const ISSUES_PROVIDERS: Provider[] = [
  * The Issues module — always-on (imported directly into `AppModule`, so its `user.deleted`
  * listener exists at boot): projects and the Kerghan issues that belong to them, each issue
  * optionally linked to one GitHub issue (see `docs/agents/modules/issues.md`). Owns tables
- * `issues_projects`, `issues`, `issues_github_links` and `issues_pending_writes`; every
- * `*_id` is a logical FK only. Its controllers are `ProjectsController` (the Projects API) and `IssuesController` (the Issues API). It reads Auth through
+ * `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes` and
+ * `issues_dependencies`; every `*_id` is a logical FK only. Its controllers are
+ * `ProjectsController` (the Projects API), `IssuesController` (the Issues API) and
+ * `IssueLinksController` (the GitHub link and sync-trigger routes). It reads Auth through
  * `AccountHandleService` and Repositories through the exported `RepositoriesService`.
  * The only Issues code that calls GitHub is the link creation read (`IssueLinksController`, through
  * the exported, `GET`-only `IntegrationsGithubService`) and the two-way sync (`IssuesSyncService`,
