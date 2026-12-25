@@ -28,7 +28,9 @@ const LINK_FILES = [
 ];
 // The sync (#558) reads and writes GitHub for a link, with the owner's integrations: the issues sync
 // service is the one file that may name the writer, and `issue-sync-github.ts` reads only.
-const SYNC_FILES = ['issue-sync-github.ts', 'issues-sync.service.ts'];
+// `issue-dependency-sync.ts` (issue #744) is the dependency push/pull's DB-only half: it names
+// only the dependency result types, never the writer itself (pinned by `integrations-writer-boundary.spec.ts`).
+const SYNC_FILES = ['issue-dependency-sync.ts', 'issue-sync-github.ts', 'issues-sync.service.ts'];
 const FORBIDDEN = [/integrations/i, /sync-launcher/i, /sync-runner/i, /\bqueue\b/i, /\bjob\b/i, /\bfetch\s*\(/];
 
 describe('Issues sources (static)', () => {

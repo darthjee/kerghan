@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import type { Issue } from './entities/issue.entity.js';
 import type { IssuesProject } from './entities/issues-project.entity.js';
 import { IssueDependencyCounts } from './issue-dependency-counts.js';
+import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueGithubReader, type LinkReadOutcome } from './issue-github-reader.js';
 import { issuesLimitReached } from './issue-http-errors.js';
 import {
@@ -21,11 +22,15 @@ import { IssueLinkWriter, type LinkTarget } from './issue-link-writer.js';
 import { IssueMarkers } from './issue-markers.js';
 import { issueResponse, type IssueResponse } from './issue-response.js';
 import { IssueStore } from './issue-store.js';
+import { IssueSyncTrigger } from './issue-sync-trigger.js';
 import { IssuesAccess } from './issues-access.js';
 import { IssuesConfig } from './issues-config.js';
 import { projectHasNoRepository, projectRepositoryUnavailable } from './project-http-errors.js';
+import { stampOf } from './timestamps.js';
 import type { AttachIssueInput, ImportIssueInput, UnlinkIssueInput, UnlinkIssueResponse } from './types/issues-api.types.js';
+import { Clock } from '../core/clock.js';
 import { githubRateLimited, githubUnavailable } from '../core/github-http-errors.js';
+import { LoggerService } from '../core/logger.service.js';
 import type { GithubIssueRepo } from '../integrations/integrations-github.public.js';
 import type { RepositorySummary } from '../repositories/repositories.public.js';
 import { RepositoriesService } from '../repositories/repositories.service.js';
@@ -44,9 +49,11 @@ type ReadIssue = Extract<LinkReadOutcome, { kind: 'ok' }>;
  * unlink. Creating a link follows the documented order of checks: the rate limit, the access
  * checks, the cheap `409` pre-checks that make no GitHub call, then the single GitHub read
  * outside any transaction (no lock is held across the network call), then one transaction that
- * re-checks and writes (`IssueLinkWriter`). It never writes to GitHub, creates no marker and
- * enqueues nothing: a link creation read GitHub in the request and needs no sync. Unlink is local-only and works in every link
- * state. The `404`s all come from `IssuesAccess`.
+ * re-checks and writes (`IssueLinkWriter`). It never writes to GitHub itself, and creates no
+ * marker for the issue's own fields: a link creation read GitHub in the request and needs no
+ * field sync. It does backfill, once the write commits, any already-local dependency row whose
+ * counterpart is now also linked (`specs/issue-dependencies/sync.md`), bumping and enqueuing a
+ * marker for each. Unlink is local-only and works in every link state. The `404`s come from `IssuesAccess`.
  */
 @Injectable()
 export class IssueLinksService {
@@ -63,6 +70,10 @@ export class IssueLinksService {
    * @param {IssuesConfig} config - Supplies `maxIssuesPerProject`.
    * @param {DataSource} dataSource - Opens the unlink transaction.
    * @param {IssueDependencyCounts} dependencyCounts - The additive `blockedByCount`/`blockingCount`.
+   * @param {IssueDependencyStore} dependencies - The dependency backfill scan of a new link (sync, Step 3).
+   * @param {IssueSyncTrigger} syncTrigger - The after-commit hook of a bumped marker.
+   * @param {Clock} clock - The time source of the backfill's marker bump.
+   * @param {LoggerService} logger - Safe-field logs only.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -77,6 +88,10 @@ export class IssueLinksService {
     private readonly config: IssuesConfig,
     private readonly dataSource: DataSource,
     private readonly dependencyCounts: IssueDependencyCounts,
+    private readonly dependencies: IssueDependencyStore,
+    private readonly syncTrigger: IssueSyncTrigger,
+    private readonly clock: Clock,
+    private readonly logger: LoggerService,
   ) {}
 
   /**
@@ -162,7 +177,31 @@ export class IssueLinksService {
       target,
     );
 
+    await this.#backfillDependencies(issue.id);
+
     return this.#respond(issue);
+  }
+
+  /**
+   * Scans the issue's already-local dependency rows now that it is linked, bumping and enqueuing a
+   * marker for each whose counterpart is also linked (`sync.md#push-local-edge-github`). A
+   * failure is logged with the issue id only and never fails the request: the dependency rows are
+   * the durable record, picked up again by a later trigger.
+   * @param {number} issueId - The newly linked issue's internal id.
+   * @returns {Promise<void>}
+   */
+  async #backfillDependencies(issueId: number): Promise<void> {
+    try {
+      const linkIds = await this.dataSource.transaction((manager) => this.dependencies.backfillOnLink(manager, issueId, stampOf(this.clock)));
+
+      if (linkIds.length > 0) this.syncTrigger.afterCommit(linkIds);
+    } catch (error) {
+      this.logger.error('dependency backfill failed', {
+        context: 'IssueLinksService',
+        issueId,
+        errorClass: error instanceof Error ? error.constructor.name : typeof error,
+      });
+    }
   }
 
   /**

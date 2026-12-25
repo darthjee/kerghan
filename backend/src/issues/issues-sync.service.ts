@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { IssueValues } from './github-values.js';
 import { IssueCandidates } from './issue-candidates.js';
+import { IssueDependencySync } from './issue-dependency-sync.js';
 import { IssueLinkStore, type SyncFailureReason } from './issue-link-store.js';
 import { IssueRateLimitPauses } from './issue-rate-limit-pauses.js';
 import { type CommitPlan, IssueSyncCommit } from './issue-sync-commit.js';
@@ -13,6 +14,7 @@ import { AccountHandleService } from '../auth/account-handle.service.js';
 import { Clock } from '../core/clock.js';
 import {
   IntegrationsGithubIssueWriter,
+  IntegrationsGithubService,
   type GithubIssueChanges,
   type GithubIssueRepo,
 } from '../integrations/integrations-github.public.js';
@@ -64,7 +66,9 @@ export class IssuesSyncService {
    * @param {AccountHandleService} accounts - Auth's approval check (guard 2).
    * @param {RepositoriesService} repositories - The repository's status and names.
    * @param {IssueSyncGithub} gh - The `GET`, rename, probe and failure classification.
-   * @param {IntegrationsGithubIssueWriter} writer - The one `PATCH`.
+   * @param {IntegrationsGithubIssueWriter} writer - The one `PATCH`, plus the two dependency writes.
+   * @param {IntegrationsGithubService} github - `getBlockedBy`, the dependency pull's `GET`.
+   * @param {IssueDependencySync} dependencies - The dependency push/pull's DB-only half.
    * @param {IssueLinkStore} links - The link status writes.
    * @param {DataSource} dataSource - Opens the status transactions.
    * @param {Clock} clock - The time source.
@@ -78,6 +82,8 @@ export class IssuesSyncService {
     private readonly repositories: RepositoriesService,
     private readonly gh: IssueSyncGithub,
     private readonly writer: IntegrationsGithubIssueWriter,
+    private readonly github: IntegrationsGithubService,
+    private readonly dependencies: IssueDependencySync,
     private readonly links: IssueLinkStore,
     private readonly dataSource: DataSource,
     private readonly clock: Clock,
@@ -102,8 +108,51 @@ export class IssuesSyncService {
     this.pauses.release(linkId);
 
     const outcome = await this.#walk(subject, gate);
+    const dependenciesNeedRetry = await this.#syncDependencies(subject, gate, options.lastAttempt);
 
-    return outcome.kind === 'transient' && options.lastAttempt ? this.#fail(linkId, 'retries_exhausted') : outcome;
+    if (outcome.kind === 'transient') return options.lastAttempt ? this.#fail(linkId, 'retries_exhausted') : outcome;
+
+    return dependenciesNeedRetry && !options.lastAttempt ? { kind: 'transient' } : outcome;
+  }
+
+  /**
+   * The dependency push and pull of this issue (as the blocked side), independent of the field
+   * sync's own outcome: a dependency failure never sets the link's own `sync_failed`
+   * (`sync.md#failure-is-per-edge`). Runs with the same resolved repository and candidate the
+   * field walk used. Never throws: a failure here is logged and otherwise swallowed.
+   * @param {SyncSubject} subject - The snapshot.
+   * @param {Ready} ready - The repository and the candidates the guards resolved.
+   * @param {boolean} lastAttempt - The job's last try, shared with the field sync's own budget.
+   * @returns {Promise<boolean>} Whether a push still needs a further attempt.
+   */
+  async #syncDependencies(subject: SyncSubject, ready: Ready, lastAttempt: boolean): Promise<boolean> {
+    const integrationId = ready.free[0];
+
+    if (integrationId === undefined) return false;
+
+    try {
+      await this.dependencies.pushRemovals(
+        subject.issueId,
+        (blockingGithubIssueId) => this.writer.removeBlockedBy(subject.userId, integrationId, ready.repo, subject.githubNumber, blockingGithubIssueId),
+      );
+
+      const needsRetry = await this.dependencies.pushCreates(
+        subject.issueId,
+        (blockingGithubIssueId) => this.writer.addBlockedBy(subject.userId, integrationId, ready.repo, subject.githubNumber, blockingGithubIssueId),
+        lastAttempt,
+      );
+
+      await this.dependencies.pull(
+        subject.userId,
+        subject.issueId,
+        () => this.github.getBlockedBy(subject.userId, integrationId, ready.repo, subject.githubNumber),
+      );
+
+      return needsRetry;
+    } catch (error) {
+      this.gh.log(subject.linkId, integrationId, 'dependenciesSync', error instanceof Error ? error.constructor.name : 'error');
+      return false;
+    }
   }
 
   /**

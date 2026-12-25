@@ -1,13 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 import { DEPENDENCY_PAIR_INDEX, duplicateEntryIndex } from './duplicate-entry.js';
 import type { Issue } from './entities/issue.entity.js';
 import { IssueDependencyCounts } from './issue-dependency-counts.js';
 import { issueDependencyAlreadyExists, issueDependencyNotFound, issueSelfDependency } from './issue-dependency-http-errors.js';
 import { IssueDependencyPresenter } from './issue-dependency-presenter.js';
+import { IssueDependencyRemovalQueue } from './issue-dependency-removal-queue.js';
 import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
 import { issueEditRateLimited } from './issue-http-errors.js';
+import { IssueMarkers } from './issue-markers.js';
+import { IssueSyncTrigger } from './issue-sync-trigger.js';
 import { IssuesAccess } from './issues-access.js';
 import { stampOf } from './timestamps.js';
 import type {
@@ -18,6 +21,7 @@ import type {
   BlockingListResponse,
 } from './types/issues-api.types.js';
 import { Clock } from '../core/clock.js';
+import { LoggerService } from '../core/logger.service.js';
 
 /**
  * The "blocked by" dependency routes
@@ -36,8 +40,12 @@ export class IssueDependenciesService {
    * @param {IssueDependencyPresenter} presenter - Builds the list entries.
    * @param {IssueDependencyCounts} counts - The additive `blockedByCount`.
    * @param {IssueEditRateLimiter} limiter - The shared per-user edit window.
+   * @param {IssueMarkers} markers - Bumps the blocked issue's pending-write marker (T1, sync Step 3).
+   * @param {IssueSyncTrigger} syncTrigger - The after-commit hook of a bumped marker.
+   * @param {IssueDependencyRemovalQueue} removals - The in-memory, best-effort removal queue.
    * @param {DataSource} dataSource - The default connection, for the insert/delete statements.
    * @param {Clock} clock - The time source of `created_at`.
+   * @param {LoggerService} logger - Safe-field logs only.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -45,8 +53,12 @@ export class IssueDependenciesService {
     private readonly presenter: IssueDependencyPresenter,
     private readonly counts: IssueDependencyCounts,
     private readonly limiter: IssueEditRateLimiter,
+    private readonly markers: IssueMarkers,
+    private readonly syncTrigger: IssueSyncTrigger,
+    private readonly removals: IssueDependencyRemovalQueue,
     private readonly dataSource: DataSource,
     private readonly clock: Clock,
+    private readonly logger: LoggerService,
   ) {}
 
   /**
@@ -100,17 +112,9 @@ export class IssueDependenciesService {
 
     if (blocking.id === issue.id) throw issueSelfDependency();
 
-    try {
-      await this.store.insert(this.dataSource.manager, {
-        blockedIssueId: issue.id,
-        blockingIssueId: blocking.id,
-        createdAt: stampOf(this.clock),
-      });
-    } catch (error) {
-      if (duplicateEntryIndex(error) === DEPENDENCY_PAIR_INDEX) throw issueDependencyAlreadyExists(issueUuid, input.blockingIssueId);
+    const linkId = await this.dataSource.transaction((manager) => this.#insertAndBump(manager, issue, blocking.id, issueUuid, input));
 
-      throw error;
-    }
+    this.#afterCommit(linkId);
 
     return this.#respond(issue.id);
   }
@@ -134,7 +138,15 @@ export class IssueDependenciesService {
     const issue = await this.#findIssue(userId, projectUuid, issueUuid);
     const blocking = await this.access.findOwnIssue(userId, input.blockingIssueId);
 
-    if (!(await this.store.deleteByPair(this.dataSource.manager, issue.id, blocking.id))) throw issueDependencyNotFound();
+    const linkId = await this.dataSource.transaction(async (manager) => {
+      if (!(await this.store.deleteByPair(manager, issue.id, blocking.id))) throw issueDependencyNotFound();
+
+      return this.markers.upsertForEdit(manager, issue.id, stampOf(this.clock));
+    });
+
+    if (linkId !== null) this.removals.enqueue(issue.id, blocking.id);
+
+    this.#afterCommit(linkId);
 
     return this.#respond(issue.id);
   }
@@ -173,5 +185,48 @@ export class IssueDependenciesService {
     const [blockedBy, counts] = await Promise.all([this.presenter.blockedBy(issueId), this.counts.forIssue(issueId)]);
 
     return { blockedBy, blockedByCount: counts.blockedByCount };
+  }
+
+  /**
+   * The insert, then the blocked issue's marker bump when the blocking side is also linked (both
+   * happen in this one transaction, `sync.md#push-local-edge-github`). A duplicate pair is
+   * classified into the documented `409`.
+   * @param {EntityManager} manager - The transaction's manager.
+   * @param {Issue} issue - The blocked issue.
+   * @param {number} blockingIssueId - The blocking issue's internal id.
+   * @param {string} issueUuid - The blocked issue's public id (for the `409`'s message).
+   * @param {BlockedByAddInput} input - The validated input (for the `409`'s `meta`).
+   * @returns {Promise<number | null>} The bumped link id, or `null` when none was bumped.
+   */
+  async #insertAndBump(manager: EntityManager, issue: Issue, blockingIssueId: number, issueUuid: string, input: BlockedByAddInput): Promise<number | null> {
+    try {
+      await this.store.insert(manager, { blockedIssueId: issue.id, blockingIssueId, createdAt: stampOf(this.clock) });
+    } catch (error) {
+      if (duplicateEntryIndex(error) === DEPENDENCY_PAIR_INDEX) throw issueDependencyAlreadyExists(issueUuid, input.blockingIssueId);
+
+      throw error;
+    }
+
+    return (await this.markers.hasLink(manager, blockingIssueId)) ? this.markers.upsertForEdit(manager, issue.id, stampOf(this.clock)) : null;
+  }
+
+  /**
+   * Runs the sync trigger for a bumped marker, mirroring `IssuesService`'s own after-commit hook.
+   * A failure is logged with the link id only (never content) and never fails the request.
+   * @param {number | null} linkId - The link whose marker was bumped, or `null` when none was.
+   * @returns {void}
+   */
+  #afterCommit(linkId: number | null): void {
+    if (linkId === null) return;
+
+    try {
+      this.syncTrigger.afterCommit([linkId]);
+    } catch (error) {
+      this.logger.error('dependency sync trigger failed', {
+        context: 'IssueDependenciesService',
+        linkIds: [linkId],
+        errorClass: error instanceof Error ? error.constructor.name : typeof error,
+      });
+    }
   }
 }

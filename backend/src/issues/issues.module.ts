@@ -7,7 +7,10 @@ import { IssueDependenciesController } from './issue-dependencies.controller.js'
 import { IssueDependenciesService } from './issue-dependencies.service.js';
 import { IssueDependencyCounts } from './issue-dependency-counts.js';
 import { IssueDependencyPresenter } from './issue-dependency-presenter.js';
+import { IssueDependencyRemovalQueue } from './issue-dependency-removal-queue.js';
 import { IssueDependencyStore } from './issue-dependency-store.js';
+import { IssueDependencySync } from './issue-dependency-sync.js';
+import { IssueDependencySyncStore } from './issue-dependency-sync-store.js';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
 import { IssueGithubReader } from './issue-github-reader.js';
 import { IssueLinkPresenter } from './issue-link-presenter.js';
@@ -63,7 +66,10 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueDependenciesService,
   IssueDependencyCounts,
   IssueDependencyPresenter,
+  IssueDependencyRemovalQueue,
   IssueDependencyStore,
+  IssueDependencySync,
+  IssueDependencySyncStore,
   IssueGithubReader,
   IssueLinkStore,
   IssueLinkWriter,

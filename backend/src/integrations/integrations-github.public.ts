@@ -21,6 +21,9 @@ export type {
   UnavailableReason,
 } from './github/github-repo-results.js';
 export type {
+  BlockedByResult,
+  DependencyFailure,
+  DependencyWriteResult,
   GithubIssue,
   GithubIssueChanges,
   GithubIssueRepo,

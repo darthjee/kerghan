@@ -6,7 +6,7 @@ import { githubCase, scriptGet, SYNC_INTEGRATION } from './support/sync-fixture.
 
 // The reconcile of `docs/agents/modules/issues/sync.md#reconcile` on real MySQL, with a scripted GitHub: sync_failed transitions.
 describe('IssuesSyncService sync_failed transitions (real MySQL)', () => {
-  const { harness, world, run, state, calls, scriptPut } = useReconcileHarness();
+  const { harness, world, run, state, fieldCalls: calls, scriptPut } = useReconcileHarness();
 
   describe('sync_failed transitions', () => {
     it('a successful clear of a marker leaves sync_failed', async () => {

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { EntityManager, Repository } from 'typeorm';
 import { IssueDependency } from './entities/issue-dependency.entity.js';
+import { IssueMarkers } from './issue-markers.js';
 
 // Named SQL constants only (docs/agents/modules/issues/security.md#review-checklist, item 7):
 // a template literal that reads as SQL may interpolate nothing but one of these.
@@ -29,8 +30,12 @@ export interface NewDependency {
 export class IssueDependencyStore {
   /**
    * @param {Repository<IssueDependency>} dependencies - The default-connection repository.
+   * @param {IssueMarkers} markers - Bumps a blocked issue's pending-write marker (sync, Step 3).
    */
-  constructor(@InjectRepository(IssueDependency) private readonly dependencies: Repository<IssueDependency>) {}
+  constructor(
+    @InjectRepository(IssueDependency) private readonly dependencies: Repository<IssueDependency>,
+    private readonly markers: IssueMarkers,
+  ) {}
 
   /**
    * The dependency row of a pair, or `null` when it has none.
@@ -182,5 +187,33 @@ export class IssueDependencyStore {
       `DELETE FROM issues_dependencies WHERE blocked_issue_id IN (${USER_ISSUE_IDS}) OR blocking_issue_id IN (${USER_ISSUE_IDS})`,
       [userId, userId],
     );
+  }
+
+  /**
+   * Scans a dependency's counterpart touching an issue that just gained a link, bumping the
+   * blocked issue's marker for every row whose counterpart is now also linked
+   * (`sync.md#push-local-edge-github`, "creation while one side unlinked").
+   * @param {EntityManager} manager - The backfill's transaction manager.
+   * @param {number} issueId - The issue whose link just transitioned to linked.
+   * @param {Date} now - The instant of the marker bump.
+   * @returns {Promise<number[]>} The distinct link ids whose marker was bumped.
+   */
+  async backfillOnLink(manager: EntityManager, issueId: number, now: Date): Promise<number[]> {
+    const rows: Array<{ blocked_issue_id: number }> = await manager.query(
+      'SELECT DISTINCT d.blocked_issue_id FROM issues_dependencies d '
+      + 'WHERE d.synced_at IS NULL AND d.sync_failed_reason IS NULL AND (d.blocked_issue_id = ? OR d.blocking_issue_id = ?) '
+      + 'AND EXISTS (SELECT 1 FROM issues_github_links WHERE issue_id = d.blocked_issue_id) '
+      + 'AND EXISTS (SELECT 1 FROM issues_github_links WHERE issue_id = d.blocking_issue_id)',
+      [issueId, issueId],
+    );
+    const linkIds: number[] = [];
+
+    for (const row of rows) {
+      const linkId = await this.markers.upsertForEdit(manager, row.blocked_issue_id, now);
+
+      if (linkId !== null) linkIds.push(linkId);
+    }
+
+    return linkIds;
   }
 }

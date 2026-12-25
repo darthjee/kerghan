@@ -43,7 +43,7 @@ export function issuePath(repo: GithubIssueRepo, number: number): string {
  * @param {string} name - Its name, for the message.
  * @returns {void}
  */
-function assertPositiveInteger(value: number, name: string): void {
+export function assertPositiveInteger(value: number, name: string): void {
   if (!Number.isSafeInteger(value) || value <= 0) {
     throw new RangeError(`${name} must be a positive integer`);
   }
