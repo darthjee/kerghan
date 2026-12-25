@@ -41,8 +41,7 @@ interface Prepared {
   repo: GithubIssueRepo;
 }
 
-/** The successful read of the GitHub issue. */
-type ReadIssue = Extract<LinkReadOutcome, { kind: 'ok' }>;
+type ReadIssue = Extract<LinkReadOutcome, { kind: 'ok' }>; // The successful read of the GitHub issue.
 
 /**
  * The GitHub link of an issue (`docs/agents/backend/routes/issues/github-link.md`): import, attach and
@@ -150,6 +149,7 @@ export class IssueLinksService {
       if (hadMarker && !input.discardUnsentChanges) throw issueUnlinkHasUnsentChanges();
 
       await this.links.delete(manager, link.id);
+      await this.dependencies.resetForIssue(manager, locked.id);
 
       return { issue: locked, droppedUnsentChanges: hadMarker };
     });

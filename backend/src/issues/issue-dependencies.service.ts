@@ -8,8 +8,9 @@ import { IssueDependencyPresenter } from './issue-dependency-presenter.js';
 import { IssueDependencyRemovalQueue } from './issue-dependency-removal-queue.js';
 import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
-import { issueEditRateLimited } from './issue-http-errors.js';
+import { issueEditRateLimited, issueNotFound } from './issue-http-errors.js';
 import { IssueMarkers } from './issue-markers.js';
+import { IssueStore } from './issue-store.js';
 import { IssueSyncTrigger } from './issue-sync-trigger.js';
 import { IssuesAccess } from './issues-access.js';
 import { stampOf } from './timestamps.js';
@@ -46,6 +47,7 @@ export class IssueDependenciesService {
    * @param {DataSource} dataSource - The default connection, for the insert/delete statements.
    * @param {Clock} clock - The time source of `created_at`.
    * @param {LoggerService} logger - Safe-field logs only.
+   * @param {IssueStore} issues - Locks the issue rows before a write.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -59,6 +61,7 @@ export class IssueDependenciesService {
     private readonly dataSource: DataSource,
     private readonly clock: Clock,
     private readonly logger: LoggerService,
+    private readonly issues: IssueStore,
   ) {}
 
   /**
@@ -139,6 +142,8 @@ export class IssueDependenciesService {
     const blocking = await this.access.findOwnIssue(userId, input.blockingIssueId);
 
     const linkId = await this.dataSource.transaction(async (manager) => {
+      await this.#lockIssues(manager, issue.id, blocking.id);
+
       if (!(await this.store.deleteByPair(manager, issue.id, blocking.id))) throw issueDependencyNotFound();
 
       return this.markers.upsertForEdit(manager, issue.id, stampOf(this.clock));
@@ -188,6 +193,20 @@ export class IssueDependenciesService {
   }
 
   /**
+   * Locks both issue rows, by ascending id (the module's lock order), so that no dependency row
+   * outlives a concurrently deleted issue.
+   * @param {EntityManager} manager - The transaction's manager.
+   * @param {...number} issueIds - The internal ids.
+   * @returns {Promise<void>}
+   * @throws {NotFoundException} `NOT_FOUND` when one of them is gone.
+   */
+  async #lockIssues(manager: EntityManager, ...issueIds: number[]): Promise<void> {
+    for (const issueId of [...issueIds].sort((a, b) => a - b)) {
+      if (await this.issues.lockById(manager, issueId) === null) throw issueNotFound();
+    }
+  }
+
+  /**
    * The insert, then the blocked issue's marker bump when the blocking side is also linked (both
    * happen in this one transaction, `sync.md#push-local-edge-github`). A duplicate pair is
    * classified into the documented `409`.
@@ -199,6 +218,8 @@ export class IssueDependenciesService {
    * @returns {Promise<number | null>} The bumped link id, or `null` when none was bumped.
    */
   async #insertAndBump(manager: EntityManager, issue: Issue, blockingIssueId: number, issueUuid: string, input: BlockedByAddInput): Promise<number | null> {
+    await this.#lockIssues(manager, issue.id, blockingIssueId);
+
     try {
       await this.store.insert(manager, { blockedIssueId: issue.id, blockingIssueId, createdAt: stampOf(this.clock) });
     } catch (error) {

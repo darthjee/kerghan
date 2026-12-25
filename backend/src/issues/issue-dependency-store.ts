@@ -112,6 +112,20 @@ export class IssueDependencyStore {
   }
 
   /**
+   * Forgets the push state of every row where the given issue is either side: unlinking makes
+   * them local-only again (`specs/issue-dependencies/model.md`), so a later link pushes them anew.
+   * @param {EntityManager} manager - The unlink transaction's manager.
+   * @param {number} issueId - The issue's internal id.
+   * @returns {Promise<void>}
+   */
+  async resetForIssue(manager: EntityManager, issueId: number): Promise<void> {
+    await manager.query(
+      'UPDATE issues_dependencies SET synced_at = NULL, sync_failed_reason = NULL WHERE blocked_issue_id = ? OR blocking_issue_id = ?',
+      [issueId, issueId],
+    );
+  }
+
+  /**
    * Locks (`FOR UPDATE`) every dependency row where the given issue is either side: the next step
    * of the module's lock order after its issue row (`docs/agents/modules/issues/data-model.md#cleanup`).
    * @param {EntityManager} manager - The transaction's manager.

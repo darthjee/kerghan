@@ -12,7 +12,7 @@ interface DependencyRow {
   issue_title: string;
   issue_state: string;
   project_uuid: string;
-  counterpart_linked: number | boolean;
+  counterpart_linked: number | string;
 }
 
 // The counterpart is the blocking issue for `blocked-by.json`.
@@ -84,9 +84,10 @@ export class IssueDependencyPresenter {
    * @returns {Promise<boolean>} `true` when it has a link row, in any status.
    */
   async #selfLinked(issueId: number): Promise<boolean> {
-    const rows: Array<{ self_linked: number | boolean }> = await this.dataSource.manager.query(SELF_LINKED_SQL, [issueId]);
+    const rows: Array<{ self_linked: number | string }> = await this.dataSource.manager.query(SELF_LINKED_SQL, [issueId]);
 
-    return Boolean(rows[0]?.self_linked);
+    // The driver may answer `EXISTS` as a string, and `'0'` is truthy.
+    return Number(rows[0]?.self_linked) === 1;
   }
 }
 
@@ -96,24 +97,26 @@ export class IssueDependencyPresenter {
  * @returns {IssueDependencyEntry} The wire shape.
  */
 function entryOf(row: DependencyRow, selfLinked: boolean): IssueDependencyEntry {
-  const bothLinked = selfLinked && Boolean(row.counterpart_linked);
+  const bothLinked = selfLinked && Number(row.counterpart_linked) === 1;
+
+  const syncState = syncStateOf(row, bothLinked);
 
   return {
     issue: { id: row.issue_uuid, title: row.issue_title, state: row.issue_state, projectId: row.project_uuid },
     createdAt: row.created_at.toISOString(),
-    syncState: syncStateOf(row, bothLinked),
-    syncFailedReason: row.sync_failed_reason as DependencySyncFailedReason | null,
+    syncState,
+    syncFailedReason: syncState === 'failed' ? row.sync_failed_reason as DependencySyncFailedReason : null,
   };
 }
 
 /**
  * @param {DependencyRow} row - The joined row.
  * @param {boolean} bothLinked - Whether both sides have a link row.
- * @returns {DependencySyncState} `failed` > `synced` > `pending` (both linked) > `local`.
+ * @returns {DependencySyncState} `local` while a side is unlinked, else `failed` > `synced` > `pending`.
  */
 function syncStateOf(row: DependencyRow, bothLinked: boolean): DependencySyncState {
+  if (!bothLinked) return 'local';
   if (row.sync_failed_reason !== null) return 'failed';
-  if (row.synced_at !== null) return 'synced';
 
-  return bothLinked ? 'pending' : 'local';
+  return row.synced_at !== null ? 'synced' : 'pending';
 }
