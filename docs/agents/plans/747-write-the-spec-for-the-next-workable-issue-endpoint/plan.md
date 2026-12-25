@@ -10,6 +10,10 @@ Write the pipeline spec for #746 under `docs/agents/specs/next-workable-issue/`:
 
 The product decisions are in #746 and the depth, parts and Fold map destinations are in this issue. The conventions for a pipeline spec are in `docs/agents/specs.md`. The architect owns the whole change.
 
+Spec: [Spec: Next workable issue](docs/agents/specs/next-workable-issue/specs.md)
+Spec revision: `sha256:588b75aa976e4a678ad9dbc3912a059f706df971caa3263e48a3a37a21cd73c1`
+The spec wins on technical detail; the issue on scope.
+
 ## Implementation Steps
 
 ### Step 1 — Write the five parts
@@ -28,6 +32,5 @@ Create `specs.md` with the fields `Status: Drafting`, `Origin: #746` and `Folded
 
 ## Notes
 
-- planned without the declared spec at `docs/agents/specs/next-workable-issue/specs.md` by user choice in discuss-issue (writing it is this issue's job).
 - The issue-dependencies work (#739) may still be in implementation: link its spec, or the permanent docs if it has been folded by then.
 - Check that relative links resolve; there is no code and no test suite to run.

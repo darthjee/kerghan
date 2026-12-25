@@ -128,6 +128,7 @@ Rules:
 | Spec | Summary | Status |
 | --- | --- | --- |
 | [Issue dependencies ("blocked by")](specs/issue-dependencies/specs.md) | Directed "blocked by" relationship between two Kerghan issues, synced with GitHub's own issue-dependencies API when both sides are linked; analysis only, no enforcement. Origin #739; folded by #742. | Ready |
+| [Next workable issue](specs/next-workable-issue/specs.md) | A route returning a repository's next workable issue by label and epic filters, with an optional claim; adds labels, parent/sub-issues and a bulk import of open GitHub issues. Origin #746; folded by #752. | Drafting |
 
 When no feature is in progress, this list reads "None."
 
