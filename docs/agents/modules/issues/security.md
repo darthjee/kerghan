@@ -34,7 +34,7 @@ Part of the [Issues and Projects module](../issues.md).
 ### The GitHub App gains Issues: write
 
 - The app is registered with **Issues: write** and **Metadata: read**, nothing else. Installations are still accepted with `issues` set to `read` or `write` (unchanged rule), so an installation whose owner has not accepted the updated permissions on GitHub keeps working for reads; its pushes get a `403` and end `sync_failed` with reason `forbidden`.
-- **Installation tokens are minted per operation with the least permission it needs:** `getIssue` and `probeIssues` with `{ issues: read, metadata: read }`, `updateIssue` with `{ issues: write }`. The existing listing tokens keep `{ metadata: read }`. The in-memory token cache is keyed by installation **and** permission set, so a write token is never reused for a read path or the other way round. Tokens stay in process memory inside the Integrations module ([architecture/security.md](../../architecture/security.md#github-credentials-stay-in-the-backend)).
+- **Installation tokens are minted per operation with the least permission it needs:** `getIssue`, `probeIssues` and `getBlockedBy` with `{ issues: read, metadata: read }`, `updateIssue`, `addBlockedBy` and `removeBlockedBy` with `{ issues: write }`. The existing listing tokens keep `{ metadata: read }`. The in-memory token cache is keyed by installation **and** permission set, so a write token is never reused for a read path or the other way round. Tokens stay in process memory inside the Integrations module ([architecture/security.md](../../architecture/security.md#github-credentials-stay-in-the-backend)).
 - `modules/integrations/github-app/credentials.md` ("Required permissions") and `github-service.md` (token minting) describe today's code, so the implementation issues updated them; this page records the decision.
 
 ### Candidate order
@@ -60,17 +60,17 @@ No new flow. The user adds or fixes an integration in Integrations: an OAuth app
 
 The "Fixed operations: `GET`-only" guarantee of [architecture/security.md](../../architecture/security.md#github-credentials-stay-in-the-backend) is narrowed, not dropped. Every other guarantee (nothing sensitive leaves the module, owner-scoped loads, safe log fields, no generic `request(path)`) stays.
 
-### Reads and the one write are separate services
+### Reads and writes are separate services
 
-- **`IntegrationsGithubService` stays `GET`-only**: the existing listings plus `getIssue` and `probeIssues`.
-- **`updateIssue` lives on a separate exported `IntegrationsGithubIssueWriter`**, the only service in the codebase that sends a non-`GET` request to GitHub with a user's credential. Importing the read service never grants a write.
+- **`IntegrationsGithubService` stays `GET`-only**: the existing listings plus `getIssue`, `probeIssues` and `getBlockedBy`.
+- **`updateIssue`, `addBlockedBy` and `removeBlockedBy` live on a separate exported `IntegrationsGithubIssueWriter`**, the only service in the codebase that sends a non-`GET` request to GitHub with a user's credential. Importing the read service never grants a write.
 - **Only the issues sync service injects the writer**, enforced by a `(static)` spec next to the Repositories module-boundary tooling ([repositories.md](../repositories/security.md#module-boundaries)).
 
 ### What the write may send
 
-- **One endpoint:** `PATCH /repos/{owner}/{name}/issues/{number}` on the fixed base `https://api.github.com`.
+- **Three endpoints**, on the fixed base `https://api.github.com`: `PATCH /repos/{owner}/{name}/issues/{number}`, `POST /repos/{owner}/{name}/issues/{number}/dependencies/blocked_by` and `DELETE /repos/{owner}/{name}/issues/{number}/dependencies/blocked_by/{issue_id}`. The two dependency writes widen the earlier `PATCH`-only rule ([issue dependencies spec](../../specs/issue-dependencies/sync.md)). Their only body is `{ issue_id }` on the `POST`; `issue_id` is the blocking link's stored GitHub id and `number` is the blocked link's.
 - **Path from stored rows only:** `owner`/`name` from the project's repository row and `number` from the link, each URL-encoded; never from a request body, a path parameter or a GitHub response other than the classified rename.
-- **Body allowlist:** only `title`, `body` and `state` (`open`/`closed`), each optional, built from the diff ([sync.md](sync.md#fields-and-ownership)). Never `state_reason`, labels, assignees, milestone or any other field. The writer rejects anything else before any call.
+- **`PATCH` body allowlist:** only `title`, `body` and `state` (`open`/`closed`), each optional, built from the diff ([sync.md](sync.md#fields-and-ownership)). Never `state_reason`, labels, assignees, milestone or any other field. The writer rejects anything else before any call.
 - **Owner's credential only:** the integration is loaded with `WHERE id = ? AND user_id = ?` for the project owner, as for reads; the actor is never assumed to be the owner.
 
 ### Redirects never carry a credential off GitHub
@@ -175,7 +175,7 @@ The link object's `url` is built by the backend from the stored repository `owne
 | Access log (existing middleware, unchanged) | `method`, `path` without query, `statusCode`, `requestId` | Bodies. Paths of Issues routes carry only uuids and fixed segments. |
 | Issues jobs (`issues.reconcile`) | `jobId`, `linkId`, outcome kind, error class | Titles, bodies, owner/name, URLs, ETags, credentials |
 | Issues services (warn/error) | Internal ids (`userId`, `projectId`, `issueId`, `linkId`, `integrationId`), outcome or refusal kind, error class and code | The same as above, plus any exception message |
-| Integrations (existing) | Integration id, operation (`getIssue`, `probeIssues`, `updateIssue`), HTTP status, result kind | Request or response bodies, headers, URLs, tokens |
+| Integrations (existing) | Integration id, operation (`getIssue`, `probeIssues`, `updateIssue` and the three dependency operations), HTTP status, result kind | Request or response bodies, headers, URLs, tokens |
 | `user.deleted` listener failure (existing) | `userId`, error class | |
 
 - Job params are `{ linkId }` only.
@@ -195,9 +195,9 @@ The feature-specific checks the `security` and `data-access` agents apply when t
 ### `security` agent
 
 1. Every Issues route: `JwtGuard` (no `@Public()`/`@AdminOnly()`), `OriginGuard`, `@CachePolicy(CacheClass.UserScoped)`, `POST` only, `X-Skip-Cache` on success and handler errors.
-2. No non-`GET` GitHub call outside `IntegrationsGithubIssueWriter`, and only the issues sync service injects it; the `PATCH` body is the `title`/`body`/`state` allowlist; the path comes from stored rows.
+2. No non-`GET` GitHub call outside `IntegrationsGithubIssueWriter`, and only the issues sync service injects it; the `PATCH` body is the `title`/`body`/`state` allowlist and the dependency `POST` body is `{ issue_id }` only; the path comes from stored rows.
 3. No redirect followed automatically; a `301` `Location` off `https://api.github.com` sends no credential.
-4. Installation tokens are minted per operation with the least permission (`issues: read` for reads, `issues: write` only for `updateIssue`), cached by installation and permission set, never persisted.
+4. Installation tokens are minted per operation with the least permission (`issues: read` for reads, `issues: write` only for `updateIssue`, `addBlockedBy` and `removeBlockedBy`), cached by installation and permission set, never persisted.
 5. No credential, title, body, owner/name, URL, ETag or exception message in logs, job params, errors or `error.meta`; duplicate keys are mapped, never re-thrown.
 6. Bodies render only through the shared component under the restricted-Markdown rules; no `dangerouslySetInnerHTML`, no raw-HTML plugin, no image loaded; titles and descriptions are text.
 7. Input: DTO rules of [routes/issues.md](../../backend/routes/issues.md) (strict types, code-point lengths), `ParseUUIDPipe` on path ids, `LIKE` metacharacters escaped in searches, values only as bound parameters.
@@ -235,9 +235,9 @@ Credentials and access:
 Write access and the Integrations boundary:
 
 - `(static)`: only the issues sync service injects `IntegrationsGithubIssueWriter`; `IntegrationsGithubService` has no non-`GET` call.
-- The writer sends only `title`, `body` and `state`, rejects any other field before a call, and builds the path from stored rows (unit with the fake GitHub client).
+- The writer's `updateIssue` sends only `title`, `body` and `state`, rejects any other field before a call, and builds the path from stored rows (unit with the fake GitHub client).
 - A `301` whose `Location` is on another host, scheme or port is not followed and sends no credential (contract and unit); a rename on `api.github.com` is followed once for a read and for a write.
-- Installation tokens are minted with `issues: read, metadata: read` for `getIssue`/`probeIssues` and `issues: write` for `updateIssue`, and the cache never reuses a token across permission sets (unit).
+- Installation tokens are minted with `issues: read, metadata: read` for `getIssue`/`probeIssues`/`getBlockedBy` and `issues: write` for `updateIssue`/`addBlockedBy`/`removeBlockedBy`, and the cache never reuses a token across permission sets (unit).
 - Candidate order by known write capability, with the `403` fallback to the next candidate ([sync.md](sync.md#required-tests)).
 
 Content:

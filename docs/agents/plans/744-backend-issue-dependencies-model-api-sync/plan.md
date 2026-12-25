@@ -10,7 +10,7 @@ issues linked on both sides.
 
 Spec: [Issue dependencies ("blocked by")](docs/agents/specs/issue-dependencies/specs.md)
 
-Spec revision: `sha256:cc1640f521c4dade3bf518ef0a6d3633126c3d045c66ca4ce403d080660d4de9`
+Spec revision: `sha256:4d2eb493da6d446a4264c2c8479ce9a5d54627a9b6b14d2976fe41bbf38e2c85`
 
 The spec wins on technical detail; the issue on scope.
 

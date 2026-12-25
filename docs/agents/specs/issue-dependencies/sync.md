@@ -54,6 +54,12 @@ the required permission is added to `github-installation-permissions.ts`'s exist
 file is updated in the same PR (an ordinary "spec changes in an implementation PR", not a new
 enhancement issue).
 
+`getBlockedBy` is a read and mints with `{ issues: read, metadata: read }`; the `issues: write`
+working assumption applies to `addBlockedBy` and `removeBlockedBy`. A pull retries only transient
+failures (timeout, network error, `5xx`). A create refused as unprocessable that GitHub already
+lists counts as synced. A queued removal is discarded when the pair is added again or either side is
+unlinked.
+
 ## Push: local edge → GitHub
 
 Adding or removing a dependency where both sides are (or become) linked bumps the **blocked**

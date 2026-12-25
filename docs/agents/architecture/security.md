@@ -238,8 +238,9 @@ Guarantees of the exported `IntegrationsGithubService`
   only, and logs carry safe fields (integration id, operation, HTTP status, result kind).
 - **Owner-scoped:** every call loads the integration with `WHERE id = ? AND user_id = ?`; a
   missing or foreign one answers `integration_unusable` without a GitHub call.
-- **Fixed operations:** `IntegrationsGithubService` is `GET`-only. The only non-`GET` call is the
-  single `IntegrationsGithubIssueWriter.updateIssue` (a `PATCH` of `title`, `body` and `state` only,
+- **Fixed operations:** `IntegrationsGithubService` is `GET`-only. The only non-`GET` calls are
+  `IntegrationsGithubIssueWriter.updateIssue` (a `PATCH` of `title`, `body` and `state` only),
+  `addBlockedBy` (a `POST` of `{ issue_id }`) and `removeBlockedBy` (a `DELETE`,
   [boundary](../modules/issues/security.md#the-integrations-boundary)), on a separate service that
   only the issues sync service injects. Endpoints and parameters are fixed; no generic
   `request(path)`, so no caller chooses a path.

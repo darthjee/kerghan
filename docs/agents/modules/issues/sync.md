@@ -65,6 +65,7 @@ The same reconcile job syncs "blocked by" edges with GitHub when both issues are
 - Add and remove bump the blocked issue's pending marker, and the second side getting linked does so for edges waiting on it. The marker is kept while a push is still owed.
 - Push sends pending creates and queued removals; pull reads GitHub's blockers (up to 100), creates the edges that map to linked Kerghan issues and deletes synced edges GitHub no longer lists. GitHub's reverse (`blocking`) listing is never called.
 - A refusal or transient failure uses the job's retry budget, then sets the edge's own `sync_failed_reason`; the link's status is never changed. A rate limit pauses the integration.
+- A queued removal is discarded when the pair is added again or either side is unlinked. A create GitHub refuses as unprocessable but already lists counts as synced.
 - Unlinking clears the edge's `synced_at` and `sync_failed_reason`, so a relink pushes it again.
 - **Known limit:** queued removals are kept in memory. One not sent when the process restarts, or still failing on the last attempt, is dropped, and the next pull recreates the edge from GitHub.
 
