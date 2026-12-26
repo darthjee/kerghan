@@ -8,7 +8,7 @@ Write the decisions of the issue into the labels part of the next-workable-issue
 ## Context
 The issue's `## Solution` section holds every decision; copy it faithfully and add no new ones.
 
-Spec: [Spec: Next workable issue](../../specs/next-workable-issue/specs.md)
+Spec: [Spec: Next workable issue](docs/agents/specs/next-workable-issue/specs.md)
 Spec revision: `sha256:588b75aa976e4a678ad9dbc3912a059f706df971caa3263e48a3a37a21cd73c1`
 The spec wins on technical detail; the issue on scope.
 
