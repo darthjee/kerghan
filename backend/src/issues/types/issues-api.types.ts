@@ -1,5 +1,5 @@
 import type { IssueState } from '../entities/issue.entity.js';
-import type { IssueResponse } from '../issue-response.js';
+import type { IssueResponse, IssuesPagination } from '../issue-response.js';
 
 /**
  * The typed inputs of the IssuesService (`docs/agents/backend/routes/issues/issues.md`): plain values,
@@ -17,6 +17,30 @@ export interface ListIssuesInput {
   state: IssueStateFilter;
   /** Trimmed literal substring of the title; empty means no search. */
   search: string;
+}
+
+/** The cross-project title search's validated input. */
+export interface SearchIssuesInput {
+  /** 1-based page. */
+  page: number;
+  perPage: number;
+  /** Trimmed literal substring of the title; empty means no search. */
+  search: string;
+}
+
+/** One match of the cross-project search: public ids only, never a body. */
+export interface IssueSearchResult {
+  id: string;
+  title: string;
+  state: IssueState;
+  projectId: string;
+  projectName: string;
+}
+
+/** `issues/search.json`'s body. */
+export interface IssueSearchResponse {
+  issues: IssueSearchResult[];
+  pagination: IssuesPagination;
 }
 
 /** Create's input; `body` is already normalized (`''` becomes `null`). */
