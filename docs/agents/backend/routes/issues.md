@@ -11,7 +11,7 @@ Copied from [`routes/repositories.md`](repositories.md#every-route) unless state
 - **Every route is `POST` and ends in `.json`, reads included.** Tent's cache key ignores the method, so a user-scoped `GET` risks being cached for everyone. No Issues route answers `GET`.
 - **Actions are verb suffixes**, single reads included (`…/show.json`, `…/edit.json`, `…/delete.json`, `…/unlink.json`), as Auth, Sessions and Admin already do. There is no `PATCH`/`DELETE`, so the unlink confirmation never travels in a `DELETE` body. A bare `/:id.json` read is avoided because it would collide with `/projects/mine.json`.
 - **Ids in the path.** Projects and issues are named by their public uuid in the path (no dot clash, unlike repository names); see [Exposed identifiers](#exposed-identifiers). The body carries only the payload.
-- **Issue routes are fully nested under their project:** `/projects/:projectId/issues/:issueId/...`. The service looks the issue up **within** the path's project through the single access check. An issue of another project, or of another user's or a deleted project, answers the same `404` as a missing one.
+- **Issue routes are fully nested under their project:** `/projects/:projectId/issues/:issueId/...`. The service looks the issue up **within** the path's project through the single access check. An issue of another project, or of another user's or a deleted project, answers the same `404` as a missing one. The one exception is the [cross-project title search](issues/issues.md#cross-project-title-search), `/issues/search.json`: it is the one issue route not nested under a project, since it spans all of the caller's live projects.
 - **Malformed path ids** (not a uuid, checked with `ParseUUIDPipe` as Sessions does) answer `400 VALIDATION_FAILED`. Well-formed ids that do not resolve answer `404`.
 - **Auth, CSRF and cache:** global `JwtGuard` (no `@Public()`, no `@AdminOnly()`), the caller from `req.user.sub`; `OriginGuard` covers every route; cache class `user-scoped` (`@CachePolicy(CacheClass.UserScoped)`), so every response that passes the guards (successes and handler errors) sends `X-Skip-Cache: true` and `Cache-Control: no-store`. Navi warms nothing.
 - **Bodies** go through the global `ValidationPipe({ whitelist: true, transform: true })`: unknown properties are stripped and ignored.
@@ -43,9 +43,10 @@ POST /projects/:projectId/issues/:issueId/blocked-by.json
 POST /projects/:projectId/issues/:issueId/blocked-by/add.json
 POST /projects/:projectId/issues/:issueId/blocked-by/remove.json
 POST /projects/:projectId/issues/:issueId/blocking.json
+POST /issues/search.json
 ```
 
-That is the complete list: 23 routes.
+That is the complete list: 24 routes.
 
 ## Exposed identifiers
 
@@ -65,10 +66,11 @@ None. The wording, screens and polling cadence are in [frontend.md](../../module
 
 Default tier: e2e with fakes ([testing.md](../../modules/issues/testing.md#default-tier-by-category)); races are `(db)`.
 
-- **Route access matrix** ([testing.md](../../modules/issues/testing.md#security-verification)): the single spec `issues-routes.access-matrix.e2e-spec.ts` (it replaced the three per-controller access specs), complete against the routes of every controller the Issues module registers (read from its module metadata; 23 routes, `bulk-state` and the dependency routes included). Every route answers `401` without a session, runs `OriginGuard`, sends `X-Skip-Cache: true` and `Cache-Control: no-store` on success and on handler errors, declares `user-scoped`, and answers no `GET`. Another user's or a deleted project, and an issue of another project, answer `404`; malformed uuids answer `400`.
+- **Route access matrix** ([testing.md](../../modules/issues/testing.md#security-verification)): the single spec `issues-routes.access-matrix.e2e-spec.ts` (it replaced the three per-controller access specs), complete against the routes of every controller the Issues module registers (read from its module metadata; 24 routes, `bulk-state`, the dependency routes and the search included). Every route answers `401` without a session, runs `OriginGuard`, sends `X-Skip-Cache: true` and `Cache-Control: no-store` on success and on handler errors, declares `user-scoped`, and answers no `GET`. Another user's or a deleted project, and an issue of another project, answer `404`; malformed uuids answer `400`.
 - No response contains an internal id, `user_id`, an integration field or credential material; `error.meta` carries only uuids, counts, field names, timestamps or reasons.
 - Every project, issue, link and trigger outcome and every code of the catalogue, including the project creation paths (`200`/`201`/`409`), the creation and repository-change races `(db)`, repository change or detach answering `409 PROJECT_HAS_LINKS` with the link count only while links exist and succeeding at zero, the attach stale confirmation within the same second (`datetime(3)`), a repeat unlink answering `ISSUE_NOT_LINKED`, delete refused while linked and the attach/delete race `(db)` (E61 to E64 of [edge-cases.md](../../modules/issues/edge-cases.md)).
 - Listing defaults, bounds, sort, filters, literal search and totals; issue rows without `body`.
+- [Cross-project title search](issues/issues.md#cross-project-title-search): matches across projects, open and closed; never another user's or a deleted project's issues; newest first with pagination; literal `%`, `_` and `\`; `200` with an empty list for no match, a page past the end or no projects `(db)`; the listing's `400` cases.
 - The open-issue count ([routes/issues/projects.md](issues/projects.md#open-issue-count)): `openIssueCount` on every project object, `0` when there is no open issue, linked issues counted by local state, and exactly one grouped count query per listing page whatever the page size `(db)`.
 - Bulk close and reopen ([routes/issues/issues.md](issues/issues.md#bulk-close-and-reopen)): `changed`/`unchanged`/`notFound` in request order, ids only, `state` echoed, always `200` once the project resolves; the lock order (project, issues in id order, links, markers) `(db)`; markers for `linked`/`sync_failed` links and none for `gone`; one T1 per changed link, only after the commit; full rollback and no enqueue on a database error; the rate-limit weight (the id count) and its boundary (`used + weight = max` passes, `+1` answers `429`), a refused call consuming nothing; E66 to E74 of [edge-cases.md](../../modules/issues/edge-cases.md).
 - The link object: `states` precedence, `linked` alone, `reason`, `rateLimitedUntil`, `stale` never for `gone`; reads never enqueue.
@@ -79,7 +81,7 @@ Default tier: e2e with fakes ([testing.md](../../modules/issues/testing.md#defau
 ## Pages
 
 - [Projects](issues/projects.md): read when changing the project routes (object, listing, creation, edit, repository, delete) or the `error.meta` refusal data.
-- [Issues](issues/issues.md): read when changing the issue routes (object, listing, create and edit, bulk close and reopen, delete).
+- [Issues](issues/issues.md): read when changing the issue routes (object, listing, cross-project title search, create and edit, bulk close and reopen, delete).
 - [GitHub link](issues/github-link.md): read when changing import, attach, unlink or the trigger routes, or how link and sync state is exposed (link object).
 - [Dependencies](issues/dependencies.md): read when changing the "blocked by" routes, the dependency object or the dependency counts.
 - [Errors and validation](issues/errors-and-validation.md): read for the error catalogue (codes, messages, `meta`) and the input validation rules.

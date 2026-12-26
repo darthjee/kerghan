@@ -1,6 +1,6 @@
 # Issues and Projects API — Issues
 
-The issue routes: object, listing, create and edit, bulk close and reopen, and delete. Back to the [Issues and Projects API](../issues.md) hub.
+The issue routes: object, listing, cross-project title search, create and edit, bulk close and reopen, and delete. Back to the [Issues and Projects API](../issues.md) hub.
 
 ## Issues
 
@@ -12,8 +12,9 @@ The issue routes: object, listing, create and edit, bulk close and reopen, and d
 | Edit | `POST /projects/:projectId/issues/:issueId/edit.json` | `{ title?, body?, state? }` | `200` issue |
 | Bulk state | `POST /projects/:projectId/issues/bulk-state.json` | `{ issueIds, state }` | `200` `{ state, changed, unchanged, notFound }` |
 | Delete | `POST /projects/:projectId/issues/:issueId/delete.json` | none | `200` `{}` |
+| Title search | `POST /issues/search.json` | `{ search?, page?, perPage? }` | `200` `{ issues, pagination }` |
 
-Field rules are in [Input validation](errors-and-validation.md#input-validation). Every route goes through the project's single access check first; a deleted or foreign project, or an issue of another project, answers `404`.
+Field rules are in [Input validation](errors-and-validation.md#input-validation). Every route but the [title search](#cross-project-title-search) goes through the project's single access check first; a deleted or foreign project, or an issue of another project, answers `404`.
 
 ### Issue object
 
@@ -43,6 +44,26 @@ Field rules are in [Input validation](errors-and-validation.md#input-validation)
 - **Sort:** newest created first, `created_at` desc then `id` desc, so edits and sync pulls never reorder pages. No sort parameter.
 - **Index:** (`project_id`, `state`, `created_at`) (`idx_issues_project_id_state_created_at`, in [data-model.md](../../../modules/issues/data-model.md#indexes)) serves the `open` and `closed` listings in order. `all` uses the `project_id` prefix and sorts in memory, acceptable at per-project scale.
 - The rows' link objects are loaded for the page only (one query for links and marker existence by issue ids, the repository status once per project, the rate-limit waiting sets from memory). A read never enqueues a job.
+
+### Cross-project title search
+
+`POST /issues/search.json` searches the caller's own issues by title across every live project (the dependency picker's read). It is the one issue route not nested under a project.
+
+- **Body:** `{ search?, page?, perPage? }`, with the validation and defaults of the [listing](#issues-listing): `search` is trimmed, at most 100 characters, a case-insensitive literal substring of the title, LIKE-escaped; `page` defaults to 1; `perPage` defaults to 50, maximum 100. There is no `state` filter: open and closed issues are both returned. An explicit `null` or any invalid value answers `400`.
+- **Response:** `200`, with public uuids only and never a body:
+
+```json
+{
+  "issues": [
+    { "id": "8b1e…04", "title": "Login fails on Safari", "state": "open", "projectId": "41c0…9a", "projectName": "Website" }
+  ],
+  "pagination": { "page": 1, "perPage": 50, "total": 1, "totalPages": 1 }
+}
+```
+
+- **Ordering:** `created_at` desc then `id` desc, as in the listing.
+- **Scope:** one query joining the issues to the caller's live projects (`user_id`, `deleted_token = 0`), so another user's issues and a deleted project's issues never match. No match, a page past the end or no projects answers `200` with an empty `issues` list.
+- **Rules:** `JwtGuard`, `OriginGuard`, `user-scoped`, as [every route](../issues.md#every-route). No rate limit, like the other reads. No index of its own: the result set is bounded by the per-user project and per-project issue caps.
 
 ### Issue create and edit
 

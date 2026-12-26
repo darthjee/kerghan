@@ -29,8 +29,9 @@ Right after the link panel, a new panel with two lists, read from `blocked-by.js
   ([api.md](api.md#routes)); removing the relationship always happens from the blocked issue's own
   page.
 - **Add a dependency:** a button opens a search picker over the caller's own open+closed issues
-  across every project (title search, debounced, out-of-order answers ignored — the same pattern
-  the repository picker already uses), excluding this issue itself and anything already in the
+  across every project (title search through
+  [`POST /issues/search.json`](api.md#cross-project-title-search), debounced, out-of-order answers
+  ignored — the same pattern the repository picker already uses), excluding this issue itself and anything already in the
   "Blocked by" list. Picking one calls `blocked-by/add.json`; on success the list refreshes in
   place (the response already carries the refreshed array, [api.md](api.md#dependency-object), so
   no second read is needed).
