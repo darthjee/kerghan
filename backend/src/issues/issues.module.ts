@@ -23,6 +23,9 @@ import { IssueMarkers } from './issue-markers.js';
 import { IssueRateLimitPauses } from './issue-rate-limit-pauses.js';
 import { IssueRateLimitWaits } from './issue-rate-limit-waits.js';
 import { IssueReconcileQueue } from './issue-reconcile-queue.js';
+import { IssueSearchStore } from './issue-search-store.js';
+import { IssueSearchController } from './issue-search.controller.js';
+import { IssueSearchService } from './issue-search.service.js';
 import { IssueStore } from './issue-store.js';
 import { IssueSyncCommit } from './issue-sync-commit.js';
 import { EnqueueIssueSyncTrigger } from './issue-sync-enqueuer.js';
@@ -84,6 +87,8 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueBulkState,
   IssueMarkers,
   IssueStore,
+  IssueSearchStore,
+  IssueSearchService,
   IssueSyncReader,
   IssueSyncCommit,
   IssueSyncGithub,
@@ -107,8 +112,9 @@ export const ISSUES_PROVIDERS: Provider[] = [
  * `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes` and
  * `issues_dependencies`; every `*_id` is a logical FK only. Its controllers are
  * `ProjectsController` (the Projects API), `IssuesController` (the Issues API),
- * `IssueLinksController` (the GitHub link and sync-trigger routes) and
- * `IssueDependenciesController` (the "blocked by" dependency routes). It reads Auth through
+ * `IssueLinksController` (the GitHub link and sync-trigger routes),
+ * `IssueDependenciesController` (the "blocked by" dependency routes) and `IssueSearchController`
+ * (the cross-project title search). It reads Auth through
  * `AccountHandleService` and Repositories through the exported `RepositoriesService`.
  * The only Issues code that calls GitHub is the link creation read (`IssueLinksController`, through
  * the exported, `GET`-only `IntegrationsGithubService`) and the two-way sync (`IssuesSyncService`,
@@ -126,7 +132,7 @@ export const ISSUES_PROVIDERS: Provider[] = [
     { provide: Clock, useClass: SystemClock },
     { provide: Scheduler, useClass: SystemScheduler },
   ],
-  controllers: [ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController],
+  controllers: [ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController, IssueSearchController],
   exports: [IssuesAccess],
 })
 // NestJS module classes are intentionally empty; all behavior lives in @Module().

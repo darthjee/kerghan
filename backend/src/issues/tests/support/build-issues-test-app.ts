@@ -9,6 +9,7 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { FakeIssueDependenciesService } from './fake-issue-dependencies.service.js';
 import { FakeIssueLinksService } from './fake-issue-links.service.js';
+import { FakeIssueSearchService } from './fake-issue-search.service.js';
 import { FakeIssuesService } from './fake-issues.service.js';
 import { FakeProjectsService } from './fake-projects.service.js';
 import { AuthModule } from '../../../auth/auth.module.js';
@@ -32,6 +33,8 @@ import { IssueDependenciesController } from '../../issue-dependencies.controller
 import { IssueDependenciesService } from '../../issue-dependencies.service.js';
 import { IssueLinksController } from '../../issue-links.controller.js';
 import { IssueLinksService } from '../../issue-links.service.js';
+import { IssueSearchController } from '../../issue-search.controller.js';
+import { IssueSearchService } from '../../issue-search.service.js';
 import { IssueSyncTriggersService } from '../../issue-sync-triggers.service.js';
 import { IssuesController } from '../../issues.controller.js';
 import { IssuesService } from '../../issues.service.js';
@@ -47,6 +50,8 @@ export interface IssuesTestContext {
   links: FakeIssueLinksService;
   /** The recording stand-in behind the "blocked by" dependency routes. */
   dependencies: FakeIssueDependenciesService;
+  /** The recording stand-in behind the cross-project search route. */
+  search: FakeIssueSearchService;
   ids: { owner: number; intruder: number; admin: number };
   /** Cookie of `darthjee` (the main user). */
   owner: string;
@@ -70,6 +75,7 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
   const issues = new FakeIssuesService();
   const links = new FakeIssueLinksService();
   const dependencies = new FakeIssueDependenciesService();
+  const search = new FakeIssueSearchService();
   const userRepo = createInMemoryRepo<User>();
   const refreshTokenRepo = createInMemoryRepo<RefreshToken>();
 
@@ -81,13 +87,14 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
       LoggingModule,
       AuthModule,
     ],
-    controllers: [ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController],
+    controllers: [ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController, IssueSearchController],
     providers: [
       { provide: ProjectsService, useValue: projects },
       { provide: IssuesService, useValue: issues },
       { provide: IssueLinksService, useValue: links },
       { provide: IssueSyncTriggersService, useValue: links },
       { provide: IssueDependenciesService, useValue: dependencies },
+      { provide: IssueSearchService, useValue: search },
       { provide: APP_GUARD, useClass: OriginGuard },
       { provide: APP_GUARD, useClass: JwtGuard },
       { provide: APP_GUARD, useClass: AdminGuard },
@@ -131,6 +138,7 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
     issues,
     links,
     dependencies,
+    search,
     ids: { owner: owner.id, intruder: intruder.id, admin: admin.id },
     owner: owner.cookie,
     intruder: intruder.cookie,

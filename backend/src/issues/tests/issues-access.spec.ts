@@ -99,8 +99,8 @@ describe('IssuesAccess', () => {
       const { access, builder } = buildWithQueryBuilder(issue);
 
       await expect(access.findOwnIssue(7, 'issue-uuid')).resolves.toBe(issue);
-      expect(builder.where).toHaveBeenCalledWith('issue.uuid = :issueUuid', { issueUuid: 'issue-uuid' });
-      expect(builder.andWhere).toHaveBeenCalledWith('project.user_id = :userId', { userId: 7 });
+      expect(builder.where).toHaveBeenCalledWith('project.user_id = :userId', { userId: 7 });
+      expect(builder.andWhere).toHaveBeenCalledWith('issue.uuid = :issueUuid', { issueUuid: 'issue-uuid' });
       expect(builder.andWhere).toHaveBeenCalledWith('project.deleted_token = 0');
     });
 
