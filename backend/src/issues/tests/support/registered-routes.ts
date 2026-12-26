@@ -48,7 +48,7 @@ function routesOf(controller: Type): string[] {
     });
 }
 
-export type Service = 'projects' | 'issues' | 'links' | 'dependencies';
+export type Service = 'projects' | 'issues' | 'links' | 'dependencies' | 'search';
 
 /** One row of the route table: every route of the Issues module (`docs/agents/modules/issues/testing.md#security-verification`). */
 export interface RouteRow {
@@ -63,10 +63,10 @@ export interface RouteRow {
   /** The service method behind the route, to make it fail inside the handler. */
   method: string;
   /**
-   * `true` for the dependency routes only, whose entry's `issue` sub-object documents the
-   * counterpart's public project uuid under the key `projectId` by design
-   * (`docs/agents/specs/issue-dependencies/api.md#dependency-object`) — exempts it from the
-   * blanket "no `projectId`/`project_id` anywhere" body check.
+   * `true` for the dependency routes and the cross-project search only, whose entries document an
+   * issue's public project uuid under the key `projectId` by design
+   * (`docs/agents/specs/issue-dependencies/api.md`) — exempts them from the blanket
+   * "no `projectId`/`project_id` anywhere" body check.
    */
   allowProjectId?: boolean;
 }
@@ -104,5 +104,6 @@ export const ROUTE_ROWS: RouteRow[] = [
     invalidBody: { blockingIssueId: 'not-a-uuid' }, success: 200, method: 'remove', allowProjectId: true,
   },
   { service: 'dependencies', path: issue('blocking.json'), body: {}, invalidBody: null, success: 200, method: 'listBlocking', allowProjectId: true },
+  { service: 'search', path: '/issues/search.json', body: {}, invalidBody: { page: 'x' }, success: 200, method: 'search', allowProjectId: true },
 ];
 

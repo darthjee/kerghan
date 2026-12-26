@@ -39,6 +39,7 @@ const LINKED_ROUTES = ['unlink.json', 'refresh.json', 'retry-sync.json'];
 /** Bodies that carry content, per route (the others take none). */
 const CONTENT_BODIES: Record<string, Record<string, unknown>> = {
   '/projects/mine.json': { search: CONTENT.projectName },
+  '/issues/search.json': { search: CONTENT.issueTitle },
   '/projects/create.json': { name: `${CONTENT.projectName} new`, description: CONTENT.projectDescription },
   '/projects/from-repository.json': { name: `${CONTENT.projectName} from`, repository: { githubId: 700 } },
   [`/projects/${PROJECT_ID}/edit.json`]: { name: `${CONTENT.projectName} renamed`, description: CONTENT.projectDescription },
