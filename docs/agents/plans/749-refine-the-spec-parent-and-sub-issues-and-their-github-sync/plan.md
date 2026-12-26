@@ -9,7 +9,7 @@ spec, and keep the rest of the hub consistent with it.
 ## Context
 The issue already answers every open question of `sub-issues.md`. No code changes.
 
-Spec: [Next workable issue](../../specs/next-workable-issue/specs.md)
+Spec: [Next workable issue](docs/agents/specs/next-workable-issue/specs.md)
 Spec revision: `sha256:4fad98d17b753ea836e16048749af4890d920fd1565829a189d843a31d7bf195`
 The spec wins on technical detail; the issue on scope.
 
