@@ -49,7 +49,8 @@ The current module docs say otherwise in the following places. This spec changes
 | Current rule | Change | Part |
 | --- | --- | --- |
 | Labels are listed as not built ([module](../../modules/issues.md#not-built), [data model](../../modules/issues/data-model.md#issues-kerghan-issues), [product](../../product.md#issues-and-projects)) | Labels are stored and synced | [Labels](labels.md) |
-| The GitHub write body allowlist is only `title`, `body` and `state` ([security](../../modules/issues/security.md#what-the-write-may-send)) | Label writes, and sub-issue writes, are added | [Labels](labels.md), [Sub-issues](sub-issues.md) |
+| The GitHub write body allowlist is only `title`, `body` and `state` ([security](../../modules/issues/security.md#what-the-write-may-send)) | Two label write endpoints are added (from three write endpoints to five), and sub-issue writes are added | [Labels](labels.md), [Sub-issues](sub-issues.md) |
+| A link has four `sync_failed` reasons ([sync](../../modules/issues/sync.md#retries-and-sync_failed)) | A fifth, `validation_failed`, for a label write GitHub rejects | [Labels](labels.md) |
 | Bulk import is out of scope in v1, and import is one issue at a time ([GitHub link](../../modules/issues/github-link.md#creating-a-link)) | A bulk import of open issues is added | [Bulk import](import.md) |
 | The GitHub-link rules assume one link is created at a time, so there is no project-level "unlink all" ([GitHub link](../../modules/issues/github-link.md#unlinking)) | The assumption no longer holds; see the part | [Bulk import](import.md) |
 | Dependencies are analysis only and enforce nothing ([#739 spec](../issue-dependencies/sync.md#scope-analysis-only-no-enforcement)) | The next-issue route reads them to skip blocked issues. The rule is unchanged for every other action | [Next issue](next-issue.md) |

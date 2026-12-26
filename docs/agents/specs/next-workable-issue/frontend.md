@@ -10,8 +10,13 @@ Part of [the hub](specs.md). Additions to the existing
   GitHub colors, since only names are stored.
 - The new and edit forms get a labels input: type a name and add it, remove a badge. Save sends
   `labels` as the full set, only when it changed.
+- The input enforces the [input limits](labels.md#limits-and-errors): at most 50 code points per
+  name and 100 labels per issue, no `.` or `..`, and no duplicate by `labelKey`.
 - On a linked issue the existing "Changes are sent to GitHub issue #N" note covers labels.
 - The attach confirmation names "labels" when it is among the differences.
+- The [link panel](../../modules/issues/frontend/linking-and-sync.md#link-and-sync-states) gains
+  `sync_failed` with reason `validation_failed`: badge **Sync failed**, message "GitHub rejected a
+  label on this issue. Remove it and retry the sync.", actions Retry sync and Unlink.
 
 ## Parent and sub-issues
 
@@ -49,6 +54,7 @@ from the hash checked as uuids.
 Client, controller and render layers, as in [testing](../../modules/issues/testing.md#frontend-tests).
 
 - Labels shown on the page and list; add, remove, unchanged save and validation in the forms.
+- The `validation_failed` panel message and its actions.
 - Parent panel: set, remove, picker rules, each error, empty state.
 - Bulk import button visibility, in-flight state, result and errors.
 - Claim badge and time, release, and `ISSUE_NOT_CLAIMED` as done.
