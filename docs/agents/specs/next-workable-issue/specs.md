@@ -27,7 +27,8 @@ blockers this feature reads. It must be implemented first.
   with GitHub for linked ones. Only label names are stored. Moving an issue between phases is
   editing its labels; Kerghan enforces no workflow.
 - **Epics are parent issues.** A new parent/sub-issue relationship is synced with GitHub's native
-  sub-issues, and the `epic` filter restricts the answer to the sub-issues of one issue.
+  sub-issues, and the `epic` filter restricts the answer to the descendants of one
+  issue, at every level.
 - **Coverage comes from a bulk import** that the user triggers. Refreshing a project also picks up
   new open issues.
 - **Workable** means open, matching the label filters, not blocked (at least one open blocking
@@ -49,7 +50,7 @@ The current module docs say otherwise in the following places. This spec changes
 | Current rule | Change | Part |
 | --- | --- | --- |
 | Labels are listed as not built ([module](../../modules/issues.md#not-built), [data model](../../modules/issues/data-model.md#issues-kerghan-issues), [product](../../product.md#issues-and-projects)) | Labels are stored and synced | [Labels](labels.md) |
-| The GitHub write body allowlist is only `title`, `body` and `state` ([security](../../modules/issues/security.md#what-the-write-may-send)) | Two label write endpoints are added (from three write endpoints to five), and sub-issue writes are added | [Labels](labels.md), [Sub-issues](sub-issues.md) |
+| The GitHub write body allowlist is only `title`, `body` and `state` ([security](../../modules/issues/security.md#what-the-write-may-send)) | Two label write endpoints are added (from three write endpoints to five), and so are the sub-issue writes `POST .../sub_issues` and `DELETE .../sub_issue` (body `sub_issue_id` only) | [Labels](labels.md), [Sub-issues](sub-issues.md) |
 | A link has four `sync_failed` reasons ([sync](../../modules/issues/sync.md#retries-and-sync_failed)) | A fifth, `validation_failed`, for a label write GitHub rejects | [Labels](labels.md) |
 | Bulk import is out of scope in v1, and import is one issue at a time ([GitHub link](../../modules/issues/github-link.md#creating-a-link)) | A bulk import of open issues is added | [Bulk import](import.md) |
 | The GitHub-link rules assume one link is created at a time, so there is no project-level "unlink all" ([GitHub link](../../modules/issues/github-link.md#unlinking)) | The assumption no longer holds; see the part | [Bulk import](import.md) |
@@ -78,6 +79,7 @@ The current module docs say otherwise in the following places. This spec changes
 | `labels.md`: Open questions | `drop` (answered by the enhancement before the spec is ready) |
 | `labels.md`: Required tests | `docs/agents/modules/issues/required-tests.md` |
 | `sub-issues.md`: Relationship | `docs/agents/modules/issues/data-model.md` |
+| `sub-issues.md`: `epic` filter | `docs/agents/backend/routes/issues/next-issue.md` (new page) |
 | `sub-issues.md`: GitHub sync | `docs/agents/modules/issues/sync.md` and `docs/agents/modules/integrations/github-service/issues.md` (operations) |
 | `sub-issues.md`: API | `docs/agents/backend/routes/issues/issues.md` and `docs/agents/backend/routes/issues/errors-and-validation.md` (codes) |
 | `sub-issues.md`: Access, credentials, rate limits and logging | `docs/agents/modules/issues/security.md` |

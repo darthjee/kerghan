@@ -26,7 +26,7 @@ Both follow [every route rule](../../backend/routes/issues.md#every-route): `POS
 | `repository` | Required string, `owner/name`. |
 | `labels` | Optional array of names: the issue has all of them. |
 | `excludeLabels` | Optional array of names: the issue has none of them. |
-| `epic` | Optional uuid of one of the caller's issues: only its sub-issues. |
+| `epic` | Optional uuid of one of the caller's issues: only its descendants. |
 | `priorityLabels` | Optional ordered array of names. |
 | `claim` | Optional object, `{ leaseSeconds? }`. Present means claim the returned issue. |
 
@@ -41,7 +41,10 @@ Both follow [every route rule](../../backend/routes/issues.md#every-route): `POS
 ## Filters and workable rule
 
 An issue of the resolved project is a **candidate** when its stored state is `open`, it has every
-name in `labels`, none in `excludeLabels`, and, with `epic`, it is a sub-issue of it.
+name in `labels`, none in `excludeLabels`, and, with `epic`, it is a descendant of it, at any level
+(see the [`epic` filter](sub-issues.md#epic-filter)). The `epic` issue itself is not a candidate.
+The walk may pass through issues of the caller's other projects; candidates stay in the requested
+repository.
 
 A candidate is **workable** when it is:
 
@@ -129,7 +132,9 @@ For the selection and claiming enhancement (#750):
 
 ## Required tests
 
-- Each filter alone and combined; `epic`; labels compared as [labels](labels.md) decides.
+- Each filter alone and combined; labels compared as [labels](labels.md) decides.
+- `epic` includes nested descendants, also through an issue of another project, and not the `epic`
+  issue itself.
 - Blocked by an open blocker (same project, another project, unsynced); not blocked by a closed
   one; a cycle is never workable.
 - Ordering with and without `priorityLabels`, and the tie-breaks.

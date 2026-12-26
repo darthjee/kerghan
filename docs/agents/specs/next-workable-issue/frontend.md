@@ -22,11 +22,13 @@ Part of [the hub](specs.md). Additions to the existing
 
 - The issue page gets a panel with the parent (title link, state, sync badge, Remove) and the
   sub-issues (read-only rows).
-- "Set parent" uses the same search picker pattern as
+- "Set parent" uses the existing `POST /issues/search.json` picker, with the pattern of
   [#739's](../issue-dependencies/frontend.md#issue-page-the-blocked-by-panel): the caller's own
   issues, debounced, out-of-order answers ignored, the issue itself excluded.
-- `ISSUE_PARENT_NOT_SET` on Remove counts as done. Other refusals show inline, and the rate limit
-  shows the existing countdown.
+- `ISSUE_PARENT_NOT_SET` on Remove counts as done. Other refusals show inline, including
+  `ISSUE_PARENT_CYCLE`, `ISSUE_PARENT_DEPTH_EXCEEDED` and `ISSUE_SUB_ISSUES_LIMIT_REACHED`, and
+  the rate limit shows the existing countdown.
+- The sync badge shows the `failed` state of the relationship.
 
 ## Bulk import
 
@@ -55,7 +57,7 @@ Client, controller and render layers, as in [testing](../../modules/issues/testi
 
 - Labels shown on the page and list; add, remove, unchanged save and validation in the forms.
 - The `validation_failed` panel message and its actions.
-- Parent panel: set, remove, picker rules, each error, empty state.
+- Parent panel: set, remove, picker rules, each error, the `failed` badge, empty state.
 - Bulk import button visibility, in-flight state, result and errors.
 - Claim badge and time, release, and `ISSUE_NOT_CLAIMED` as done.
 - Label names with markup render as text.
