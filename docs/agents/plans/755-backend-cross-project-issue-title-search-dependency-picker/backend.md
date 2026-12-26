@@ -8,7 +8,7 @@ A new read route in the Issues module, with its own thin controller, DTO, servic
 ## Context
 Needed by the dependency picker of #745. Response: `{ issues: [{ id, title, state, projectId, projectName }],
 pagination: { page, perPage, total, totalPages } }`.
-Spec: [Issue dependencies ("blocked by")](../../specs/issue-dependencies/specs.md)
+Spec: [Issue dependencies ("blocked by")](docs/agents/specs/issue-dependencies/specs.md)
 Spec revision: `sha256:4d2eb493da6d446a4264c2c8479ce9a5d54627a9b6b14d2976fe41bbf38e2c85`
 The spec wins on technical detail; the issue on scope.
 
