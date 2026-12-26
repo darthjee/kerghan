@@ -60,6 +60,7 @@ describe('Issue search route (real MySQL)', () => {
     await issueOn(alpha, 2, { title: 'my issue' });
 
     expect(await titles()).toEqual(['my issue']);
+    expect(await titles({ search: 'issue' })).toEqual(['my issue']);
     expect(await titles({ search: 'intruder' })).toEqual([]);
   });
 

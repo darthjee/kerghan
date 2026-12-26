@@ -14,7 +14,7 @@ The issue routes: object, listing, cross-project title search, create and edit, 
 | Delete | `POST /projects/:projectId/issues/:issueId/delete.json` | none | `200` `{}` |
 | Title search | `POST /issues/search.json` | `{ search?, page?, perPage? }` | `200` `{ issues, pagination }` |
 
-Field rules are in [Input validation](errors-and-validation.md#input-validation). Every route but the [title search](#cross-project-title-search) goes through the project's single access check first; a deleted or foreign project, or an issue of another project, answers `404`.
+Field rules are in [Input validation](errors-and-validation.md#input-validation). Every route goes through the single access check. The project routes resolve the project first; a deleted or foreign project, or an issue of another project, answers `404`. The [title search](#cross-project-title-search) names no project and reads only what the same check scopes to the caller.
 
 ### Issue object
 
@@ -62,7 +62,7 @@ Field rules are in [Input validation](errors-and-validation.md#input-validation)
 ```
 
 - **Ordering:** `created_at` desc then `id` desc, as in the listing.
-- **Scope:** one query joining the issues to the caller's live projects (`user_id`, `deleted_token = 0`), so another user's issues and a deleted project's issues never match. No match, a page past the end or no projects answers `200` with an empty `issues` list.
+- **Scope:** one query, scoped by the single access check (`IssuesAccess`) to the issues of the caller's live projects, so another user's issues and a deleted project's issues never match. No match, a page past the end or no projects answers `200` with an empty `issues` list.
 - **Rules:** `JwtGuard`, `OriginGuard`, `user-scoped`, as [every route](../issues.md#every-route). No rate limit, like the other reads. No index of its own: the result set is bounded by the per-user project and per-project issue caps.
 
 ### Issue create and edit

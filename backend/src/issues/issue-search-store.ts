@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
 import { escapeLike } from '../core/escape-like.js';
-import { Issue, type IssueState } from './entities/issue.entity.js';
-import { IssuesProject } from './entities/issues-project.entity.js';
+import type { IssueState } from './entities/issue.entity.js';
+import { IssuesAccess } from './issues-access.js';
 import type { SearchIssuesInput } from './types/issues-api.types.js';
 
 /** One raw row of the cross-project search: public values only. */
@@ -17,15 +15,15 @@ export interface IssueSearchRecord {
 
 /**
  * The read of the cross-project title search. Unlike `IssueStore`, it spans every project of one
- * user, so it is scoped by the join to `issues_projects` (`user_id`, `deleted_token = 0`): another
- * user's issues and a deleted project's issues never match.
+ * user; the scope is `IssuesAccess.ownIssuesQuery`, so another user's issues and a deleted
+ * project's issues never match. Only the search, order, paging and selected columns are added here.
  */
 @Injectable()
 export class IssueSearchStore {
   /**
-   * @param {Repository<Issue>} issues - The default-connection issue repository.
+   * @param {IssuesAccess} access - The single access check, which scopes the read to the user.
    */
-  constructor(@InjectRepository(Issue) private readonly issues: Repository<Issue>) {}
+  constructor(private readonly access: IssuesAccess) {}
 
   /**
    * One page of the user's issues across their live projects, newest first
@@ -37,16 +35,10 @@ export class IssueSearchStore {
    * @returns {Promise<{ rows: IssueSearchRecord[], total: number }>} The page and the total.
    */
   async page(userId: number, input: SearchIssuesInput): Promise<{ rows: IssueSearchRecord[]; total: number }> {
-    const builder = this.issues.createQueryBuilder('issue')
-      .innerJoin(
-        IssuesProject,
-        'project',
-        'project.id = issue.project_id AND project.user_id = :userId AND project.deleted_token = 0',
-        { userId },
-      );
+    const builder = this.access.ownIssuesQuery(userId);
 
     if (input.search !== '') {
-      builder.where("issue.title LIKE :search ESCAPE '\\\\'", { search: `%${escapeLike(input.search)}%` });
+      builder.andWhere("issue.title LIKE :search ESCAPE '\\\\'", { search: `%${escapeLike(input.search)}%` });
     }
 
     const total = await builder.getCount();
