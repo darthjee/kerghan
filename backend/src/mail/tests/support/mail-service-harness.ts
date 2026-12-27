@@ -14,6 +14,7 @@ export const enabledConfig: MailConfig = Object.freeze({
     greetingTimeout: 10000,
     socketTimeout: 10000,
   }),
+  pidgey: null,
   method: 'native',
 });
 
@@ -21,6 +22,7 @@ export const disabledConfig: MailConfig = Object.freeze({
   enabled: false,
   from: '',
   transport: null,
+  pidgey: null,
   method: 'native',
 });
 

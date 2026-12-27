@@ -13,7 +13,9 @@ describe('buildMailConfig', () => {
     ])('returns a frozen disabled config when KERGHAN_EMAILS_ENABLED is %s', (_label, value) => {
       const config = buildMailConfig(fakeConfigService({ KERGHAN_EMAILS_ENABLED: value }));
 
-      expect(config).toEqual({ enabled: false, from: '', transport: null, method: 'native' });
+      expect(config).toEqual({
+        enabled: false, from: '', transport: null, pidgey: null, method: 'native',
+      });
       expect(Object.isFrozen(config)).toBe(true);
     });
 
@@ -33,6 +35,14 @@ describe('buildMailConfig', () => {
       const config = fakeConfigService({ KERGHAN_EMAIL_METHOD: 'carrier-pigeon' });
 
       expect(() => buildMailConfig(config)).toThrow('KERGHAN_EMAIL_METHOD');
+    });
+
+    it('requires no Pidgey setting with the pidgey method', () => {
+      const config = buildMailConfig(fakeConfigService({ KERGHAN_EMAIL_METHOD: 'pidgey' }));
+
+      expect(config).toEqual({
+        enabled: false, from: '', transport: null, pidgey: null, method: 'pidgey',
+      });
     });
   });
 
@@ -189,5 +199,74 @@ describe('buildMailConfig', () => {
       expect(config.from).toBe('no-reply@kerghan.local');
       expect(config.transport?.auth).toEqual({ user: 'mailer', pass: 'test-placeholder' });
     });
+  });
+});
+
+describe('buildMailConfig with the pidgey method', () => {
+  const base = {
+    KERGHAN_EMAILS_ENABLED: 'true',
+    KERGHAN_EMAIL_METHOD: 'pidgey',
+    KERGHAN_EMAIL_PIDGEY_URL: ' https://pidgey.example.com ',
+    KERGHAN_EMAIL_PIDGEY_TOKEN: ' test-placeholder ',
+  };
+
+  it('resolves the Pidgey settings, with no transport and no from', () => {
+    const config = buildMailConfig(fakeConfigService(base));
+
+    expect(config).toEqual({
+      enabled: true,
+      from: '',
+      transport: null,
+      pidgey: { url: 'https://pidgey.example.com', token: 'test-placeholder', timeoutMs: 30000 },
+      method: 'pidgey',
+    });
+    expect(Object.isFrozen(config)).toBe(true);
+    expect(Object.isFrozen(config.pidgey)).toBe(true);
+  });
+
+  it('defaults the timeout to 30000 when TIMEOUT_MS is blank', () => {
+    const config = buildMailConfig(fakeConfigService({ ...base, KERGHAN_EMAIL_TIMEOUT_MS: ' ' }));
+
+    expect(config.pidgey?.timeoutMs).toBe(30000);
+  });
+
+  it('echoes TIMEOUT_MS when set', () => {
+    const config = buildMailConfig(fakeConfigService({ ...base, KERGHAN_EMAIL_TIMEOUT_MS: '2500' }));
+
+    expect(config.pidgey?.timeoutMs).toBe(2500);
+  });
+
+  it.each(['-5', '0', '1.5', 'soon'])('throws naming KERGHAN_EMAIL_TIMEOUT_MS when it is %s', (value) => {
+    const config = fakeConfigService({ ...base, KERGHAN_EMAIL_TIMEOUT_MS: value });
+
+    expect(() => buildMailConfig(config)).toThrow('KERGHAN_EMAIL_TIMEOUT_MS');
+  });
+
+  it('names only the missing Pidgey settings', () => {
+    const config = fakeConfigService({
+      KERGHAN_EMAILS_ENABLED: 'true',
+      KERGHAN_EMAIL_METHOD: 'pidgey',
+    });
+
+    expect(() => buildMailConfig(config)).toThrow(
+      /missing\/invalid: KERGHAN_EMAIL_PIDGEY_URL, KERGHAN_EMAIL_PIDGEY_TOKEN$/,
+    );
+  });
+
+  it('does not validate any SMTP setting', () => {
+    const config = fakeConfigService({ ...base, KERGHAN_EMAIL_PORT: 'not-a-port' });
+
+    expect(() => buildMailConfig(config)).not.toThrow();
+  });
+
+  it('leaves pidgey null with the native method', () => {
+    const config = buildMailConfig(fakeConfigService({
+      ...base,
+      KERGHAN_EMAIL_METHOD: 'native',
+      KERGHAN_EMAIL_HOST: 'smtp.example.com',
+      KERGHAN_EMAIL_FROM: 'no-reply@kerghan.local',
+    }));
+
+    expect(config.pidgey).toBeNull();
   });
 });

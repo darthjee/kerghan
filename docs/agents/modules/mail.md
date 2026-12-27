@@ -13,25 +13,45 @@ direct DI. First consumer: the password-recovery email, an
 
 All configuration comes from the `KERGHAN_EMAIL_*` env vars (see
 [`environment-variables.md`](../environment-variables.md)), read **once at boot** by
-`mail.config.ts`'s `buildMailConfig` — no class reads `process.env`. `mail.module.ts` is the only
-file that imports `nodemailer`; it turns the resolved config into a `nodemailer.Transporter`
-(or `null`) and, from that, builds the `EmailMethod` registry (see **Send methods** below)
-injected into `MailService` alongside the frozen `MailConfig`.
+`mail.config.ts`'s `buildMailConfig` — no class reads `process.env`. The resolved `MailConfig`
+carries the settings of the configured method only. `mail.module.ts` turns it into a
+`nodemailer.Transporter` (or `null`) and, through `mail.methods.ts`'s `createMailMethods`, into the
+`EmailMethod` registry (see **Send methods** below) injected into `MailService` alongside the
+frozen `MailConfig`.
 
 Three boot states:
 
 - **Disabled** — `KERGHAN_EMAILS_ENABLED` is anything other than `'true'` (the default). No
-  transporter is created; `MailService.sendEmail` logs and skips. `KERGHAN_EMAIL_METHOD` is still
-  resolved and validated on this path (see **Send methods**).
-- **Enabled** — `KERGHAN_EMAILS_ENABLED='true'` with a valid `KERGHAN_EMAIL_HOST` and
-  `KERGHAN_EMAIL_FROM`. The transporter is built: `465` ⇒ implicit TLS (`secure`), other ports ⇒
-  STARTTLS forced when `KERGHAN_EMAIL_USE_TLS` (default `true`); `auth` is sent only when both
-  `KERGHAN_EMAIL_USER` and `KERGHAN_EMAIL_PASSWORD` are set; connection/greeting/socket timeouts
-  are bounded by `KERGHAN_EMAIL_TIMEOUT_MS` (default `10000`). When SMTP credentials are
-  configured, `KERGHAN_EMAIL_USE_TLS=false` is ignored on non-465 ports — STARTTLS stays
-  required so the credentials are never offered over a plaintext fallback.
+  transporter or Pidgey client is created, and no method setting is required; `MailService.sendEmail`
+  logs and skips. `KERGHAN_EMAIL_METHOD` is still resolved and validated on this path (see
+  **Send methods**).
+- **Enabled** — `KERGHAN_EMAILS_ENABLED='true'` with the settings of the configured method (below).
 - **Enabled but misconfigured** — enabled with a missing/invalid required var, or an unknown
-  `KERGHAN_EMAIL_METHOD`. `buildMailConfig` throws at boot, naming every offending var.
+  `KERGHAN_EMAIL_METHOD`. Boot throws, naming the offending vars.
+
+### `native` settings
+
+Requires `KERGHAN_EMAIL_HOST` and `KERGHAN_EMAIL_FROM`. The transporter is built: `465` ⇒ implicit
+TLS (`secure`), other ports ⇒ STARTTLS forced when `KERGHAN_EMAIL_USE_TLS` (default `true`); `auth`
+is sent only when both `KERGHAN_EMAIL_USER` and `KERGHAN_EMAIL_PASSWORD` are set;
+connection/greeting/socket timeouts are bounded by `KERGHAN_EMAIL_TIMEOUT_MS` (default `10000`).
+When SMTP credentials are configured, `KERGHAN_EMAIL_USE_TLS=false` is ignored on non-465 ports —
+STARTTLS stays required so the credentials are never offered over a plaintext fallback.
+
+### `pidgey` settings
+
+Requires `KERGHAN_EMAIL_PIDGEY_URL` and `KERGHAN_EMAIL_PIDGEY_TOKEN`. No SMTP setting and no
+`KERGHAN_EMAIL_FROM` is read. The URL and token are validated by building the `pidgey-client`
+client at boot: a rejection fails boot, naming the two vars, without the token. The URL must be
+HTTPS (the library also accepts plain HTTP on a loopback host).
+
+### Timeouts
+
+`KERGHAN_EMAIL_TIMEOUT_MS` bounds the SMTP phases for `native` (default `10000`), and each attempt
+for `pidgey` (default `30000`, a positive integer). A `pidgey` send is also bounded to a fixed
+45 s for the whole call, retries included. The proxy gives the admin "send recovery email" route,
+which waits for the send, a longer timeout than that (see
+[`architecture/proxy.md`](../architecture/proxy.md)).
 
 ## API
 
@@ -39,7 +59,7 @@ Three boot states:
 
 - `SendEmailParams` — `{ to, subject, body, html?, from?, method? }`. `from` defaults to
   `KERGHAN_EMAIL_FROM`; `method` defaults to `KERGHAN_EMAIL_METHOD` (see **Send methods**).
-- `SendEmailResult` — `{ status: 'sent', method, messageId }` or `{ status: 'skipped', method }`.
+- `SendEmailResult` — `{ status: 'sent', method, messageId? }` (`pidgey` has no message id) or `{ status: 'skipped', method }`.
   `method` always names whichever `EmailMethod` was resolved, on both outcomes.
 - When email is **disabled**, `sendEmail` never throws for that reason — it returns
   `{ status: 'skipped', method }` without touching a method/transport. An unknown `method` still
@@ -66,21 +86,25 @@ Three boot states:
 
 Delivery is abstracted behind the `EmailMethod` interface (`mail.method.ts`): one async
 `deliver({ from, to, subject, text, html })` resolving to `{ messageId? }` or rejecting.
-`mail.module.ts` builds a registry — a plain object keyed by method name — from the boot-time
-transporter, and injects it into `MailService` as `MAIL_METHODS`.
+The registry is a plain object keyed by method name, injected into `MailService` as
+`MAIL_METHODS`. It holds **one** entry: the configured method.
 
-- **`native`** (`NativeEmailMethod`) — the only registered method today. Delivers through the
-  injected nodemailer `Transporter`; a `sendMail` result with an empty `accepted` and a non-empty
-  `rejected` throws `mail: recipient rejected: <addrs>`.
-- **`KERGHAN_EMAIL_METHOD`** selects the default method (`native` when unset/blank); `mail.config.ts`
-  validates it against the same known-method-names list the registry is built from
-  (`MAIL_METHOD_NAMES` in `mail.tokens.ts`), so the two can't drift. An unknown configured value
-  throws at boot, alongside any other missing/invalid var.
-- `SendEmailParams.method` overrides the configured default for one call. `MailService.sendEmail`
-  resolves `method = params.method ?? config.method` and validates it against the registry
-  **before** the disabled short-circuit and before any transport work — an unknown method always
+- **`native`** (`NativeEmailMethod`, the default) — delivers through the injected nodemailer
+  `Transporter`; a `sendMail` result with an empty `accepted` and a non-empty `rejected` throws
+  `mail: recipient rejected: <addrs>`.
+- **`pidgey`** (`PidgeyEmailMethod`, `pidgey-email.method.ts`) — delivers through a Pidgey with
+  `pidgey-client` (guides in [`external/pidgey-nodejs/`](../external/pidgey-nodejs/README.md)).
+  Sends `to`, `subject`, `text` and `html` only: Pidgey decides the `From:` address, so `from` is
+  ignored. It returns no message id. Retries and idempotency keys are the library's defaults, so a
+  retry never duplicates an email; errors are thrown as they are. The application identifies
+  itself as `kerghan/<version>`.
+- **`KERGHAN_EMAIL_METHOD`** selects the method (`native` when unset/blank); `mail.config.ts`
+  validates it against the known-method-names list (`MAIL_METHOD_NAMES` in `mail.tokens.ts`). An
+  unknown configured value throws at boot.
+- `SendEmailParams.method` names the method of one call. `MailService.sendEmail` resolves
+  `method = params.method ?? config.method` and validates it against the registry **before** the
+  disabled short-circuit and before any transport work — any method other than the configured one
   throws `mail: unknown method: <name>`, disabled or not.
-- No other method is registered yet — no real provider beyond `native`.
 
 ## Templates
 
@@ -111,21 +135,29 @@ transporter, and injects it into `MailService` as `MAIL_METHODS`.
 
 ## Logging
 
-- Boot: one `log` line stating `enabled` (with the host) or `disabled` — never the whole config
-  object, which holds the SMTP password.
+- Boot: one `log` line stating `enabled` (with the method and the host) or `disabled` — never the
+  whole config object, which holds the SMTP password or the Pidgey token.
 - Per call, when disabled: one `debug` line with the recipient, resolved `method`, and either the
   `subject` (`sendEmail`) or the `template` name (`sendEmailTemplate`, which skips before
   rendering).
-- On send failure: one `error` line with the recipient, subject, and resolved `method`. Message
-  `body`/`html` and credentials are never logged.
+- On send failure: one `error` line with the recipient, subject, resolved `method` and reason,
+  plus the error's `code`, `statusCode` and `possiblySent` when it has them. Message
+  `body`/`html`, credentials, the response body and the error object are never logged.
 
 ## Testing
 
 - `mail/tests/mail.config.spec.ts` — unit specs for `buildMailConfig`: disabled/enabled
-  resolution, required-var validation (including `KERGHAN_EMAIL_METHOD`), and the
-  port/TLS/auth/timeout mapping, with a fake `ConfigService`.
+  resolution, required-var validation per method (including `KERGHAN_EMAIL_METHOD`), the
+  port/TLS/auth/timeout mapping and the timeout defaults, with a fake `ConfigService`.
 - `mail/tests/mail.method.spec.ts` — unit specs for `NativeEmailMethod.deliver`: the `sendMail`
   call shape, the resolved `messageId`, and the recipient-rejection throw.
+- `mail/tests/pidgey-email.method.spec.ts` — unit specs for `PidgeyEmailMethod.deliver` with a
+  mocked client: the message fields, the abort signal, no message id, and errors passed through.
+- `mail/tests/mail.methods.spec.ts` — unit specs for `createMailMethods` (single-entry registry,
+  client construction, the configuration error without the token) and `logMailState`. No real
+  send is made.
+- `mail/tests/mail.service.error-log.spec.ts` — unit specs for the error fields of the failure
+  log, with no body leaked.
 - `mail/tests/mail.service.entry-points.spec.ts` — unit specs for the behaviors shared by
   `sendEmail` and `sendEmailTemplate` (each case runs against both): `from`/`method` override,
   the debug line before sending, the disabled skip path, the unknown-method throw (both enabled

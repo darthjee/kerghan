@@ -15,23 +15,27 @@ this page only covers how Kerghan configures it.
 2. `rules/probes.php` — routes `GET`/`HEAD` on exactly `/health.json` and `/ready.json` to the
    backend with short timeouts and no cache (see [Health probes](#health-probes)). It must come
    before `backend.php`, which matches every `*.json`.
-3. `rules/backend.php` — routes every `*.json`-suffixed URL to the NestJS backend, with
+3. `rules/recovery_email.php` — routes only
+   `POST /admin/users/<digits>/send-recovery-email.json` to the backend, with a longer timeout
+   (see [Recovery email timeout](#recovery-email-timeout)). It must come before `backend.php`.
+4. `rules/backend.php` — routes every `*.json`-suffixed URL to the NestJS backend, with
    `CanonicalHostHeaderMiddleware` and `SetClientIpMiddleware` in `prependMiddlewares` (the
    first must run before Tent's own `Host` rename, the second before its built-in cache) and
    `CacheCleanupMiddleware`, `CacheStalenessMiddleware` in `middlewares`, and explicit
    `connect_timeout`/`timeout` on its handler (see [Backend timeouts](#backend-timeouts))
-4. `rules/redirects.php` — catch-all: `GET /path → /#/path` (302) — **must stay last**
+5. `rules/redirects.php` — catch-all: `GET /path → /#/path` (302) — **must stay last**
 
 There is no `rules/admin.php` — Kerghan has no admin UI (see `docs/agents/product.md`).
 
 ## Dev vs. prod configuration
 
 `proxy/prod_configuration/rules/` is the single source of `frontend.php`, `probes.php`,
-`backend.php` and `redirects.php`:
+`recovery_email.php`, `backend.php` and `redirects.php`:
 
-- **Prod** loads all four from its own `rules/` folder.
+- **Prod** loads all five from its own `rules/` folder.
 - **Dev** keeps only its own `proxy/dev_configuration/rules/frontend.php` (Vite proxy or local
-  static files) and loads `probes.php`, `backend.php` and `redirects.php` from
+  static files) and loads `probes.php`, `recovery_email.php`, `backend.php`
+  and `redirects.php` from
   `../shared_rules/`, which is `proxy/prod_configuration/rules/` mounted read-only by
   docker-compose on `kerghan_proxy`.
 - **Standalone** has no `rules/` folder in the repository: the image build copies
@@ -106,7 +110,8 @@ The backend rule's `default_proxy` handler sets `'connect_timeout' => 2` and
 `'timeout' => $backendTimeout ?? 10` (integer seconds; Tent 1.4.0 rejects anything else) in dev,
 prod and standalone, instead of relying on Tent's `5`/`30` defaults. `$backendTimeout` is
 optional and test-only (`BackendHungTest` lowers it to 1s): never set it in `locals.php`, so the
-shipped timeout is always 10s.
+shipped timeout is always 10s. The one exception is the
+[recovery email route](#recovery-email-timeout).
 
 - **Why:** each proxied request holds one Apache/PHP worker until the backend answers. The worker
   pool is shared with the static frontend rule, so with a 30s timeout a modest request rate
@@ -128,6 +133,25 @@ shipped timeout is always 10s.
   (no functions, classes or constants), so the tests can load it on its own, more than once.
   `proxy/extension/tests/proxy/BackendRuleTest.php` asserts that it ships `timeout` 10 and
   `connect_timeout` 2.
+
+## Recovery email timeout
+
+`rules/recovery_email.php` gives one route, `POST /admin/users/<digits>/send-recovery-email.json`,
+a `timeout` of 55s (`connect_timeout` stays 2s).
+
+- **Why:** the route waits for the email to be sent, and the backend may hold it for up to 45s
+  (the bound of a `pidgey` send). Under the backend rule's 10s, Tent would answer `504` while the
+  send was still running, leaving its delivery unknown. **Invariant:** `timeout` must stay above
+  that bound. The route is admin-only, so the extra worker time is negligible; raising it for
+  every route would let a hung backend tie up the workers shared with the frontend. Tent does not
+  authenticate, so while the backend hangs any `POST` to this path holds its worker for 55s.
+- **Matcher:** `regex` on the method and the request path, with a numeric id. Any other method or
+  path falls through to `backend.php`, with its 10s.
+- **Handler:** `default_proxy` to `$backendHost` with the `X-Skip-Cache` bypass, and the same two
+  `prependMiddlewares` as `backend.php`. It has no cache middleware.
+- **Single source:** `proxy/prod_configuration/rules/recovery_email.php`, shared by dev, prod and
+  standalone. The file reads only `$backendHost`; `$backendTimeout` does not apply to it.
+  `proxy/extension/tests/proxy/RecoveryEmailRuleTest.php` asserts its timeouts and matcher.
 
 ## Health probes
 

@@ -47,6 +47,7 @@
     "dotenv": "^16.4.5",
     "mysql2": "^3.11.0",
     "nodemailer": "^9.0.1",
+    "pidgey-client": "0.4.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "typeorm": "^0.3.20"
