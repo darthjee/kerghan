@@ -41,6 +41,9 @@ const SYNC_FILES = [
   'issue-sync-push.ts',
   'issues-sync.service.ts',
 ];
+// The bulk import (#762) only reads: its page writer and guards name types, the walk calls the
+// `GET`-only listing.
+const IMPORT_FILES = ['issue-import-failures.ts', 'issue-import-guards.ts', 'issue-import-page-writer.ts', 'issue-import-walk.ts'];
 const FORBIDDEN = [/integrations/i, /sync-launcher/i, /sync-runner/i, /\bqueue\b/i, /\bjob\b/i, /\bfetch\s*\(/];
 
 describe('Issues sources (static)', () => {
@@ -59,15 +62,15 @@ describe('Issues sources (static)', () => {
     const sourcesOf = (file: string): string[] => [...readFileSync(file, 'utf8').matchAll(/from '([^']*integrations[^']*)'/gi)].map((match) => match[1]);
     const importing = moduleSources().filter((file) => sourcesOf(file).length > 0).map((file) => path.relative(ISSUES_ROOT, file)).sort();
 
-    expect(importing).toEqual([...LINK_FILES, ...SYNC_FILES].sort());
+    expect(importing).toEqual([...LINK_FILES, ...IMPORT_FILES, ...SYNC_FILES].sort());
 
-    for (const file of [...LINK_FILES, ...SYNC_FILES]) {
+    for (const file of [...LINK_FILES, ...IMPORT_FILES, ...SYNC_FILES]) {
       sourcesOf(path.join(ISSUES_ROOT, file)).forEach((source) => expect(source).toMatch(/integrations\/integrations-github\.public\.js$/));
     }
   });
 
   it('makes no write call to GitHub: the link files use only the read operations', () => {
-    for (const file of LINK_FILES) {
+    for (const file of [...LINK_FILES, ...IMPORT_FILES]) {
       expect(readFileSync(path.join(ISSUES_ROOT, file), 'utf8')).not.toMatch(/\bupdateIssue\b|IntegrationsGithubIssueWriter/);
     }
   });

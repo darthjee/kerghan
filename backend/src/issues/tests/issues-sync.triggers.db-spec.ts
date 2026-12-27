@@ -38,9 +38,11 @@ describe('Issues sync triggers and job (real MySQL)', () => {
   }
 
   it('registers issues.reconcile on init, with the job class and attributes only', () => {
-    expect(harness.workers.registrations).toHaveLength(1);
-    expect(harness.workers.registrations[0]).toMatchObject({ name: ISSUES_RECONCILE_JOB, klass: IssuesReconcileJob });
-    expect(Object.keys(harness.workers.registrations[0].attributes).sort()).toEqual(['config', 'queue', 'sync']);
+    const registrations = harness.workers.registrations.filter((registration) => registration.name === ISSUES_RECONCILE_JOB);
+
+    expect(registrations).toHaveLength(1);
+    expect(registrations[0]).toMatchObject({ klass: IssuesReconcileJob });
+    expect(Object.keys(registrations[0].attributes).sort()).toEqual(['config', 'queue', 'sync']);
   });
 
   describe('T1: a local edit', () => {

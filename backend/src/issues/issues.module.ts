@@ -13,8 +13,12 @@ import { IssueDependencySyncStore } from './issue-dependency-sync-store.js';
 import { IssueDependencySync } from './issue-dependency-sync.js';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
 import { IssueGithubReader } from './issue-github-reader.js';
+import { IssueImportGuards } from './issue-import-guards.js';
+import { IssueImportPageWriter } from './issue-import-page-writer.js';
+import { IssueImportRunner } from './issue-import-runner.js';
 import { IssueImportSkipStore } from './issue-import-skip-store.js';
 import { IssueImportStore } from './issue-import-store.js';
+import { IssueImportWalk } from './issue-import-walk.js';
 import { IssueLabelStore } from './issue-label-store.js';
 import { IssueLinkPresenter } from './issue-link-presenter.js';
 import { IssueLinkRateLimiter } from './issue-link-rate-limiter.js';
@@ -55,6 +59,7 @@ import { IssueSyncTriggersService } from './issue-sync-triggers.service.js';
 import { IssuesAccess } from './issues-access.js';
 import { IssuesConfig } from './issues-config.js';
 import { IssuesEventsListener } from './issues-events.listener.js';
+import { IssuesImportBootstrap } from './issues-import.bootstrap.js';
 import { IssuesSyncBootstrap } from './issues-sync.bootstrap.js';
 import { IssuesSyncService } from './issues-sync.service.js';
 import { IssuesController } from './issues.controller.js';
@@ -106,6 +111,11 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueGithubReader,
   IssueImportStore,
   IssueImportSkipStore,
+  IssueImportGuards,
+  IssueImportPageWriter,
+  IssueImportWalk,
+  IssueImportRunner,
+  IssuesImportBootstrap,
   IssueLabelStore,
   IssueLinkStore,
   IssueLinkWriter,
@@ -157,7 +167,9 @@ export const ISSUES_PROVIDERS: Provider[] = [
  * exported issue writer of Integrations, which sends the one `PATCH` of a diff. The job is
  * registered on `WorkersService` by `IssuesSyncBootstrap`, which also re-enqueues every pending
  * marker at boot; triggers T1 (an edit), T2 to T4 (the refresh and retry routes) and the rate-limit
- * timers enqueue through the per-link dedupe (`IssueSyncQueue`). In-memory state (the queue, the
+ * timers enqueue through the per-link dedupe (`IssueSyncQueue`). The bulk import of open GitHub
+ * issues is the second job, `issues.import` (`IssueImportRunner`, registered by
+ * `IssuesImportBootstrap`). In-memory state (the queue, the
  * rate-limit pauses and waiting sets) is per process and lost on restart.
  */
 @Module({
