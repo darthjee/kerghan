@@ -3,14 +3,23 @@ import type {
   AddLabelsResult,
   BlockedByResult,
   DependencyWriteResult,
+  ParentIssueResult,
   RemoveLabelResult,
+  SubIssueWriteResult,
 } from '../../github/github-issue-results.js';
 
-/** The dependency and label operations, scripted separately from the shared `GithubCase` slots. */
-export type DependencyOperation = 'getBlockedBy' | 'addBlockedBy' | 'removeBlockedBy' | 'addLabels' | 'removeLabel';
+/** The dependency, sub-issue and label operations, scripted separately from the shared `GithubCase` slots. */
+export type DependencyOperation = 'getBlockedBy' | 'addBlockedBy' | 'removeBlockedBy' | 'addLabels' | 'removeLabel'
+  | 'getParentIssue' | 'addSubIssue' | 'removeSubIssue';
 
 /** A scripted answer of a dependency operation: `getBlockedBy`'s or a write's typed result. */
-export type DependencyAnswer = BlockedByResult | DependencyWriteResult | AddLabelsResult | RemoveLabelResult;
+export type DependencyAnswer =
+  | BlockedByResult
+  | DependencyWriteResult
+  | AddLabelsResult
+  | RemoveLabelResult
+  | ParentIssueResult
+  | SubIssueWriteResult;
 
 /** A scripted dependency answer: a builder case, or a typed result. */
 export type DependencyScript = DependencyAnswer | DependencyCase<DependencyAnswer>;

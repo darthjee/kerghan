@@ -33,8 +33,10 @@ export type {
   IssueResult,
   IssueUpdateResult,
   LabelFailure,
+  ParentIssueResult,
   RemoveLabelResult,
   RenamedTo,
+  SubIssueWriteResult,
 } from './github/github-issue-results.js';
 export {
   ADD_WALK_MAX_CALLS,

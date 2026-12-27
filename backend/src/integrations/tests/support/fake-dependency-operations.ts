@@ -6,12 +6,14 @@ import type {
   BlockedByResult,
   DependencyWriteResult,
   GithubIssueRepo,
+  ParentIssueResult,
   RemoveLabelResult,
+  SubIssueWriteResult,
 } from '../../github/github-issue-results.js';
 import { assertLabelNames } from '../../github/integrations-github-issue-writer.service.js';
 
 /**
- * The "blocked by" and label operations of `FakeIntegrationsGithubService`, and the call log every
+ * The "blocked by", sub-issue and label operations of `FakeIntegrationsGithubService`, and the call log every
  * operation shares. Their typed results do not fit the shared `GithubCase` system, so they are
  * scripted through `scriptDependency`.
  */
@@ -83,6 +85,47 @@ export class FakeDependencyOperations {
   ): Promise<DependencyWriteResult> {
     this.calls.push({ operation: 'removeBlockedBy', userId, integrationId, repo: { ...repo }, number, blockingGithubIssueId });
     return Promise.resolve(this.#dependencies.next(integrationId, 'removeBlockedBy', number) as DependencyWriteResult);
+  }
+
+  /**
+   * `GET /repos/{owner}/{name}/issues/{number}/parent`.
+   * @param {number} userId - The owner's id.
+   * @param {number} integrationId - The internal `integrations.id`.
+   * @param {GithubIssueRepo} repo - The sub-issue's repository.
+   * @param {number} number - The sub-issue's number.
+   * @returns {Promise<ParentIssueResult>} The scripted answer.
+   */
+  getParentIssue(userId: number, integrationId: number, repo: GithubIssueRepo, number: number): Promise<ParentIssueResult> {
+    this.calls.push({ operation: 'getParentIssue', userId, integrationId, repo: { ...repo }, number });
+    return Promise.resolve(this.#dependencies.next(integrationId, 'getParentIssue', number) as ParentIssueResult);
+  }
+
+  /**
+   * `POST .../sub_issues`, on the parent.
+   * @param {number} userId - The owner's id.
+   * @param {number} integrationId - The internal `integrations.id`.
+   * @param {GithubIssueRepo} repo - The parent's repository.
+   * @param {number} number - The parent's number.
+   * @param {number} subIssueGithubId - The sub-issue's global id.
+   * @returns {Promise<SubIssueWriteResult>} The scripted answer.
+   */
+  addSubIssue(userId: number, integrationId: number, repo: GithubIssueRepo, number: number, subIssueGithubId: number): Promise<SubIssueWriteResult> {
+    this.calls.push({ operation: 'addSubIssue', userId, integrationId, repo: { ...repo }, number, subIssueGithubId });
+    return Promise.resolve(this.#dependencies.next(integrationId, 'addSubIssue', number) as SubIssueWriteResult);
+  }
+
+  /**
+   * `DELETE .../sub_issue`, on the parent.
+   * @param {number} userId - The owner's id.
+   * @param {number} integrationId - The internal `integrations.id`.
+   * @param {GithubIssueRepo} repo - The parent's repository.
+   * @param {number} number - The parent's number.
+   * @param {number} subIssueGithubId - The sub-issue's global id.
+   * @returns {Promise<SubIssueWriteResult>} The scripted answer.
+   */
+  removeSubIssue(userId: number, integrationId: number, repo: GithubIssueRepo, number: number, subIssueGithubId: number): Promise<SubIssueWriteResult> {
+    this.calls.push({ operation: 'removeSubIssue', userId, integrationId, repo: { ...repo }, number, subIssueGithubId });
+    return Promise.resolve(this.#dependencies.next(integrationId, 'removeSubIssue', number) as SubIssueWriteResult);
   }
 
   /**

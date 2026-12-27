@@ -19,7 +19,7 @@ export type { FakeAnswer, FakeCall } from './fake-github-slots.js';
 /** The writer's methods the fake stands in for. */
 export type FakeWriter = Pick<
   IntegrationsGithubIssueWriter,
-  'updateIssue' | 'addBlockedBy' | 'removeBlockedBy' | 'addLabels' | 'removeLabel'
+  'updateIssue' | 'addBlockedBy' | 'removeBlockedBy' | 'addLabels' | 'removeLabel' | 'addSubIssue' | 'removeSubIssue'
 >;
 
 /**
@@ -58,6 +58,7 @@ export class FakeIntegrationsGithubService extends FakeDependencyOperations impl
   | 'getIssue'
   | 'probeIssues'
   | 'getBlockedBy'
+  | 'getParentIssue'
 > {
   readonly #usable = new Map<number, IntegrationRef[]>();
   readonly #all = new Map<number, IntegrationRef[]>();
@@ -204,6 +205,8 @@ export class FakeIntegrationsGithubService extends FakeDependencyOperations impl
       removeBlockedBy: (...args) => this.removeBlockedBy(...args),
       addLabels: (...args) => this.addLabels(...args),
       removeLabel: (...args) => this.removeLabel(...args),
+      addSubIssue: (...args) => this.addSubIssue(...args),
+      removeSubIssue: (...args) => this.removeSubIssue(...args),
     };
   }
 

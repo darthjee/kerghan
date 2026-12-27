@@ -105,3 +105,15 @@ export type DependencyWriteResult =
   | { kind: 'ok' }
   | DependencyFailure
   | RepoFailure;
+
+/** `getParentIssue` (`GET .../issues/{number}/parent`). A `not_found` means the issue has no parent. */
+export type ParentIssueResult =
+  | { kind: 'ok'; parentId: number }
+  | DependencyFailure
+  | RepoFailure;
+
+/** `addSubIssue` / `removeSubIssue` (the two sub-issue writes). */
+export type SubIssueWriteResult =
+  | { kind: 'ok' }
+  | DependencyFailure
+  | RepoFailure;

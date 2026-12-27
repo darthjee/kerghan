@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { GithubSubIssueClientService } from './github-sub-issue-client.service.js';
 import { Clock, SystemClock } from '../core/clock.js';
 import { IntegrationCredentialLockout } from './entities/integration-credential-lockout.entity.js';
 import { IntegrationGithubAppState } from './entities/integration-github-app-state.entity.js';
@@ -117,6 +118,7 @@ import { PatStrategy } from './types/pat/pat.strategy.js';
     GithubIssueClientService,
     GithubDependencyClientService,
     GithubLabelClientService,
+    GithubSubIssueClientService,
     GithubInstallationTokenCache,
     GithubUnauthenticatedBudget,
     IntegrationLifecycleService,
