@@ -6,10 +6,12 @@ import type { Issue } from './entities/issue.entity.js';
 import type { IssuesProject } from './entities/issues-project.entity.js';
 import { differencesOf, githubValues, type IssueValues } from './github-values.js';
 import { issuesLimitReached } from './issue-http-errors.js';
+import { IssueLabelStore } from './issue-label-store.js';
 import {
   githubIssueAlreadyLinked,
   issueAlreadyLinked,
   issueAttachConfirmationRequired,
+  type AttachReplacement,
 } from './issue-link-http-errors.js';
 import { IssueLinkStore } from './issue-link-store.js';
 import { IssueStore } from './issue-store.js';
@@ -18,6 +20,7 @@ import { IssuesConfig } from './issues-config.js';
 import { projectRepositoryChanged } from './project-http-errors.js';
 import { stampOf } from './timestamps.js';
 import { Clock } from '../core/clock.js';
+import { sameLabels } from '../core/label-key.js';
 import type { GithubIssue } from '../integrations/integrations-github.public.js';
 
 
@@ -33,10 +36,17 @@ export interface LinkCreation {
 /** Import creates a new issue; attach links one that exists and, when values differ, needs a confirmation. */
 export type LinkTarget = { kind: 'import' } | { kind: 'attach'; issueUuid: string; confirmUpdatedAt?: Date };
 
+/** The locked attach target, and whether its label set differs from GitHub's. */
+interface Attached {
+  issue: Issue;
+  relabelled: boolean;
+}
+
 /**
  * The write half of link creation (`docs/agents/backend/routes/issues/github-link.md`): one
  * transaction in the lock order projects, issues, links, markers that re-checks what was read
- * before the GitHub call, then writes the issue (import, or an attach that needs it) and the link.
+ * before the GitHub call, then writes the issue (import, or an attach that needs it), its labels
+ * (GitHub's win) and the link with both base snapshots.
  * It creates no marker, writes nothing to GitHub and enqueues nothing. A unique-index race is
  * turned into the documented `409` after the rollback.
  */
@@ -49,6 +59,7 @@ export class IssueLinkWriter {
    * @param {IssuesConfig} config - Supplies `maxIssuesPerProject`.
    * @param {DataSource} dataSource - Opens the transaction.
    * @param {Clock} clock - The time source.
+   * @param {IssueLabelStore} labels - The issue's labels.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -57,6 +68,7 @@ export class IssueLinkWriter {
     private readonly config: IssuesConfig,
     private readonly dataSource: DataSource,
     private readonly clock: Clock,
+    private readonly labels: IssueLabelStore,
   ) {}
 
   /**
@@ -92,7 +104,9 @@ export class IssueLinkWriter {
 
     if (target.kind === 'import') await this.#assertRoom(manager, project);
 
-    const existing = target.kind === 'attach' ? await this.#attachTarget(manager, project, target, values) : null;
+    const existing = target.kind === 'attach'
+      ? await this.#attachTarget(manager, project, target, { values, labels: creation.github.issue.labels })
+      : null;
 
     await this.#assertNotLinkedElsewhere(manager, creation);
 
@@ -114,38 +128,41 @@ export class IssueLinkWriter {
    * @param {EntityManager} manager - The transaction manager.
    * @param {IssuesProject} project - The locked project.
    * @param {Extract<LinkTarget, { kind: 'attach' }>} target - The attach target.
-   * @param {IssueValues} values - The GitHub values.
-   * @returns {Promise<Issue>} The locked issue.
+   * @param {{ values: IssueValues, labels: string[] }} github - The GitHub values and label names.
+   * @returns {Promise<Attached>} The locked issue.
    */
   async #attachTarget(
     manager: EntityManager,
     project: IssuesProject,
     target: Extract<LinkTarget, { kind: 'attach' }>,
-    values: IssueValues,
-  ): Promise<Issue> {
+    github: { values: IssueValues; labels: string[] },
+  ): Promise<Attached> {
     const issue = await this.access.findIssueInProject(project, target.issueUuid, manager, { lock: true });
 
     if (await this.links.findByIssue(manager, issue.id, { lock: false }) !== null) throw issueAlreadyLinked();
 
-    return this.#confirmed(issue, target, values);
+    const relabelled = !sameLabels(await this.labels.forIssue(issue.id, manager), github.labels);
+    const differences: AttachReplacement[] = differencesOf(issue, github.values);
+
+    if (relabelled) differences.push('labels');
+
+    this.#assertConfirmed(issue, target, differences);
+
+    return { issue, relabelled };
   }
 
   /**
-   * The attach confirmation: when the values differ, the caller must have confirmed this exact
-   * `updatedAt`; equal values need no confirmation.
+   * The attach confirmation: when the values or the labels differ, the caller must have confirmed
+   * this exact `updatedAt`; equal ones need no confirmation.
    * @param {Issue} issue - The locked issue.
    * @param {Extract<LinkTarget, { kind: 'attach' }>} target - The attach target.
-   * @param {IssueValues} values - The GitHub values.
-   * @returns {Issue} The issue.
+   * @param {AttachReplacement[]} differences - What would be replaced.
+   * @returns {void}
    */
-  #confirmed(issue: Issue, target: Extract<LinkTarget, { kind: 'attach' }>, values: IssueValues): Issue {
-    const differences = differencesOf(issue, values);
-
+  #assertConfirmed(issue: Issue, target: Extract<LinkTarget, { kind: 'attach' }>, differences: AttachReplacement[]): void {
     if (differences.length > 0 && target.confirmUpdatedAt?.getTime() !== issue.updatedAt.getTime()) {
       throw issueAttachConfirmationRequired(differences, issue.updatedAt.toISOString());
     }
-
-    return issue;
   }
 
   /**
@@ -165,7 +182,7 @@ export class IssueLinkWriter {
    * @param {EntityManager} manager - The transaction manager.
    * @param {LinkCreation} creation - The caller and the GitHub answer.
    * @param {IssuesProject} project - The locked project.
-   * @param {Issue | null} existing - The attach target, or `null` on import.
+   * @param {Attached | null} existing - The attach target, or `null` on import.
    * @param {IssueValues} values - The GitHub values.
    * @returns {Promise<Issue>} The stored issue.
    */
@@ -173,13 +190,15 @@ export class IssueLinkWriter {
     manager: EntityManager,
     creation: LinkCreation,
     project: IssuesProject,
-    existing: Issue | null,
+    existing: Attached | null,
     values: IssueValues,
   ): Promise<Issue> {
     const issue = existing === null
       ? await this.#insertIssue(manager, project, values)
       : await this.#replaceValues(manager, existing, values);
     const github = creation.github.issue;
+
+    await this.#writeLabels(manager, issue.id, github.labels, existing !== null);
 
     await this.links.insert(manager, {
       userId: creation.userId,
@@ -189,6 +208,7 @@ export class IssueLinkWriter {
       baseTitle: values.title,
       baseBody: values.body,
       baseState: values.state,
+      baseLabels: github.labels,
       githubUpdatedAt: new Date(Math.floor(github.updatedAt.getTime() / 1000) * 1000),
       etag: creation.github.etag,
       now: stampOf(this.clock),
@@ -215,20 +235,35 @@ export class IssueLinkWriter {
   }
 
   /**
-   * Attach: replaces the local values with GitHub's when they differ; otherwise writes nothing.
+   * Attach: replaces the local values with GitHub's when they or the labels differ; otherwise
+   * writes nothing.
    * @param {EntityManager} manager - The transaction manager.
-   * @param {Issue} issue - The locked issue.
+   * @param {Attached} attached - The locked issue and whether its labels differ.
    * @param {IssueValues} values - The GitHub values.
    * @returns {Promise<Issue>} The issue, as stored.
    */
-  async #replaceValues(manager: EntityManager, issue: Issue, values: IssueValues): Promise<Issue> {
-    if (differencesOf(issue, values).length === 0) return issue;
+  async #replaceValues(manager: EntityManager, attached: Attached, values: IssueValues): Promise<Issue> {
+    const { issue, relabelled } = attached;
+
+    if (!relabelled && differencesOf(issue, values).length === 0) return issue;
 
     const updatedAt = this.clock.now();
 
     await this.issues.update(manager, issue.id, values, updatedAt);
 
     return Object.assign(issue, values, { updatedAt });
+  }
+
+  /**
+   * Stores GitHub's labels, spelling included. A new issue without labels writes nothing.
+   * @param {EntityManager} manager - The transaction manager, holding the issue.
+   * @param {number} issueId - The issue's internal id.
+   * @param {string[]} names - GitHub's label names.
+   * @param {boolean} attached - Whether the issue existed before this link.
+   * @returns {Promise<void>}
+   */
+  async #writeLabels(manager: EntityManager, issueId: number, names: string[], attached: boolean): Promise<void> {
+    if (attached || names.length > 0) await this.labels.replace(manager, issueId, names, stampOf(this.clock));
   }
 
   /**

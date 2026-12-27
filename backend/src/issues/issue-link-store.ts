@@ -13,6 +13,8 @@ export interface NewLink {
   baseTitle: string;
   baseBody: string | null;
   baseState: string;
+  /** GitHub's label names, the base of the labels too (default none). */
+  baseLabels?: string[];
   githubUpdatedAt: Date;
   etag: string | null;
   /** The instant of `last_synced_at`, `created_at` and `updated_at` (whole seconds). */
@@ -125,6 +127,7 @@ export class IssueLinkStore {
       baseTitle: values.baseTitle,
       baseBody: values.baseBody,
       baseState: values.baseState,
+      baseLabels: values.baseLabels === undefined || values.baseLabels.length === 0 ? null : values.baseLabels,
       githubUpdatedAt: values.githubUpdatedAt,
       lastSyncedAt: values.now,
       etag: values.etag,
