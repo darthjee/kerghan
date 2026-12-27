@@ -155,10 +155,15 @@ The link object's `url` is built by the backend from the stored repository `owne
 
 - In-memory, per-process fixed windows per user through the shared `Clock`, like `RepositoryAddRateLimiter`: no table, reset on restart, counted per backend instance, expired windows swept.
 - **Checked after DTO validation and before the access check**, as Repositories Add does, so every attempt counts and the limit also bounds probing. Both `429`s carry `Retry-After` and `error.retryAfterSeconds`.
-- Link creation is limited because each attempt makes one GitHub request with the owner's credential, and a bulk import start (counted once) a whole listing. The project refresh starts an import outside the window; its 60-second cooldown and one run per project bound it. Edits, bulk included, are limited because each one on a linked issue writes the marker and enqueues a job.
+- Link creation is limited because each attempt makes one GitHub request with the owner's credential, and a bulk import start (counted once) a whole listing. The project refresh starts an import outside the window. It is limited only by one run per project, the per-integration rate-limit pause and a 60-second cooldown that applies after a successful run, so after a failed run the next refresh starts a new listing at once. Edits, bulk included, are limited because each one on a linked issue writes the marker and enqueues a job.
 - **A bulk call weighs its id count** (`issueIds.length`, 1 to 100), against the same window and checked at the same place, so `notFound` and `unchanged` ids count too. It is all-or-nothing: if `used + weight > max` the call answers `429` and nothing is applied. No separate bulk limit and no new env var.
 - **A refused (`429`) call consumes nothing**, for the single edit and bulk alike, so retrying a refused call cannot keep the window full.
 - Refresh (T2, T3) and retry sync (T4) stay unlimited, as decided in [routes/issues.md](../../backend/routes/issues.md): the 60-second fresh skip, the per-link dedupe below and the per-integration pause bound their GitHub calls.
+
+### The bulk import's listing walk
+
+- The walk has **no page cap and no run deadline**. It ends at the last page, at the issue cap or on a failure. Pull requests, skipped and unparseable entries do not count towards the issue cap, so a repository with many of them is walked to its end on every run. Each page is bounded by the listing response size cap.
+- A run holds one worker for its whole duration and reconciles share the rest of the pool (issue #762). Known limitation: several long imports at once can occupy the whole pool and delay every user's reconciles. No bound on this is decided yet.
 
 ### Queued jobs are deduplicated per link
 
