@@ -15,7 +15,11 @@ in [sync.md](../../issues/sync.md#github-issue-client-operations) and
 | `getBlockedBy(userId, integrationId, repo, number)` | `IntegrationsGithubService` | `GET /repos/{owner}/{name}/issues/{number}/dependencies/blocked_by?per_page=100` | `ok{blockingIds}` | see `github-dependency-response.ts` |
 | `addBlockedBy(userId, integrationId, repo, number, blockingGithubIssueId)` | `IntegrationsGithubIssueWriter` | `POST .../dependencies/blocked_by` body `{ issue_id }` | `ok` | see `github-dependency-response.ts` |
 | `removeBlockedBy(userId, integrationId, repo, number, blockingGithubIssueId)` | `IntegrationsGithubIssueWriter` | `DELETE .../dependencies/blocked_by/{issue_id}` | `ok` | see `github-dependency-response.ts` |
+| `getParentIssue(userId, integrationId, repo, number)` | `IntegrationsGithubService` | `GET /repos/{owner}/{name}/issues/{number}/parent` | `ok{parentId}` | `not_found` (no parent) |
+| `addSubIssue(userId, integrationId, parentRepo, parentNumber, subIssueGithubId)` | `IntegrationsGithubIssueWriter` | `POST .../issues/{parentNumber}/sub_issues` body `{ sub_issue_id }` | `ok` | see `github-dependency-response.ts` |
+| `removeSubIssue(userId, integrationId, parentRepo, parentNumber, subIssueGithubId)` | `IntegrationsGithubIssueWriter` | `DELETE .../issues/{parentNumber}/sub_issue` body `{ sub_issue_id }` | `ok` | see `github-dependency-response.ts` |
 
+- `replace_parent` is never sent.
 - `repo` is `{ githubId, owner, name }` (from the repository row); `issue` is
   `{ id, number, title, body, state, updatedAt, isPullRequest }`; `renamedTo` is `{ owner, name }`.
   The types are in `github-issue-results.ts` and re-exported from `integrations-github.public.ts`.
@@ -50,8 +54,8 @@ non-`GET` request to GitHub with a user's credential; `IntegrationsGithubService
 | Operation | Permission set |
 |---|---|
 | Repository listings | `{ metadata: read }` |
-| `getIssue`, `probeIssues`, `getBlockedBy` | `{ issues: read, metadata: read }` |
-| `updateIssue`, `addBlockedBy`, `removeBlockedBy` | `{ issues: write }` |
+| `getIssue`, `probeIssues`, `getBlockedBy`, `getParentIssue` | `{ issues: read, metadata: read }` |
+| `updateIssue`, `addBlockedBy`, `removeBlockedBy`, `addSubIssue`, `removeSubIssue` | `{ issues: write }` |
 
 The sets are in `github-installation-permissions.ts`. `GithubInstallationTokenCache` is keyed by
 `integrationId` and the permission set, so a token is never reused across sets; single-flight and
