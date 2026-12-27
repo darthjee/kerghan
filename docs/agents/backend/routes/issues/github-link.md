@@ -1,6 +1,6 @@
 # Issues and Projects API — GitHub link
 
-The GitHub link routes (import, attach, unlink), their failures, and how sync state is exposed. Back to the [Issues and Projects API](../issues.md) hub.
+The GitHub link routes (import, attach, unlink), the bulk import, their failures, and how sync state is exposed. Back to the [Issues and Projects API](../issues.md) hub.
 
 ## GitHub link
 
@@ -48,6 +48,43 @@ A rename `301` is followed once inside the adapter and is not a failure (E65). G
 - Otherwise the link and its marker are deleted in lock order and the answer is `200` with the issue (`link: null`) and `droppedUnsentChanges` (`true` only if a marker was discarded).
 - Works in every link state and while the repository is Unavailable; never calls GitHub or enqueues a job.
 
+## Bulk import
+
+Imports the open GitHub issues of the project's repository ([rules](../../../modules/issues/github-link.md#bulk-import), [spec](../../../specs/next-workable-issue/import.md)). Neither route takes a body.
+
+| Route | Success |
+|---|---|
+| `POST /projects/:projectId/issues/import-open.json` | `202` `{ import }` a run started; `200` `{ import }` one is already running |
+| `POST /projects/:projectId/issues/import-open/status.json` | `200` `{ import }`, `null` when the project was never imported |
+
+```json
+{
+  "import": {
+    "state": "failed",
+    "imported": 100,
+    "skipped": 3,
+    "capReached": false,
+    "failureReason": "rate_limited",
+    "retryAt": "2026-11-17T11:30:00.000Z",
+    "startedAt": "2026-11-17T11:00:00.000Z",
+    "finishedAt": "2026-11-17T11:00:04.000Z"
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `state` | `running`, `done` or `failed`. |
+| `imported`, `skipped` | Issues created; GitHub issues left out because they are already linked or were unlinked from this project. Pull requests are not counted. |
+| `capReached` | The issue cap stopped the run. |
+| `failureReason` | `null` unless `failed`: `rate_limited`, `credential_unusable`, `github_unavailable`, `repository_unavailable`, `repository_changed` or `interrupted` ([job](../../../modules/issues/sync.md#bulk-import-job)). |
+| `retryAt` | The reset time of `rate_limited`; otherwise `null`. There is no auto-resume. |
+| `startedAt`, `finishedAt` | `finishedAt` is `null` while running, and for a run read as `interrupted` past its lease. |
+
+- **Order of checks** (start): path validation (`400`), the link rate limit (`429 ISSUE_LINK_RATE_LIMITED`, one call counts once), the single access check (`404`), the issue cap (`409 ISSUES_LIMIT_REACHED`), then `409 PROJECT_HAS_NO_REPOSITORY` or `409 PROJECT_REPOSITORY_UNAVAILABLE`. None calls GitHub.
+- The run is claimed under the project row lock (one per project) and its job enqueued after the commit. GitHub failures and counts are only on the status route.
+- The status route has no rate limit; it answers `404` for another user's or a deleted project.
+
 ## How sync is exposed
 
 ### Link object
@@ -86,11 +123,12 @@ The `link` field of an issue (`null` when unlinked):
 | Trigger | Route | Body | Answers |
 |---|---|---|---|
 | T2 issue refresh | `POST /projects/:projectId/issues/:issueId/refresh.json` | none | `202` `{ issue, alreadyFresh: false }` enqueued; `200` `{ issue, alreadyFresh: true }` skipped |
-| T3 project refresh | `POST /projects/:projectId/refresh.json` | none | `202` `{ enqueued, skippedFresh }` |
+| T3 project refresh | `POST /projects/:projectId/refresh.json` | none | `202` `{ enqueued, skippedFresh, import }` |
 | T4 retry sync | `POST /projects/:projectId/issues/:issueId/retry-sync.json` | none | `202` `{ issue }` reset and enqueued; `200` `{ issue }` no-op |
 
 - **T2:** "already fresh" is a link with no marker whose `lastSyncedAt` is under 60 seconds old; a link with a marker is always enqueued. A `sync_failed` or rate-limited link is enqueued like any other.
 - **T3:** enqueues one reconcile per non-`gone` link of the project, oldest `lastSyncedAt` first, skipping fresh marker-less links; `enqueued` and `skippedFresh` are counts. A project with no links answers `202` with zeros.
+- **T3 also imports.** After the reconciles it starts a [bulk import](#bulk-import) and answers `import`, the project's import state (`null` when it never ran). None is started for a full project, or when the last successful one finished under 60 seconds ago; a running one is kept. It has no rate limit, and a failure to start never fails the refresh.
 - **T4:** a `sync_failed` link is reset to `linked` (reason `null`) at once and enqueued, so the returned link reads *pending* or `linked`. A `linked` link (double click) is a no-op `200` with nothing enqueued.
 - **Refusals,** before any reset or enqueue and with no GitHub call: no link, `409 ISSUE_NOT_LINKED`; a `gone` link (T2, T4), `409 ISSUE_LINK_GONE`; no repository (T3), `409 PROJECT_HAS_NO_REPOSITORY`; repository Unavailable or dangling (T2, T3, T4), `409 PROJECT_REPOSITORY_UNAVAILABLE`.
 - **Retry while Unavailable is refused, not reset.** Otherwise the reset would clear the failure reason and the job would stop at the repository guard without setting a new one ([sync.md](../../../modules/issues/sync.md#retries-and-sync_failed)).

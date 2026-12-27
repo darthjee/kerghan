@@ -9,6 +9,7 @@ in [sync.md](../../issues/sync.md#github-issue-client-operations) and
 
 | Operation | Service | Request | Success kinds | Issue-specific kinds (plus the shared failures) |
 |---|---|---|---|---|
+| `listOpenIssues(userId, integrationId, repo, page)` | `IntegrationsGithubService` | `GET /repos/{owner}/{name}/issues?state=open&sort=created&direction=asc&per_page=100&page={page}` | `ok{issues, ignored, hasNext}` | `not_found`, `gone`, `moved`, `forbidden` |
 | `getIssue(userId, integrationId, repo, number, etag?)` | `IntegrationsGithubService` | `GET /repos/{owner}/{name}/issues/{number}` | `ok{issue, etag, renamedTo?}`, `not_modified` | `not_found`, `gone` (`410`), `moved`, `forbidden` |
 | `probeIssues(userId, integrationId, repo)` | `IntegrationsGithubService` | `GET /repos/{owner}/{name}/issues?per_page=1` | `ok` | `not_found`, `forbidden` |
 | `updateIssue(userId, integrationId, repo, number, changes)` | `IntegrationsGithubIssueWriter` | `PATCH /repos/{owner}/{name}/issues/{number}` | `ok{issue, renamedTo?}` | `not_found`, `gone`, `moved`, `forbidden` |
@@ -34,6 +35,14 @@ in [sync.md](../../issues/sync.md#github-issue-client-operations) and
 - Logs carry the integration id, operation, HTTP status and result kind only: never a title, body,
   token, URL, `Location` or GitHub error body.
 
+### Listing
+
+`listOpenIssues` (`github-issue-list-client.service.ts`, parsing in `github-issue-list-response.ts`) reads one page for the [bulk import](../../issues/sync.md#bulk-import-job).
+
+- Each entry is an `issue` plus `needsReconcile`, the hint of a parent or blockers. Pull requests are listed with `isPullRequest`. An entry that cannot be parsed is dropped and counted in `ignored`.
+- The page URL is built from `page`; of the `Link` header only `rel="next"` is read (`hasNext`), so no address from GitHub is followed. A `301` answers `moved`.
+- The body cap is 100 maximum-size issues (50 MiB). The GitHub App token is `{ issues: read, metadata: read }`. It is logged as the `issue_list` operation.
+
 ## The writer
 
 `IntegrationsGithubIssueWriter` (`integrations-github-issue-writer.service.ts`) is exported from
@@ -54,7 +63,7 @@ non-`GET` request to GitHub with a user's credential; `IntegrationsGithubService
 | Operation | Permission set |
 |---|---|
 | Repository listings | `{ metadata: read }` |
-| `getIssue`, `probeIssues`, `getBlockedBy`, `getParentIssue` | `{ issues: read, metadata: read }` |
+| `listOpenIssues`, `getIssue`, `probeIssues`, `getBlockedBy`, `getParentIssue` | `{ issues: read, metadata: read }` |
 | `updateIssue`, `addBlockedBy`, `removeBlockedBy`, `addSubIssue`, `removeSubIssue` | `{ issues: write }` |
 
 The sets are in `github-installation-permissions.ts`. `GithubInstallationTokenCache` is keyed by

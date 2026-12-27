@@ -62,7 +62,7 @@ The "Fixed operations: `GET`-only" guarantee of [architecture/security.md](../..
 
 ### Reads and writes are separate services
 
-- **`IntegrationsGithubService` stays `GET`-only**: the existing listings plus `getIssue`, `probeIssues`, `getBlockedBy` and `getParentIssue`.
+- **`IntegrationsGithubService` stays `GET`-only**: the existing listings plus `listOpenIssues`, `getIssue`, `probeIssues`, `getBlockedBy` and `getParentIssue`.
 - **`updateIssue`, `addBlockedBy`, `removeBlockedBy`, `addSubIssue` and `removeSubIssue` live on a separate exported `IntegrationsGithubIssueWriter`**, the only service in the codebase that sends a non-`GET` request to GitHub with a user's credential. Importing the read service never grants a write.
 - **Only the issues sync service injects the writer**, enforced by a `(static)` spec next to the Repositories module-boundary tooling ([repositories.md](../repositories/security.md#module-boundaries)).
 
@@ -150,12 +150,12 @@ The link object's `url` is built by the backend from the stored repository `owne
 
 | Limit | Env vars (defaults) | Refusal |
 |---|---|---|
-| Link creation (import and attach share one window) | `KERGHAN_ISSUES_LINK_MAX_PER_WINDOW` (30), `KERGHAN_ISSUES_LINK_WINDOW_MS` (60000) | `429 ISSUE_LINK_RATE_LIMITED` |
+| Link creation (import, attach and bulk import start share one window) | `KERGHAN_ISSUES_LINK_MAX_PER_WINDOW` (30), `KERGHAN_ISSUES_LINK_WINDOW_MS` (60000) | `429 ISSUE_LINK_RATE_LIMITED` |
 | Issue edits, single and [bulk state](../../backend/routes/issues/issues.md#bulk-close-and-reopen) | `KERGHAN_ISSUES_EDIT_MAX_PER_WINDOW` (120), `KERGHAN_ISSUES_EDIT_WINDOW_MS` (60000) | `429 ISSUE_EDIT_RATE_LIMITED` |
 
 - In-memory, per-process fixed windows per user through the shared `Clock`, like `RepositoryAddRateLimiter`: no table, reset on restart, counted per backend instance, expired windows swept.
 - **Checked after DTO validation and before the access check**, as Repositories Add does, so every attempt counts and the limit also bounds probing. Both `429`s carry `Retry-After` and `error.retryAfterSeconds`.
-- Link creation is limited because each attempt makes one GitHub request with the owner's credential. Edits, bulk included, are limited because each one on a linked issue writes the marker and enqueues a job.
+- Link creation is limited because each attempt makes one GitHub request with the owner's credential, and a bulk import start (counted once) a whole listing. The project refresh starts an import outside the window; its 60-second cooldown and one run per project bound it. Edits, bulk included, are limited because each one on a linked issue writes the marker and enqueues a job.
 - **A bulk call weighs its id count** (`issueIds.length`, 1 to 100), against the same window and checked at the same place, so `notFound` and `unchanged` ids count too. It is all-or-nothing: if `used + weight > max` the call answers `429` and nothing is applied. No separate bulk limit and no new env var.
 - **A refused (`429`) call consumes nothing**, for the single edit and bulk alike, so retrying a refused call cannot keep the window full.
 - Refresh (T2, T3) and retry sync (T4) stay unlimited, as decided in [routes/issues.md](../../backend/routes/issues.md): the 60-second fresh skip, the per-link dedupe below and the per-integration pause bound their GitHub calls.
@@ -174,11 +174,12 @@ The link object's `url` is built by the backend from the stored repository `owne
 |---|---|---|
 | Access log (existing middleware, unchanged) | `method`, `path` without query, `statusCode`, `requestId` | Bodies. Paths of Issues routes carry only uuids and fixed segments. |
 | Issues jobs (`issues.reconcile`) | `jobId`, `linkId`, outcome kind, error class | Titles, bodies, owner/name, URLs, ETags, credentials |
+| Bulk import (`issues.import`) | `projectId`, outcome kind, error class, counts | Titles, bodies, label names, owner/name, URLs, credentials |
 | Issues services (warn/error) | Internal ids (`userId`, `projectId`, `issueId`, `linkId`, `integrationId`), outcome or refusal kind, error class and code | The same as above, plus any exception message |
 | Integrations (existing) | Integration id, operation (`getIssue`, `probeIssues`, `updateIssue` and the three dependency operations), HTTP status, result kind | Request or response bodies, headers, URLs, tokens |
 | `user.deleted` listener failure (existing) | `userId`, error class | |
 
-- Job params are `{ linkId }` only.
+- Job params are ids only: `{ linkId }` for `issues.reconcile`, `{ projectId }` for `issues.import`.
 - Internal ids are allowed in logs (they never reach responses). Repository `owner`/`name` are not logged, because for a private repository they are private metadata; `linkId` or `projectId` identifies the row.
 - Refusals (`4xx`), cap hits and rate-limit hits are not logged beyond the access line, whose status code already records them. This keeps a flood of refused requests from flooding the logs.
   - The one exception is the existing Integrations `warn` line (`github repo call failed`: integration id, operation, HTTP status, result kind), which a GitHub `401`/`403` refusal on link creation still produces next to the `4xx`. It is allowed by the Integrations row above and carries no content or credential. Issues code itself logs nothing on a refusal.
