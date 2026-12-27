@@ -2,6 +2,79 @@
 
 Release jobs, deploys and image base selection. Part of the [infra architecture hub](../infra.md).
 
+## `scripts/release.sh` — cutting a release
+
+```
+scripts/release.sh [X.Y.Z] [--yes] [--dry-run] [--help]
+```
+
+It runs on the host and needs only a shell (bash 3.2 or newer), `git` and an authenticated `gh`,
+using the user's own authentication: no token is read or stored. It never deploys or publishes by
+itself: it pushes the tag, and CircleCI does the rest.
+
+| Argument | Meaning |
+|----------|---------|
+| `X.Y.Z` | Version to release, higher than the latest tag. Default: the README "Next Release" on `origin/main` |
+| `--yes` | Skips both confirmations, **including the tag, which deploys and publishes** |
+| `--dry-run` | Stops after the local commit: no push, PR, merge, tag or release. The `release/X.Y.Z` branch stays; delete it (`git branch -D release/X.Y.Z`) before the next run |
+| `--help` | Prints the usage |
+
+The flow:
+
+1. **Preflight.** `gh` is authenticated, the tree is clean (untracked files count) and
+   `git fetch --prune --tags origin` works.
+2. **Branch.** Checks the version, stops on a leftover `release/X.Y.Z` branch (local or remote) or
+   open PR, and creates the branch from `origin/main`.
+3. **Bump.** Runs `scripts/bump_version.sh X.Y.Z` and commits.
+4. **PR.** Pushes and opens it.
+5. **CI on the PR.** The `test` check run must succeed, and every other check and status must be
+   finished and passing.
+6. **Confirm and squash merge**, pinned to the head seen green (`--match-head-commit`).
+7. **CI on the merge commit** in `main`, with the same rule.
+8. **Confirm and tag** that commit as `X.Y.Z` and push the tag. An existing tag is never moved; one
+   already on that commit is skipped.
+9. **GitHub release**, with generated notes and `--latest=false` (see
+   [`release-kerghan-assets`](#release-kerghan-assets--client-assets-on-the-github-release)). An
+   existing release is left as it is.
+
+No confirmation input means "no". A failed `gh` query is retried and never read as green. Each
+wait polls every 30 s and times out after 30 min (`RELEASE_POLL_INTERVAL` and
+`RELEASE_POLL_TIMEOUT`, in seconds, override them for the tests). On exit, success or failure, the
+original checkout is restored. The script does not wait for the tag pipeline.
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | Released, or dry run done |
+| `1` | General failure, including a refused confirmation |
+| `2` | Bad arguments, or a version not higher than the latest tag |
+| `3` | CI failed, on the PR or on the merge commit |
+| `4` | The PR has merge conflicts |
+| `5` | The PR cannot be merged (or was closed), or a wait timed out |
+
+The parts live in `scripts/release/`: `args.sh`, `preflight.sh`, `branch.sh`, `pr.sh`,
+`checks.sh` (pure, no `gh` call), `merge.sh`, `main_ci.sh`, `tags.sh` and `github_release.sh`.
+
+### When a run stops halfway
+
+The script does not resume: running it again stops on the leftover branch or open PR. On failure
+it prints the reason, the PR URL and the manual steps left. Either finish by hand from the step it
+stopped at (below), or start over while nothing is merged: close the PR, then delete the branch
+(`git branch -D release/X.Y.Z` and `git push origin --delete release/X.Y.Z`).
+
+### Releasing by hand
+
+For when the script cannot be used:
+
+1. `git fetch --prune --tags origin && git checkout -b release/X.Y.Z origin/main`.
+2. `scripts/bump_version.sh X.Y.Z`, commit, push and open a PR into `main`. The version must be
+   higher than the latest tag, or the `latest` Docker tags move backwards.
+3. Wait for all checks to pass, squash merge, and wait for CI on the merge commit in `main`.
+4. `git fetch origin && git tag X.Y.Z <merge commit> && git push origin refs/tags/X.Y.Z`. This
+   deploys and publishes.
+5. `gh release create X.Y.Z --verify-tag --title X.Y.Z --generate-notes --latest=false`. **Always
+   pass `--latest=false`**: `release-kerghan-assets` marks the release latest once its assets are
+   uploaded, and a release marked latest without them breaks the installer.
+
 ## `release-kerghan` — the production image on Docker Hub
 
 `release-kerghan` runs `bin/release_kerghan.sh release` on semver tags. The script fails if
@@ -197,8 +270,15 @@ The script:
    | `SHA256SUMS` | SHA-256 of the three files above |
 
 4. Creates the GitHub release of the tag when it does not exist yet (`gh release create
-   --verify-tag`; a release created concurrently is fine).
+   --verify-tag --latest=false`; a release created concurrently is fine).
 5. Uploads the assets with `gh release upload --clobber`, so a rerun replaces them.
+6. Marks the release latest (`gh release edit <tag> --latest`), only when the tag is the highest
+   `X.Y.Z` tag of the remote (`git ls-remote --tags`, compared numerically). An older tag is left
+   unmarked; when the tags cannot be read, the job fails.
+
+A release is never marked latest before its assets exist, whoever creates it
+([`scripts/release.sh`](#scriptsreleasesh--cutting-a-release) and manual releases use
+`--latest=false` too), because the installer downloads from `releases/latest/download/`.
 
 A released client appends `@<digest>` to the image reference it pulls and runs
 (`darthjee/kerghan-standalone:<tag>[-offline]@sha256:<digest>`); a repository (unstamped) client
