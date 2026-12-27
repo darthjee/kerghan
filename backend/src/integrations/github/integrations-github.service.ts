@@ -4,6 +4,7 @@ import { GithubAuthenticatedRunner } from '../github-authenticated-runner.js';
 import { GithubDependencyClientService } from '../github-dependency-client.service.js';
 import { ISSUE_READ_PERMISSIONS, REPO_LISTING_PERMISSIONS } from '../github-installation-permissions.js';
 import { GithubIssueClientService } from '../github-issue-client.service.js';
+import { GithubIssueListClientService } from '../github-issue-list-client.service.js';
 import { GithubRepoClientService, type RepoCall } from '../github-repo-client.service.js';
 import { GithubSubIssueClientService } from '../github-sub-issue-client.service.js';
 import { GithubUnauthenticatedBudget, type UnauthenticatedPurpose } from '../github-unauthenticated-budget.js';
@@ -15,6 +16,7 @@ import type {
   GithubIssueRepo,
   IssueProbeResult,
   IssueResult,
+  OpenIssuePageResult,
   ParentIssueResult,
 } from './github-issue-results.js';
 import type { IntegrationRef, RepoPageResult, RepoResult } from './github-repo-results.js';
@@ -52,6 +54,7 @@ export class IntegrationsGithubService {
    * @param {GithubSubIssueClientService} subIssueClient - The sub-issue HTTP client.
    * @param {GithubUnauthenticatedBudget} budget - The unauthenticated budget tracker.
    * @param {Clock} clock - The time source.
+   * @param {GithubIssueListClientService} listClient - The open-issue listing HTTP client.
    */
   constructor(
     private readonly store: IntegrationStoreService,
@@ -62,6 +65,7 @@ export class IntegrationsGithubService {
     private readonly subIssueClient: GithubSubIssueClientService,
     private readonly budget: GithubUnauthenticatedBudget,
     private readonly clock: Clock,
+    private readonly listClient: GithubIssueListClientService,
   ) {}
 
   /**
@@ -194,6 +198,20 @@ export class IntegrationsGithubService {
   probeIssues(userId: number, integrationId: number, repo: GithubIssueRepo): Promise<IssueProbeResult> {
     return this.runner.run<IssueProbeResult>(userId, integrationId, 'probe_issues', ISSUE_READ_PERMISSIONS, (token) =>
       this.issueClient.probeIssues(token, repo));
+  }
+
+  /**
+   * One page of a repository's open issues, oldest first, pull requests included (flagged).
+   * No redirect or response address is followed.
+   * @param {number} userId - The owner's id.
+   * @param {number} integrationId - The internal `integrations.id`.
+   * @param {GithubIssueRepo} repo - The repository row's id and names.
+   * @param {number} page - The 1-based page number.
+   * @returns {Promise<OpenIssuePageResult>} The typed page.
+   */
+  listOpenIssues(userId: number, integrationId: number, repo: GithubIssueRepo, page: number): Promise<OpenIssuePageResult> {
+    return this.runner.run<OpenIssuePageResult>(userId, integrationId, 'list_open_issues', ISSUE_READ_PERMISSIONS, (token) =>
+      this.listClient.listOpenIssues(token, repo, page));
   }
 
   /**

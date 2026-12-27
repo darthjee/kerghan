@@ -9,6 +9,7 @@ import type {
   IssueProbeResult,
   IssueResult,
   IssueUpdateResult,
+  OpenIssuePageResult,
   RemoveLabelResult,
 } from './github/github-issue-results.js';
 import type { RepoFailure, RepoPageResult, RepoResult } from './github/github-repo-results.js';
@@ -48,6 +49,7 @@ export type GithubAppCallResult =
   | IssueResult
   | IssueUpdateResult
   | IssueProbeResult
+  | OpenIssuePageResult
   | BlockedByResult
   | DependencyWriteResult
   | AddLabelsResult

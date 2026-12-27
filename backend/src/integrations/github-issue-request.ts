@@ -6,6 +6,9 @@
  */
 import type { GithubIssueChanges, GithubIssueRepo } from './github/github-issue-results.js';
 
+/** Issues per listing page. */
+export const OPEN_ISSUES_PER_PAGE = 100;
+
 // The only fields a write may send.
 const CHANGE_FIELDS: ReadonlySet<string> = new Set(['title', 'body', 'state']);
 
@@ -36,6 +39,19 @@ export function issuePath(repo: GithubIssueRepo, number: number): string {
   assertPositiveInteger(number, 'number');
 
   return `${repoPath(repo)}/issues/${number}`;
+}
+
+/**
+ * `/repos/{owner}/{name}/issues?state=open&sort=created&direction=asc&per_page=100&page=N`: the open
+ * issues, oldest first. The URL is built here from `page`, never taken from an answer.
+ * @param {GithubIssueRepo} repo - The repository.
+ * @param {number} page - The 1-based page number.
+ * @returns {string} The path and query.
+ */
+export function openIssuesPath(repo: GithubIssueRepo, page: number): string {
+  assertPositiveInteger(page, 'page');
+
+  return `${repoPath(repo)}/issues?state=open&sort=created&direction=asc&per_page=${OPEN_ISSUES_PER_PAGE}&page=${page}`;
 }
 
 /**

@@ -8,6 +8,7 @@ import type {
   IssueProbeResult,
   IssueResult,
   IssueUpdateResult,
+  OpenIssuePageResult,
 } from '../../github/github-issue-results.js';
 import type { IntegrationRef, RepoPageResult, RepoResult } from '../../github/github-repo-results.js';
 import { assertIssueChanges, type IntegrationsGithubIssueWriter } from '../../github/integrations-github-issue-writer.service.js';
@@ -28,6 +29,7 @@ export type FakeWriter = Pick<
  * the exported typed results only and never touches `fetch`.
  *
  * - **Scripting:** `script(integrationId | null, operation, page | '*', ...answers)`;
+ *   for `listOpenIssues` it is the listing page,
  *   for `getRepository` the "page" slot is the `githubId`, for `getIssue` and
  *   `updateIssue` it is the issue `number`, and for `probeIssues` it is `0`. Answers are used
  *   in order, the last one sticking. An unscripted call throws.
@@ -59,6 +61,7 @@ export class FakeIntegrationsGithubService extends FakeDependencyOperations impl
   | 'probeIssues'
   | 'getBlockedBy'
   | 'getParentIssue'
+  | 'listOpenIssues'
 > {
   readonly #usable = new Map<number, IntegrationRef[]>();
   readonly #all = new Map<number, IntegrationRef[]>();
@@ -165,6 +168,11 @@ export class FakeIntegrationsGithubService extends FakeDependencyOperations impl
   ): Promise<IssueResult> {
     this.calls.push({ operation: 'getIssue', userId, integrationId, repo: { ...repo }, number, etag: etag ?? null });
     return this.#answer(integrationId, 'getIssue', number) as Promise<IssueResult>;
+  }
+
+  listOpenIssues(userId: number, integrationId: number, repo: GithubIssueRepo, page: number): Promise<OpenIssuePageResult> {
+    this.calls.push({ operation: 'listOpenIssues', userId, integrationId, repo: { ...repo }, page });
+    return this.#answer(integrationId, 'listOpenIssues', page) as Promise<OpenIssuePageResult>;
   }
 
   probeIssues(userId: number, integrationId: number, repo: GithubIssueRepo): Promise<IssueProbeResult> {

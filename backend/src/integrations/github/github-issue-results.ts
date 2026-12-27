@@ -29,6 +29,19 @@ export interface GithubIssue {
   labels: string[];
 }
 
+/** One entry of the open-issue listing. */
+export interface GithubOpenIssue extends GithubIssue {
+  /** Whether the entry hints at a parent or blockers, or lacks the fields that would tell. */
+  needsReconcile: boolean;
+}
+
+/** One page of a repository's open issues (`GET /repos/{owner}/{name}/issues`). */
+export type OpenIssuePageResult =
+  /** `ignored` counts the entries that could not be parsed. */
+  | { kind: 'ok'; issues: GithubOpenIssue[]; ignored: number; hasNext: boolean }
+  | IssueFailure
+  | RepoFailure;
+
 /** The only fields the writer may send. */
 export interface GithubIssueChanges {
   title?: string;

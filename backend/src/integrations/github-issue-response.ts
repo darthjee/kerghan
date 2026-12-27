@@ -28,6 +28,9 @@ import { isStorableLabel, labelsByKey } from '../core/label-key.js';
  */
 export const ISSUE_BODY_MAX_BYTES = 512 * 1024;
 
+/** The largest listing page accepted: a full page of 100 maximum-size issues. */
+export const ISSUE_LIST_MAX_BYTES = 100 * ISSUE_BODY_MAX_BYTES;
+
 /** The largest probe body accepted. */
 export const ISSUE_PROBE_BODY_MAX_BYTES = 64 * 1024;
 
@@ -46,7 +49,7 @@ const REPOSITORY_URL = /^https:\/\/api\.github\.com\/repos\/([^/?#]+)\/([^/?#]+)
 
 /**
  * Classifies an issue answer by its status and rate-limit headers.
- * @param {RepoOperation} operation - `issue`, `issue_probe` or `issue_update`.
+ * @param {RepoOperation} operation - `issue`, `issue_probe`, `issue_update` or `issue_list`.
  * @param {number} status - The HTTP status.
  * @param {GithubRateLimitFields} rateLimit - The normalised rate-limit headers.
  * @param {boolean} authenticated - Whether the call carried a credential.

@@ -1,4 +1,4 @@
-import type { IssueProbeResult, IssueResult, IssueUpdateResult } from '../../github/github-issue-results.js';
+import type { IssueProbeResult, IssueResult, IssueUpdateResult, OpenIssuePageResult } from '../../github/github-issue-results.js';
 import type { RepoPageResult, RepoResult } from '../../github/github-repo-results.js';
 
 /**
@@ -14,10 +14,11 @@ export type GithubOperation =
   | 'getRepository'
   | 'getIssue'
   | 'probeIssues'
-  | 'updateIssue';
+  | 'updateIssue'
+  | 'listOpenIssues';
 
 /** The typed result of any operation. */
-export type GithubResult = RepoPageResult | RepoResult | IssueResult | IssueProbeResult | IssueUpdateResult;
+export type GithubResult = RepoPageResult | RepoResult | IssueResult | IssueProbeResult | IssueUpdateResult | OpenIssuePageResult;
 
 /** How a listing body is shaped: a plain array, or `GET /installation/repositories`' object. */
 export type ListingShape = 'array' | 'installation';
