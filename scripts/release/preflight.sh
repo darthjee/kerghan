@@ -91,7 +91,7 @@ print_manual_steps() {
       echo "  - git push origin refs/tags/$tag"
       ;;
   esac
-  echo "  - gh release create $tag --verify-tag --generate-notes --latest=false"
+  echo "  - gh release create $tag --verify-tag --title $tag --generate-notes --latest=false"
 }
 
 # Fails when the working tree has any change, untracked files included.

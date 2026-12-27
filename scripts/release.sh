@@ -29,6 +29,10 @@ source "$SCRIPT_DIR/release/pr.sh"
 source "$SCRIPT_DIR/release/merge.sh"
 # shellcheck source-path=SCRIPTDIR source=release/main_ci.sh
 source "$SCRIPT_DIR/release/main_ci.sh"
+# shellcheck source-path=SCRIPTDIR source=release/tags.sh
+source "$SCRIPT_DIR/release/tags.sh"
+# shellcheck source-path=SCRIPTDIR source=release/github_release.sh
+source "$SCRIPT_DIR/release/github_release.sh"
 
 main() {
   parse_args "$@"
@@ -45,6 +49,8 @@ main() {
 
   read_merge_commit
   wait_for_main
+  tag_release
+  create_github_release
 }
 
 # On one line so bash never reads past it from the file, which a checkout may

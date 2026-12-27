@@ -333,3 +333,115 @@ assert_stopped() {
   [ "$status" -eq 0 ]
   assert_output_contains "main is green."
 }
+
+# --- tag and GitHub release ---
+
+CREATE="gh release create 1.2.4 --verify-tag --title 1.2.4 --generate-notes --latest=false"
+
+# origin_commit <ref> - prints the commit of <ref> on origin.
+origin_commit() {
+  git -C "$ORIGIN" rev-parse "$1^{commit}"
+}
+
+# tag_on_origin <tag> <ref> - tags <ref> of WORK and pushes it.
+tag_on_origin() {
+  git -C "$WORK" tag "$1" "$2"
+  git -C "$WORK" push --quiet origin "refs/tags/$1"
+  git -C "$WORK" tag -d "$1" >/dev/null
+}
+
+@test "a full run merges, tags the merge commit and creates the release" {
+  run "$WORK/scripts/release.sh" <<<$'y\ny'
+
+  [ "$status" -eq 0 ]
+  [ "$(origin_commit refs/tags/1.2.4)" = "$(cat "$GH_STUB_DIR/merge_sha")" ]
+  git -C "$ORIGIN" show main:README.md | grep -qF 'Current Version:** [1.2.4]'
+  assert_logged "$CREATE"
+  assert_output_contains "Released 1.2.4"
+  assert_on_branch main
+}
+
+@test "--yes runs without any input" {
+  run_release 1.3.0 --yes
+
+  [ "$status" -eq 0 ]
+  [ "$(origin_commit refs/tags/1.3.0)" = "$(cat "$GH_STUB_DIR/merge_sha")" ]
+}
+
+@test "the tag goes on the merge commit even when main moved on" {
+  # A commit landing on main right after the merge.
+  cat >"$ORIGIN/hooks/post-receive" <<'HOOK'
+#!/usr/bin/env bash
+while read -r _ new ref; do
+  if [[ "$ref" == refs/heads/main ]]; then
+    later=$(GIT_AUTHOR_NAME=o GIT_AUTHOR_EMAIL=o@example.com GIT_COMMITTER_NAME=o \
+      GIT_COMMITTER_EMAIL=o@example.com git commit-tree -p "$new" -m later "$new^{tree}")
+    git update-ref "$ref" "$later"
+  fi
+done
+HOOK
+  chmod +x "$ORIGIN/hooks/post-receive"
+
+  run_release --yes
+
+  [ "$status" -eq 0 ]
+  [ "$(origin_commit refs/tags/1.2.4)" = "$(cat "$GH_STUB_DIR/merge_sha")" ]
+  [ "$(origin_commit refs/tags/1.2.4)" != "$(origin_commit main)" ]
+}
+
+@test "without a second confirmation the merge stays and nothing is tagged" {
+  run "$WORK/scripts/release.sh" <<<"y"
+
+  assert_stopped 1 "1.2.4 not pushed"
+  run git -C "$ORIGIN" rev-parse --verify --quiet refs/tags/1.2.4
+  [ "$status" -ne 0 ]
+  refute_logged_prefix "gh release create"
+}
+
+@test "a tag on another commit is not moved" {
+  # The tag appears on origin while the script runs.
+  cat >"$STUB_BIN/sleep" <<STUB
+#!/usr/bin/env bash
+git -C "$ORIGIN" update-ref refs/tags/1.2.4 "$(git -C "$WORK" rev-parse HEAD)"
+STUB
+  echo 1 >"$GH_STUB_DIR/api_failures"
+
+  run_release --yes
+
+  assert_stopped 1 "The tag 1.2.4 on origin is on"
+  [ "$(origin_commit refs/tags/1.2.4)" = "$(git -C "$WORK" rev-parse main)" ]
+  refute_logged_prefix "gh release create"
+}
+
+@test "a tag already on the merge commit is skipped" {
+  cat >"$STUB_BIN/sleep" <<STUB
+#!/usr/bin/env bash
+git -C "$ORIGIN" update-ref refs/tags/1.2.4 "\$(cat "$GH_STUB_DIR/merge_sha")"
+STUB
+  echo 1 >"$GH_STUB_DIR/api_failures"
+
+  run_release --yes
+
+  [ "$status" -eq 0 ]
+  assert_output_contains "already on origin"
+  assert_logged "$CREATE"
+}
+
+@test "an existing GitHub release is left as it is" {
+  touch "$GH_STUB_DIR/release_exists"
+
+  run_release --yes
+
+  [ "$status" -eq 0 ]
+  assert_output_contains "already exists"
+  refute_logged_prefix "gh release create"
+}
+
+@test "a failed GitHub release prints the command to run by hand" {
+  touch "$GH_STUB_DIR/release_create_fail"
+
+  run_release --yes
+
+  assert_stopped 1 "  - $CREATE"
+  origin_commit refs/tags/1.2.4
+}

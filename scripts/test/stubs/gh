@@ -13,6 +13,9 @@
 #   check_runs.json    check_runs of the merge commit (default: green)
 #   statuses.json      statuses of the merge commit (default: green)
 #   api_failures       number of `gh api` calls that fail first
+#   release_exists     the tag already has a GitHub release
+#   release_create_fail
+#                      `gh release create` fails
 # `gh pr merge` really squash merges the release branch into main of
 # GIT_ORIGIN and records the commit in merge_sha.
 # JSON answers go through the real jq with the --jq filter of the call, so the
@@ -127,6 +130,14 @@ case "$1 $2" in
     ;;
   "pr view") pr_view ;;
   "pr merge") merge_pr "$@" ;;
+  "release view")
+    [[ -e "$GH_STUB_DIR/release_exists" ]]
+    ;;
+  "release create")
+    [[ ! -e "$GH_STUB_DIR/release_create_fail" ]]
+    # --verify-tag
+    git -C "$GIT_ORIGIN" rev-parse --quiet --verify "refs/tags/$3" >/dev/null
+    ;;
   *)
     echo "gh stub: unexpected call: $*" >&2
     exit 1
