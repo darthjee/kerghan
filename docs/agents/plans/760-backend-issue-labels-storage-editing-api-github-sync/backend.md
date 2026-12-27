@@ -6,7 +6,7 @@ Main plan: [plan.md](plan.md)
 Deliver `labels.md` in one PR, with its required tests written alongside each step.
 
 ## Context
-Spec: [Spec: Next workable issue](../../specs/next-workable-issue/specs.md)
+Spec: [Spec: Next workable issue](docs/agents/specs/next-workable-issue/specs.md)
 Spec revision: `sha256:afb4d8df3e8d30575a221522e88bd7d38b104e5c01398d96a70a298277b9ab9c`
 The spec wins on technical detail; the issue on scope.
 
