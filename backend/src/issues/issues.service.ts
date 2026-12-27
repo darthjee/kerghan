@@ -4,17 +4,14 @@ import { DataSource, type EntityManager } from 'typeorm';
 import type { Issue } from './entities/issue.entity.js';
 import { IssueBulkState } from './issue-bulk-state.js';
 import { changesOf } from './issue-changes.js';
-import { IssueDependencyCounts } from './issue-dependency-counts.js';
 import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
 import { issueEditRateLimited, issueLinked, issuesLimitReached } from './issue-http-errors.js';
 import { IssueLabelStore } from './issue-label-store.js';
-import { IssueLinkPresenter } from './issue-link-presenter.js';
 import { IssueMarkers } from './issue-markers.js';
+import { IssuePresenter } from './issue-presenter.js';
 import {
   issueDeleteResponse,
-  issueListingResponse,
-  issueResponse,
   type IssueDeleteResponse,
   type IssueListingResponse,
   type IssueResponse,
@@ -52,7 +49,7 @@ export class IssuesService {
    * @param {IssuesAccess} access - The single "this user's live project, or 404" check.
    * @param {IssueStore} store - The `issues` reads and writes.
    * @param {IssueMarkers} markers - The marker upsert and the link check.
-   * @param {IssueLinkPresenter} linkPresenter - Builds the `link` member of the responses.
+   * @param {IssuePresenter} presenter - Builds the issue objects of the responses.
    * @param {IssueEditRateLimiter} limiter - The per-user edit window.
    * @param {IssueSyncTrigger} syncTrigger - The after-commit hook of edits that bumped a marker.
    * @param {IssuesConfig} config - Supplies `maxIssuesPerProject`.
@@ -60,7 +57,6 @@ export class IssuesService {
    * @param {Clock} clock - The time source of `created_at` and `updated_at`.
    * @param {LoggerService} logger - Safe-field logs only (link ids, never content).
    * @param {IssueBulkState} bulk - The bulk close/reopen flow.
-   * @param {IssueDependencyCounts} dependencyCounts - The additive `blockedByCount`/`blockingCount`.
    * @param {IssueDependencyStore} dependencies - The issue-delete cascade of `issues_dependencies`.
    * @param {IssueLabelStore} labels - The issue's labels.
    */
@@ -68,7 +64,7 @@ export class IssuesService {
     private readonly access: IssuesAccess,
     private readonly store: IssueStore,
     private readonly markers: IssueMarkers,
-    private readonly linkPresenter: IssueLinkPresenter,
+    private readonly presenter: IssuePresenter,
     private readonly limiter: IssueEditRateLimiter,
     private readonly syncTrigger: IssueSyncTrigger,
     private readonly config: IssuesConfig,
@@ -76,7 +72,6 @@ export class IssuesService {
     private readonly clock: Clock,
     private readonly logger: LoggerService,
     private readonly bulk: IssueBulkState,
-    private readonly dependencyCounts: IssueDependencyCounts,
     private readonly dependencies: IssueDependencyStore,
     private readonly labels: IssueLabelStore,
   ) {}
@@ -93,13 +88,8 @@ export class IssuesService {
   async list(userId: number, projectUuid: string, input: ListIssuesInput): Promise<IssueListingResponse> {
     const project = await this.access.findLiveProject(userId, projectUuid);
     const { issues, total } = await this.store.page(project.id, input);
-    const issueIds = issues.map((issue) => issue.id);
-    const [links, counts] = await Promise.all([
-      this.linkPresenter.forIssues(issueIds),
-      this.dependencyCounts.forIssues(issueIds),
-    ]);
 
-    return issueListingResponse(issues, links, counts, {
+    return this.presenter.listing(issues, {
       page: input.page,
       perPage: input.perPage,
       total,
@@ -125,7 +115,7 @@ export class IssuesService {
         throw issuesLimitReached();
       }
 
-      return this.store.insert(manager, {
+      const created = await this.store.insert(manager, {
         uuid: randomUUID(),
         projectId: project.id,
         title: input.title,
@@ -134,9 +124,13 @@ export class IssuesService {
         createdAt: stampOf(this.clock),
         updatedAt: this.clock.now(),
       });
+
+      await this.labels.replace(manager, created.id, input.labels ?? [], stampOf(this.clock));
+
+      return created;
     });
 
-    return this.#respond(issue);
+    return this.presenter.present(issue);
   }
 
   /**
@@ -150,12 +144,13 @@ export class IssuesService {
   async show(userId: number, projectUuid: string, issueUuid: string): Promise<IssueResponse> {
     const project = await this.access.findLiveProject(userId, projectUuid);
 
-    return this.#respond(await this.access.findIssueInProject(project, issueUuid));
+    return this.presenter.present(await this.access.findIssueInProject(project, issueUuid));
   }
 
   /**
-   * Edits title, body and/or state. The rate limit comes first, before any lookup, and a refused
-   * call consumes nothing. The transaction takes no project lock: it locks the issue, then its
+   * Edits title, body, state and/or labels. The rate limit comes first, before any lookup, and a refused
+   * call consumes nothing. The transaction reads committed rows (the label set must be the one
+   * under the issue lock) and takes no project lock: it locks the issue, then its
    * link, then the marker. An empty body, or values equal to the stored ones, writes nothing,
    * bumps no marker and leaves `updated_at` alone. When the edit bumped a marker, the sync
    * trigger runs after the commit and can never fail the request.
@@ -172,11 +167,14 @@ export class IssuesService {
 
     if (!decision.allowed) throw issueEditRateLimited(Math.ceil(decision.retryAfterMs / 1000));
 
-    const { issue, linkId } = await this.dataSource.transaction((manager) => this.#editIn(manager, userId, projectUuid, issueUuid, input));
+    const { issue, linkId } = await this.dataSource.transaction(
+      'READ COMMITTED',
+      (manager) => this.#editIn(manager, userId, projectUuid, issueUuid, input),
+    );
 
     if (linkId !== null) this.#afterCommit(linkId);
 
-    return this.#respond(issue);
+    return this.presenter.present(issue);
   }
 
   /**
@@ -239,12 +237,15 @@ export class IssuesService {
     const project = await this.access.findLiveProject(userId, projectUuid, manager);
     const issue = await this.access.findIssueInProject(project, issueUuid, manager, { lock: true });
     const changes = changesOf(issue, input);
+    const labels = await this.labels.changedSet(manager, issue.id, input.labels);
 
-    if (changes === null) return { issue, linkId: null };
+    if (changes === null && labels === null) return { issue, linkId: null };
 
     const updatedAt = this.clock.now();
 
-    await this.store.update(manager, issue.id, changes, updatedAt);
+    await this.store.update(manager, issue.id, changes ?? {}, updatedAt);
+
+    if (labels !== null) await this.labels.replace(manager, issue.id, labels, stampOf(this.clock));
 
     const linkId = await this.markers.upsertForEdit(manager, issue.id, stampOf(this.clock));
 
@@ -267,19 +268,5 @@ export class IssuesService {
         errorClass: error instanceof Error ? error.constructor.name : typeof error,
       });
     }
-  }
-
-  /**
-   * The issue object with its link from the presenter (read once for the issue).
-   * @param {Issue} issue - The stored issue.
-   * @returns {Promise<IssueResponse>} The wire shape.
-   */
-  async #respond(issue: Issue): Promise<IssueResponse> {
-    const [links, counts] = await Promise.all([
-      this.linkPresenter.forIssues([issue.id]),
-      this.dependencyCounts.forIssue(issue.id),
-    ]);
-
-    return issueResponse(issue, links.get(issue.id), counts);
   }
 }

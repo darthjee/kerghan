@@ -49,6 +49,7 @@ describe('issue-response', () => {
       link: null,
       blockedByCount: 0,
       blockingCount: 0,
+      labels: [],
     });
     expect(Object.keys(response)).not.toContain('projectId');
     expect(Object.keys(response)).not.toContain('project_id');
@@ -61,7 +62,7 @@ describe('issue-response', () => {
   it('leaves the body out of a listing row', () => {
     const row = issueListRow(recordRow(), undefined);
 
-    expect(Object.keys(row)).toEqual(['id', 'title', 'state', 'createdAt', 'updatedAt', 'link', 'blockedByCount', 'blockingCount']);
+    expect(Object.keys(row)).toEqual(['id', 'title', 'state', 'createdAt', 'updatedAt', 'link', 'blockedByCount', 'blockingCount', 'labels']);
     expect(row.id).toBe('3f0c1f8e-0000-4000-8000-000000000001');
   });
 
@@ -86,15 +87,14 @@ describe('issue-response', () => {
     const link = linkObject();
     const listing = issueListingResponse(
       [record],
-      new Map([[7, link]]),
-      new Map([[7, { blockedByCount: 1, blockingCount: 3 }]]),
+      { links: new Map([[7, link]]), counts: new Map([[7, { blockedByCount: 1, blockingCount: 3 }]]), labels: new Map([[7, ['a', 'B']]]) },
       { page: 2, perPage: 5, total: 6, totalPages: 2 },
     );
 
     expect(listing.pagination).toEqual({ page: 2, perPage: 5, total: 6, totalPages: 2 });
     expect(listing.issues).toHaveLength(1);
     expect(listing.issues[0].link).toBe(link);
-    expect(listing.issues[0]).toMatchObject({ blockedByCount: 1, blockingCount: 3 });
+    expect(listing.issues[0]).toMatchObject({ blockedByCount: 1, blockingCount: 3, labels: ['a', 'B'] });
     expect(Object.keys(listing.issues[0])).not.toContain('body');
     expect(Object.keys(listing.issues[0])).not.toContain('projectId');
   });

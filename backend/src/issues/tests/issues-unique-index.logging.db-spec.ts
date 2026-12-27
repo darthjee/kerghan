@@ -3,6 +3,7 @@ import { githubIssue, issue as issueCase } from '../../integrations/tests/suppor
 import {
   DEPENDENCY_PAIR_INDEX,
   ISSUES_UNIQUE_INDEX_MAPPINGS,
+  LABEL_ISSUE_KEY_INDEX,
   LINK_ISSUE_INDEX,
   LINK_USER_GITHUB_ISSUE_INDEX,
   MARKER_LINK_INDEX,
@@ -57,6 +58,7 @@ describe('Issues unique-index duplicates are mapped and never logged (real MySQL
     ? call(w, `/projects/${w.project.uuid}/issues/import.json`, { number })
     : call(w, `/projects/${w.project.uuid}/issues/${issueUuid}/attach.json`, { number }));
   const edit = (w: CanaryWorld, title: string) => call(w, `/projects/${w.project.uuid}/issues/${w.issue.uuid}/edit.json`, { title });
+  const labels = (w: CanaryWorld, names: string[]) => call(w, `/projects/${w.project.uuid}/issues/${w.issue.uuid}/edit.json`, { labels: names });
   const create = (w: CanaryWorld, body: Record<string, unknown>) => call(w, '/projects/create.json', body);
 
   /** One row per unique index; the uuid indexes cannot be provoked (random v4 uuids). */
@@ -121,6 +123,13 @@ describe('Issues unique-index duplicates are mapped and never logged (real MySQL
         },
         expect: ['200', 'ISSUE_DEPENDENCY_ALREADY_EXISTS'],
       },
+    },
+    [LABEL_ISSUE_KEY_INDEX]: {
+      sequential: {
+        run: async (w) => [await labels(w, [DUPLICATE]), await labels(w, [DUPLICATE.toLowerCase(), 'other'])].map(statusOf),
+        expect: ['200', '200'],
+      },
+      concurrent: { run: (w) => together([1, 2].map(() => () => labels(w, [DUPLICATE]))), expect: ['200', '200'] },
     },
     [MARKER_LINK_INDEX]: {
       sequential: {

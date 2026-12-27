@@ -3,13 +3,11 @@ import { DataSource } from 'typeorm';
 import type { IssueGithubLink } from './entities/issue-github-link.entity.js';
 import type { Issue } from './entities/issue.entity.js';
 import type { IssuesProject } from './entities/issues-project.entity.js';
-import { IssueDependencyCounts } from './issue-dependency-counts.js';
 import { issueLinkGone, issueNotLinked } from './issue-link-http-errors.js';
-import { IssueLinkPresenter } from './issue-link-presenter.js';
 import { IssueLinkStore } from './issue-link-store.js';
 import { IssueMarkers } from './issue-markers.js';
+import { IssuePresenter } from './issue-presenter.js';
 import { IssueReconcileQueue } from './issue-reconcile-queue.js';
-import { issueResponse, type IssueResponse } from './issue-response.js';
 import { IssuesAccess } from './issues-access.js';
 import { projectHasNoRepository, projectRepositoryUnavailable } from './project-http-errors.js';
 import { stampOf } from './timestamps.js';
@@ -55,23 +53,21 @@ export class IssueSyncTriggersService {
    * @param {IssuesAccess} access - The single "this user's live project, or 404" check.
    * @param {IssueLinkStore} links - The link reads, the T3 listing and the T4 reset.
    * @param {IssueMarkers} markers - Whether a link has a marker.
-   * @param {IssueLinkPresenter} presenter - Builds the `link` member of the response.
+   * @param {IssuePresenter} presenter - Builds the issue object of the response.
    * @param {RepositoriesService} repositories - The project's repository status.
    * @param {IssueReconcileQueue} queue - The deduplicating queue.
    * @param {Clock} clock - The time source (the fresh skip, the reset's `updated_at`).
    * @param {DataSource} dataSource - Opens the reads and the reset.
-   * @param {IssueDependencyCounts} dependencyCounts - The additive `blockedByCount`/`blockingCount`.
    */
   constructor(
     private readonly access: IssuesAccess,
     private readonly links: IssueLinkStore,
     private readonly markers: IssueMarkers,
-    private readonly presenter: IssueLinkPresenter,
+    private readonly presenter: IssuePresenter,
     private readonly repositories: RepositoriesService,
     private readonly queue: IssueReconcileQueue,
     private readonly clock: Clock,
     private readonly dataSource: DataSource,
-    private readonly dependencyCounts: IssueDependencyCounts,
   ) {}
 
   /**
@@ -91,7 +87,7 @@ export class IssueSyncTriggersService {
 
     if (!alreadyFresh) this.queue.enqueue(link.id);
 
-    return { status: alreadyFresh ? 200 : 202, body: { issue: await this.#respond(issue), alreadyFresh } };
+    return { status: alreadyFresh ? 200 : 202, body: { issue: await this.presenter.present(issue), alreadyFresh } };
   }
 
   /**
@@ -144,7 +140,7 @@ export class IssueSyncTriggersService {
       this.queue.enqueue(link.id);
     }
 
-    return { status: link.status === 'sync_failed' ? 202 : 200, body: { issue: await this.#respond(issue) } };
+    return { status: link.status === 'sync_failed' ? 202 : 200, body: { issue: await this.presenter.present(issue) } };
   }
 
   /**
@@ -180,18 +176,5 @@ export class IssueSyncTriggersService {
     const summary = (await this.repositories.projectSummaries(userId, [project.repositoryId])).get(project.repositoryId);
 
     if (summary === undefined || summary.status === 'unavailable') throw projectRepositoryUnavailable();
-  }
-
-  /**
-   * @param {Issue} issue - The stored issue.
-   * @returns {Promise<IssueResponse>} The wire shape, with its link read once (after the reset or enqueue).
-   */
-  async #respond(issue: Issue): Promise<IssueResponse> {
-    const [links, counts] = await Promise.all([
-      this.presenter.forIssues([issue.id]),
-      this.dependencyCounts.forIssue(issue.id),
-    ]);
-
-    return issueResponse(issue, links.get(issue.id), counts);
   }
 }

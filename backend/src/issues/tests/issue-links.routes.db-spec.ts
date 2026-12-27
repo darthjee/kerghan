@@ -50,7 +50,7 @@ describe('Issue link routes (real MySQL)', () => {
 
     expect(keysOf(imported.body).sort()).toEqual(
       [
-        'blockedByCount', 'blockingCount', 'body', 'createdAt', 'id', 'lastSyncedAt', 'link', 'number', 'rateLimitedUntil',
+        'blockedByCount', 'blockingCount', 'body', 'createdAt', 'id', 'labels', 'lastSyncedAt', 'link', 'number', 'rateLimitedUntil',
         'reason', 'state', 'state', 'states', 'stale', 'title', 'updatedAt', 'url',
       ].sort(),
     );

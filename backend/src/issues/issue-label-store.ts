@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type EntityManager, type Repository } from 'typeorm';
 import { IssueLabel } from './entities/issue-label.entity.js';
-import { labelKey, labelsByKey } from './label-key.js';
+import { labelKey, labelsByKey, sameLabels } from './label-key.js';
 
 // Named SQL constants only (docs/agents/modules/issues/security.md#review-checklist, item 7).
 const PROJECT_ISSUE_IDS = 'SELECT id FROM issues WHERE project_id = ?';
@@ -74,6 +74,20 @@ export class IssueLabelStore {
       wanted.flatMap((name) => [issueId, name, labelKey(name), createdAt]),
     );
     await manager.query('DELETE FROM issues_labels WHERE issue_id = ? AND name_key NOT IN (?)', [issueId, wanted.map(labelKey)]);
+  }
+
+  /**
+   * The set an edit would write. The caller holds the issue row lock and reads committed rows.
+   * @param {EntityManager} manager - The editing transaction's manager.
+   * @param {number} issueId - The issue's internal id.
+   * @param {string[] | undefined} names - The requested set, `undefined` when the edit has none.
+   * @returns {Promise<string[] | null>} The requested set, or `null` when there is nothing to
+   *   write (absent, or equal to the stored one by `labelKey`).
+   */
+  async changedSet(manager: EntityManager, issueId: number, names: string[] | undefined): Promise<string[] | null> {
+    if (names === undefined) return null;
+
+    return sameLabels(await this.forIssue(issueId, manager), names) ? null : names;
   }
 
   /**

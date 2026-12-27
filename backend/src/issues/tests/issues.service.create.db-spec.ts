@@ -51,6 +51,7 @@ describe('IssuesService#create (real MySQL)', () => {
       link: null,
       blockedByCount: 0,
       blockingCount: 0,
+      labels: [],
     });
     expect(row).toMatchObject({ title: 'Fix it', body: null, state: 'open', projectId: project.id });
     expect(row.updatedAt.getMilliseconds()).toBe(789);

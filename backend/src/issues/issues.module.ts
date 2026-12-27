@@ -21,6 +21,7 @@ import { IssueLinkWriter } from './issue-link-writer.js';
 import { IssueLinksController } from './issue-links.controller.js';
 import { IssueLinksService } from './issue-links.service.js';
 import { IssueMarkers } from './issue-markers.js';
+import { IssuePresenter } from './issue-presenter.js';
 import { IssueRateLimitPauses } from './issue-rate-limit-pauses.js';
 import { IssueRateLimitWaits } from './issue-rate-limit-waits.js';
 import { IssueReconcileQueue } from './issue-reconcile-queue.js';
@@ -88,6 +89,7 @@ export const ISSUES_PROVIDERS: Provider[] = [
   { provide: IssueReconcileQueue, useExisting: IssueSyncQueue },
   IssueBulkState,
   IssueMarkers,
+  IssuePresenter,
   IssueStore,
   IssueSearchStore,
   IssueSearchService,

@@ -39,7 +39,7 @@ describe('CreateIssueDto', () => {
     const { dto, errors } = await check(CreateIssueDto, { title: '  Fix it ', body: '  keep  ' });
 
     expect(errors).toEqual([]);
-    expect(toCreateIssueInput(dto)).toEqual({ title: 'Fix it', body: '  keep  ', state: 'open' });
+    expect(toCreateIssueInput(dto)).toEqual({ title: 'Fix it', body: '  keep  ', state: 'open', labels: [] });
   });
 
   it.each([

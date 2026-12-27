@@ -17,6 +17,9 @@ export const MARKER_LINK_INDEX = 'idx_issues_pending_writes_link_id';
 /** The unique index of a dependency edge per (blocked issue, blocking issue) pair. */
 export const DEPENDENCY_PAIR_INDEX = 'idx_issues_dependencies_blocked_blocking';
 
+/** The unique index of a label per issue (`issue_id`, `name_key`). */
+export const LABEL_ISSUE_KEY_INDEX = 'idx_issues_labels_issue_id_name_key';
+
 /**
  * Every unique index of the Issues tables and where its `ER_DUP_ENTRY` is mapped, so that the
  * duplicated value (MySQL's message carries it) never reaches an unhandled-exception log. A static
@@ -32,6 +35,7 @@ export const ISSUES_UNIQUE_INDEX_MAPPINGS: ReadonlyArray<{ index: string; mapped
   { index: LINK_ISSUE_INDEX, mappedBy: '409 ISSUE_ALREADY_LINKED (attach)' },
   { index: MARKER_LINK_INDEX, mappedBy: 'the marker upsert (ON DUPLICATE KEY UPDATE): a second edit bumps the revision, no error' },
   { index: DEPENDENCY_PAIR_INDEX, mappedBy: '409 ISSUE_DEPENDENCY_ALREADY_EXISTS (blocked-by/add)' },
+  { index: LABEL_ISSUE_KEY_INDEX, mappedBy: 'the label upsert (ON DUPLICATE KEY UPDATE) under the issue lock, no error' },
 ];
 
 // MySQL's driver error code for a unique-index violation.
