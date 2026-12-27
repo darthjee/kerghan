@@ -19,7 +19,7 @@ warmer, CircleCI and standalone variables.
 | Page | Read when |
 |------|-----------|
 | [Backend application runtime](environment-variables/backend.md) | You need the meaning, default or source of a backend `process.env` variable. |
-| [Backend setup](environment-variables/backend-setup.md) | You are configuring the default user, `KERGHAN_INTEGRATIONS_KEY`, the GitHub OAuth App or the GitHub App. |
+| [Backend setup](environment-variables/backend-setup.md) | You are configuring the default user, `KERGHAN_INTEGRATIONS_KEY`, the GitHub OAuth App, the GitHub App or production email through Pidgey. |
 | [Key rotation](environment-variables/key-rotation.md) | You are rotating `KERGHAN_SECRET_KEY` or `KERGHAN_INTEGRATIONS_KEY`. |
 | [Proxy, Navi and CircleCI](environment-variables/proxy-navi-circleci.md) | You are filling in the production proxy, cache warmer or CI project variables. |
 | [Standalone](environment-variables/standalone.md) | You need to know which variables the standalone image passes through and how. |

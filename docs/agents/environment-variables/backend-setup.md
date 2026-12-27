@@ -1,4 +1,4 @@
-# Backend Setup: Default User, Keys and GitHub Apps
+# Backend Setup: Default User, Keys, GitHub Apps and Pidgey Email
 
 [Back to Environment Variables](../environment-variables.md)
 
@@ -150,3 +150,61 @@ No `docker-compose.yml`, CI or deploy-script change is needed: compose's `env_fi
 `.env.prod` for `kerghan_prod_app`) already passes the variables to the backend when they are set,
 production runs on Render where they are set in the dashboard, and CI leaves them unset.
 
+
+## Sending production email through Pidgey
+
+How to make the production backend (the Render service `kerghan`) send email through a Pidgey
+instance, using the `pidgey` send method (see [Mail](../modules/mail.md#pidgey-settings)). These
+are **manual ops steps** done by the owner, so that the token never passes through the repository
+or an agent. The standalone image and local dev are not covered.
+
+**Precondition.** A release that has the `pidgey` method is deployed: the first one after `0.14.0`,
+which does not have it. Publish it with [`scripts/release.sh`](../architecture/infra/releases.md).
+Check that its proxy configuration was deployed too, since the admin "send recovery email" route
+needs its [longer timeout](../architecture/proxy.md#recovery-email-timeout). The Pidgey instance,
+its SMTP connection and its `From:` address must already be set up. Pidgey sees each recipient
+address and password reset link, so it must be an instance you trust.
+
+**Steps, in order.**
+
+1. Check that `FRONTEND_BASE_URL` is the public HTTPS address of production: the reset link is
+   built from it.
+2. In Pidgey, create an API token with the `send` scope only, for an integration with an active
+   SMTP connection.
+3. In the Render dashboard, set these four variables in a **single save** (enabling email without a
+   valid URL and token makes the backend fail to boot):
+
+   ```bash
+   KERGHAN_EMAILS_ENABLED=true
+   KERGHAN_EMAIL_METHOD=pidgey
+   KERGHAN_EMAIL_PIDGEY_URL=https://<pidgey host>
+   KERGHAN_EMAIL_PIDGEY_TOKEN=<token>
+   ```
+
+**Edge cases.**
+
+- `KERGHAN_EMAIL_PIDGEY_URL` must be HTTPS.
+- Leave `KERGHAN_EMAIL_TIMEOUT_MS` unset. With `pidgey` it bounds each attempt (default 30 s), so
+  a value chosen for SMTP would be too short.
+- SMTP variables already on the service are not read by `pidgey` and can stay.
+- A wrong or revoked token does not necessarily fail the boot. Sends fail instead: the
+  self-service recovery only logs the error, while the admin route reports it.
+
+**Verification.**
+
+1. The boot log has `outbound email enabled`, with the method `pidgey` and the Pidgey host.
+2. In the admin users page, use "Send email" on a user whose inbox you can read (not the default
+   user). It must show `Email sent` and the message must arrive; this reports failures at once.
+3. Request a password recovery as a user, and use the link in the email to reset the password.
+
+**Rollback.**
+
+- To stop sending, set `KERGHAN_EMAILS_ENABLED=false`.
+- To go back to SMTP, set `KERGHAN_EMAIL_METHOD=native`. This only works if `KERGHAN_EMAIL_HOST`,
+  `KERGHAN_EMAIL_FROM` and the other SMTP variables the server needs are set.
+- Before redeploying `0.14.0` or older, **remove** `KERGHAN_EMAIL_METHOD`: older versions fail to
+  boot with an unknown method.
+
+**Token rotation.** Create a new token in Pidgey, replace `KERGHAN_EMAIL_PIDGEY_TOKEN` on Render,
+check a send, then revoke the old token. The token lives only in the Render environment variables
+and is never committed.
