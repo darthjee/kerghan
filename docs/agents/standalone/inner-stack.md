@@ -180,6 +180,8 @@ docker exec <vault> docker volume rm <project>_mysql-data
   [Backend timeouts](../architecture/proxy.md#backend-timeouts)). When the backend is down or
   restarting, `*.json` routes answer an empty `502`. When it hangs past 10s, they answer `504`.
   Static frontend routes keep working either way.
+- The one exception is `POST /admin/users/<id>/send-recovery-email.json`: the `recovery_email.php`
+  rule, required right before `backend.php`, gives it a 55 s timeout, as in production.
 - The extension is copied from `proxy/extension/` at build time, and no copy is committed under
   `standalone/`, so it never drifts. `standalone/vault/tent/static/` and
   `standalone/vault/tent/extension/` are git-ignored.
