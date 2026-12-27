@@ -33,15 +33,21 @@ Part of [the hub](specs.md). Additions to the existing
 ## Bulk import
 
 - The project page gets "Import open issues", next to "Import from GitHub", only when the project
-  has a repository. It is disabled while in flight.
-- The result and errors use the existing error map. What the result shows depends on the
-  [execution model](import.md#open-questions).
+  has a repository.
+- While a run is going the button shows the running state and is disabled, and the page polls the
+  [status route](import.md#routes) until the run ends. Opening the page reads the status once, so a
+  run already going is shown.
+- The page shows the imported and skipped counts, that the issue cap was reached, and the failure
+  reason (with the retry time when rate limited).
+- A project refresh shows the same state, from the `import` of its response.
+- Request refusals use the existing error map.
 
 ## Claims
 
 - An issue with an unexpired claim shows "Claimed until <time>" on its page and a "Claimed" badge in
   the list.
-- The issue page offers "Release", with `ISSUE_NOT_CLAIMED` treated as done.
+- The issue page offers "Release", which sends no `claimId`, with `ISSUE_NOT_CLAIMED` treated as
+  done.
 - A claim disables no other action.
 
 ## Security
@@ -58,6 +64,7 @@ Client, controller and render layers, as in [testing](../../modules/issues/testi
 - Labels shown on the page and list; add, remove, unchanged save and validation in the forms.
 - The `validation_failed` panel message and its actions.
 - Parent panel: set, remove, picker rules, each error, the `failed` badge, empty state.
-- Bulk import button visibility, in-flight state, result and errors.
-- Claim badge and time, release, and `ISSUE_NOT_CLAIMED` as done.
+- Bulk import button visibility, running state, status polling, counts, cap, failures and request
+  errors, also after a refresh.
+- Claim badge and time, release without a `claimId`, and `ISSUE_NOT_CLAIMED` as done.
 - Label names with markup render as text.
