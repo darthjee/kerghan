@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Test stub for gh, used by release.bats. Every call is logged to STUB_LOG.
+# Behaviour comes from files of GH_STUB_DIR:
+#   auth_fail          `gh auth status` fails
+#   pr_list.json       answer of `gh pr list` (default: [])
+#   pr_list_fail       `gh pr list` fails
+# JSON answers go through the real jq with the --jq filter of the call, so the
+# filters of the script are exercised too.
+set -euo pipefail
+
+echo "gh $*" >>"$STUB_LOG"
+
+FILTER="."
+ARGS=("$@")
+i=0
+while ((i < ${#ARGS[@]})); do
+  if [[ "${ARGS[$i]}" == "--jq" ]]; then
+    FILTER="${ARGS[$((i + 1))]}"
+  fi
+  i=$((i + 1))
+done
+
+reply() {
+  printf '%s\n' "$1" | jq -r "$FILTER"
+}
+
+case "$1 $2" in
+  "auth status")
+    [[ ! -e "$GH_STUB_DIR/auth_fail" ]]
+    ;;
+  "pr list")
+    [[ ! -e "$GH_STUB_DIR/pr_list_fail" ]]
+    if [[ -e "$GH_STUB_DIR/pr_list.json" ]]; then
+      reply "$(cat "$GH_STUB_DIR/pr_list.json")"
+    else
+      reply "[]"
+    fi
+    ;;
+  *)
+    echo "gh stub: unexpected call: $*" >&2
+    exit 1
+    ;;
+esac
