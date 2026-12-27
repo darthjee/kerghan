@@ -28,8 +28,8 @@ export interface EmailMethodResult {
 }
 
 /**
- * Seam abstracting how a message is actually handed off (native SMTP today,
- * future providers later). `MailService.sendEmail` resolves one `EmailMethod`
+ * Seam abstracting how a message is actually handed off (native SMTP, or
+ * a Pidgey through `PidgeyEmailMethod`). `MailService.sendEmail` resolves one `EmailMethod`
  * by name from the registry `MailModule` provides and delegates delivery to
  * it once email is known to be enabled.
  */
@@ -46,8 +46,8 @@ export interface EmailMethod {
 }
 
 /**
- * The only registered {@link EmailMethod} today: delivery through the
- * injected nodemailer `Transporter`. Preserves the exact accepted/rejected
+ * The `native` {@link EmailMethod}: delivery through the injected nodemailer
+ * `Transporter`. Preserves the exact accepted/rejected
  * handling that used to live inline in `MailService`.
  */
 export class NativeEmailMethod implements EmailMethod {

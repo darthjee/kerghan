@@ -190,6 +190,7 @@ export class MailService {
         subject: params.subject,
         method,
         reason,
+        ...this.#errorFields(err),
       });
       throw err;
     }
@@ -228,6 +229,15 @@ export class MailService {
     if (this.#hasNewline(params.to) || this.#hasNewline(params.subject) || this.#hasNewline(from)) {
       throw new Error('mail: header field contains a newline');
     }
+  }
+
+  // Diagnostic fields of a delivery error, picked one by one: the error object
+  // and its `body` must never reach the log.
+  #errorFields(err: unknown): Record<string, unknown> {
+    const source = (err ?? {}) as Record<string, unknown>;
+    const names = ['code', 'statusCode', 'possiblySent'].filter((name) => source[name] !== undefined);
+
+    return Object.fromEntries(names.map((name) => [name, source[name]]));
   }
 
   #hasNewline(value: string): boolean {
