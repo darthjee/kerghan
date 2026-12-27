@@ -1,6 +1,7 @@
 import type { DataSource, EntityManager } from 'typeorm';
 import type { LoggerService } from '../../core/logger.service.js';
 import type { IssueDependencyStore } from '../issue-dependency-store.js';
+import { IssueLabelStore } from '../issue-label-store.js';
 import { IssuesEventsListener } from '../issues-events.listener.js';
 
 // The same subqueries `USER_ISSUE_IDS` builds in the real listener, duplicated here only for the double below.
@@ -30,6 +31,7 @@ function build(transaction: jest.Mock): { listener: IssuesEventsListener; error:
     { transaction } as unknown as DataSource,
     { error } as unknown as LoggerService,
     fakeDependencies(),
+    new IssueLabelStore({} as never),
   );
 
   return { listener, error };
@@ -47,7 +49,7 @@ describe('IssuesEventsListener.onUserDeleted', () => {
 
     expect(statements.map((sql) => sql.match(/(?:FROM|DELETE FROM) (\w+)/)?.[1])).toEqual([
       'issues_projects', 'issues', 'issues_dependencies', 'issues_github_links', 'issues_pending_writes',
-      'issues_pending_writes', 'issues_github_links', 'issues_dependencies', 'issues', 'issues_projects',
+      'issues_pending_writes', 'issues_github_links', 'issues_dependencies', 'issues_labels', 'issues', 'issues_projects',
     ]);
     expect(statements.slice(0, 5).every((sql) => sql.endsWith('FOR UPDATE'))).toBe(true);
     expect(statements.slice(5).every((sql) => sql.startsWith('DELETE'))).toBe(true);

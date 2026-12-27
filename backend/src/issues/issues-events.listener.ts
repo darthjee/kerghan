@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { DataSource, type EntityManager } from 'typeorm';
 import { IssueDependencyStore } from './issue-dependency-store.js';
+import { IssueLabelStore } from './issue-label-store.js';
 import { USER_DELETED, UserDeletedEvent } from '../auth/events/user-deleted.event.js';
 import { LoggerService } from '../core/logger.service.js';
 
@@ -23,15 +24,17 @@ export class IssuesEventsListener {
    * @param {DataSource} dataSource - The connection (transactions).
    * @param {LoggerService} logger - Safe-field logs only.
    * @param {IssueDependencyStore} dependencies - The dependency-edge cascade of the user's issues.
+   * @param {IssueLabelStore} labels - The label cascade of the user's issues.
    */
   constructor(
     private readonly dataSource: DataSource,
     private readonly logger: LoggerService,
     private readonly dependencies: IssueDependencyStore,
+    private readonly labels: IssueLabelStore,
   ) {}
 
   /**
-   * Deletes every Issues row of a deleted user (markers, links, dependency edges, issues and
+   * Deletes every Issues row of a deleted user (markers, links, dependency edges, labels, issues and
    * projects, soft-deleted ones included) in one transaction. Never throws: a failure is logged
    * at error level with the user id and the error class only, and never blocks the user deletion.
    * @param {UserDeletedEvent} event - `{ userId }`.
@@ -47,6 +50,7 @@ export class IssuesEventsListener {
         await manager.query(`DELETE FROM issues_pending_writes WHERE link_id IN (${USER_LINK_IDS})`, [userId]);
         await manager.query('DELETE FROM issues_github_links WHERE user_id = ?', [userId]);
         await this.dependencies.deleteForUserIssues(manager, userId);
+        await this.labels.deleteForUserIssues(manager, userId);
         await manager.query(`DELETE FROM issues WHERE project_id IN (${USER_PROJECT_IDS})`, [userId]);
         await manager.query('DELETE FROM issues_projects WHERE user_id = ?', [userId]);
       });

@@ -13,6 +13,7 @@ import { IssueDependencySyncStore } from './issue-dependency-sync-store.js';
 import { IssueDependencySync } from './issue-dependency-sync.js';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
 import { IssueGithubReader } from './issue-github-reader.js';
+import { IssueLabelStore } from './issue-label-store.js';
 import { IssueLinkPresenter } from './issue-link-presenter.js';
 import { IssueLinkRateLimiter } from './issue-link-rate-limiter.js';
 import { IssueLinkStore } from './issue-link-store.js';
@@ -76,6 +77,7 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueSyncStatus,
   IssueDependencySyncStore,
   IssueGithubReader,
+  IssueLabelStore,
   IssueLinkStore,
   IssueLinkWriter,
   IssueLinksService,
@@ -109,8 +111,8 @@ export const ISSUES_PROVIDERS: Provider[] = [
  * The Issues module — always-on (imported directly into `AppModule`, so its `user.deleted`
  * listener exists at boot): projects and the Kerghan issues that belong to them, each issue
  * optionally linked to one GitHub issue (see `docs/agents/modules/issues.md`). Owns tables
- * `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes` and
- * `issues_dependencies`; every `*_id` is a logical FK only. Its controllers are
+ * `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes`,
+ * `issues_dependencies` and `issues_labels`; every `*_id` is a logical FK only. Its controllers are
  * `ProjectsController` (the Projects API), `IssuesController` (the Issues API),
  * `IssueLinksController` (the GitHub link and sync-trigger routes),
  * `IssueDependenciesController` (the "blocked by" dependency routes) and `IssueSearchController`

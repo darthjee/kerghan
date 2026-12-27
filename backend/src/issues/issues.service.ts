@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
-import { normalizeBody } from './dto/issue-fields.js';
 import type { Issue } from './entities/issue.entity.js';
 import { IssueBulkState } from './issue-bulk-state.js';
+import { changesOf } from './issue-changes.js';
 import { IssueDependencyCounts } from './issue-dependency-counts.js';
 import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
 import { issueEditRateLimited, issueLinked, issuesLimitReached } from './issue-http-errors.js';
+import { IssueLabelStore } from './issue-label-store.js';
 import { IssueLinkPresenter } from './issue-link-presenter.js';
 import { IssueMarkers } from './issue-markers.js';
 import {
@@ -18,7 +19,7 @@ import {
   type IssueListingResponse,
   type IssueResponse,
 } from './issue-response.js';
-import { type IssueChanges, IssueStore } from './issue-store.js';
+import { IssueStore } from './issue-store.js';
 import { IssueSyncTrigger } from './issue-sync-trigger.js';
 import { IssuesAccess } from './issues-access.js';
 import { IssuesConfig } from './issues-config.js';
@@ -61,6 +62,7 @@ export class IssuesService {
    * @param {IssueBulkState} bulk - The bulk close/reopen flow.
    * @param {IssueDependencyCounts} dependencyCounts - The additive `blockedByCount`/`blockingCount`.
    * @param {IssueDependencyStore} dependencies - The issue-delete cascade of `issues_dependencies`.
+   * @param {IssueLabelStore} labels - The issue's labels.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -76,6 +78,7 @@ export class IssuesService {
     private readonly bulk: IssueBulkState,
     private readonly dependencyCounts: IssueDependencyCounts,
     private readonly dependencies: IssueDependencyStore,
+    private readonly labels: IssueLabelStore,
   ) {}
 
   /**
@@ -210,6 +213,7 @@ export class IssuesService {
 
       await this.dependencies.lockForIssue(manager, issue.id);
       await this.dependencies.deleteForIssue(manager, issue.id);
+      await this.labels.deleteForIssue(manager, issue.id);
       await this.store.delete(manager, issue.id);
     });
 
@@ -278,20 +282,4 @@ export class IssuesService {
 
     return issueResponse(issue, links.get(issue.id), counts);
   }
-}
-
-/**
- * The fields of an edit that differ from the stored ones; an absent field is ignored.
- * @param {Issue} issue - The stored issue.
- * @param {EditIssueInput} input - The validated input.
- * @returns {IssueChanges | null} The changes, or `null` when there is nothing to write.
- */
-function changesOf(issue: Issue, input: EditIssueInput): IssueChanges | null {
-  const changes: IssueChanges = {};
-
-  if (input.title !== undefined && input.title !== issue.title) changes.title = input.title;
-  if (input.body !== undefined && normalizeBody(input.body) !== issue.body) changes.body = normalizeBody(input.body);
-  if (input.state !== undefined && input.state !== issue.state) changes.state = input.state;
-
-  return Object.keys(changes).length === 0 ? null : changes;
 }
