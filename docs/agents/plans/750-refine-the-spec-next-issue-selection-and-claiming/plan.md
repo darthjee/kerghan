@@ -11,7 +11,7 @@ spec, keep the other parts and the hub consistent, and move the hub to `Ready`.
 of them; it is the text to fold into the spec. This is the last enhancement (#748 and #749 are
 closed).
 
-Spec: [Spec: Next workable issue](../../specs/next-workable-issue/specs.md)
+Spec: [Spec: Next workable issue](docs/agents/specs/next-workable-issue/specs.md)
 Spec revision: `sha256:6f9316f2d54a4ff98604e859bd7c8fbf678540b8c252d38553e36493c83fa495`
 The spec wins on technical detail; the issue on scope.
 
