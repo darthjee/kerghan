@@ -35,6 +35,10 @@ export interface GithubRead {
   kind: 'read';
   /** GitHub's values (G); the base itself after a `304`. */
   remote: IssueValues;
+  /** GitHub's label names; the base ones after a `304`. */
+  remoteLabels: string[];
+  /** Whether GitHub was actually read (a `200`), not assumed equal to the base (a `304`). */
+  fresh: boolean;
   /** GitHub's `updated_at` (E7). */
   remoteUpdatedAt: Date;
   /** The `GET`'s `updated_at` as stored (the stored one after a `304`). */
@@ -50,7 +54,7 @@ const EPOCH = new Date(0);
 /**
  * The read side of one candidate's attempt: the conditional `GET`, the handling of a rename
  * (E65), the E22 probe and the classification of every failure of a `GET` or `PATCH`. It makes
- * `GET` calls only: the one `PATCH` lives in the issues sync service. Logs carry the link id, the
+ * `GET` calls only: the writes are bound in the issues sync service. Logs carry the link id, the
  * integration id and the result kind only.
  */
 @Injectable()
@@ -82,6 +86,8 @@ export class IssueSyncGithub {
       return {
         kind: 'read',
         remote: subject.base,
+        remoteLabels: subject.baseLabels,
+        fresh: false,
         remoteUpdatedAt: subject.githubUpdatedAt ?? EPOCH,
         githubUpdatedAt: subject.githubUpdatedAt,
         etag: subject.etag,
@@ -94,6 +100,8 @@ export class IssueSyncGithub {
     return {
       kind: 'read',
       remote: githubValues(got.issue),
+      remoteLabels: got.issue.labels,
+      fresh: true,
       remoteUpdatedAt: got.issue.updatedAt,
       githubUpdatedAt: wholeSeconds(got.issue.updatedAt),
       etag: got.etag,

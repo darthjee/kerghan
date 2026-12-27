@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { DataSource } from 'typeorm';
+import { labelKey } from '../../../core/label-key.js';
 import { seedIntegration, seedUser } from '../../../repositories/tests/support/two-user-baseline.js';
 import { IssueDependency } from '../../entities/issue-dependency.entity.js';
 import { IssueGithubLink } from '../../entities/issue-github-link.entity.js';
+import { IssueLabel } from '../../entities/issue-label.entity.js';
 import { IssuePendingWrite } from '../../entities/issue-pending-write.entity.js';
 import { Issue, type IssueState } from '../../entities/issue.entity.js';
 import { IssuesProject } from '../../entities/issues-project.entity.js';
@@ -111,6 +113,8 @@ export interface LinkSeed {
   githubUpdatedAt?: Date | null;
   /** The base snapshot (default: copied from the issue), for a link whose base differs from the issue. */
   base?: { title?: string; body?: string | null; state?: IssueState };
+  /** The base label snapshot (default `null`, the empty set). */
+  baseLabels?: string[] | null;
 }
 
 /**
@@ -134,6 +138,7 @@ export async function seedLink(ds: DataSource, seed: LinkSeed): Promise<{ id: nu
     baseTitle: base.title,
     baseBody: base.body,
     baseState: base.state,
+    baseLabels: seed.baseLabels ?? null,
     githubUpdatedAt: seed.githubUpdatedAt ?? null,
     lastSyncedAt: seed.lastSyncedAt ?? null,
     etag: seed.etag ?? null,
@@ -197,6 +202,19 @@ export async function seedDependency(ds: DataSource, seed: DependencySeed): Prom
   }));
 
   return { id: saved.id };
+}
+
+/**
+ * Inserts labels of an issue.
+ * @param ds - The data source.
+ * @param issueId - The internal id of the issue.
+ * @param names - The label names.
+ * @returns Resolves once inserted.
+ */
+export async function seedLabels(ds: DataSource, issueId: number, ...names: string[]): Promise<void> {
+  const repository = ds.getRepository(IssueLabel);
+
+  await repository.save(names.map((name) => repository.create({ issueId, name, nameKey: labelKey(name), createdAt: SEED_TIME })));
 }
 
 /** The intruder's ids, so a spec can assert that every one of his rows is untouched. */

@@ -1,8 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import type { Issue } from './entities/issue.entity.js';
 import type { IssuesProject } from './entities/issues-project.entity.js';
-import { IssueDependencyCounts } from './issue-dependency-counts.js';
 import { IssueDependencyRemovalQueue } from './issue-dependency-removal-queue.js';
 import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueGithubReader, type LinkReadOutcome } from './issue-github-reader.js';
@@ -16,12 +14,12 @@ import {
   issueNotLinked,
   issueUnlinkHasUnsentChanges,
 } from './issue-link-http-errors.js';
-import { IssueLinkPresenter } from './issue-link-presenter.js';
 import { IssueLinkRateLimiter } from './issue-link-rate-limiter.js';
 import { IssueLinkStore } from './issue-link-store.js';
 import { IssueLinkWriter, type LinkTarget } from './issue-link-writer.js';
 import { IssueMarkers } from './issue-markers.js';
-import { issueResponse, type IssueResponse } from './issue-response.js';
+import { IssuePresenter } from './issue-presenter.js';
+import type { IssueResponse } from './issue-response.js';
 import { IssueStore } from './issue-store.js';
 import { IssueSyncTrigger } from './issue-sync-trigger.js';
 import { IssuesAccess } from './issues-access.js';
@@ -60,11 +58,10 @@ export class IssueLinksService {
    * @param {IssueLinkStore} links - The link queries.
    * @param {IssueMarkers} markers - The marker cleanup of unlink.
    * @param {IssueStore} issues - The cap count of the pre-check.
-   * @param {IssueLinkPresenter} presenter - Builds the `link` member of the response.
+   * @param {IssuePresenter} presenter - Builds the issue objects of the responses.
    * @param {RepositoriesService} repositories - The project's repository summary.
    * @param {IssuesConfig} config - Supplies `maxIssuesPerProject`.
    * @param {DataSource} dataSource - Opens the unlink transaction.
-   * @param {IssueDependencyCounts} dependencyCounts - The additive `blockedByCount`/`blockingCount`.
    * @param {IssueDependencyStore} dependencies - The dependency backfill scan of a new link (sync, Step 3).
    * @param {IssueSyncTrigger} syncTrigger - The after-commit hook of a bumped marker.
    * @param {Clock} clock - The time source of the backfill's marker bump.
@@ -79,11 +76,10 @@ export class IssueLinksService {
     private readonly links: IssueLinkStore,
     private readonly markers: IssueMarkers,
     private readonly issues: IssueStore,
-    private readonly presenter: IssueLinkPresenter,
+    private readonly presenter: IssuePresenter,
     private readonly repositories: RepositoriesService,
     private readonly config: IssuesConfig,
     private readonly dataSource: DataSource,
-    private readonly dependencyCounts: IssueDependencyCounts,
     private readonly dependencies: IssueDependencyStore,
     private readonly syncTrigger: IssueSyncTrigger,
     private readonly clock: Clock,
@@ -154,7 +150,7 @@ export class IssueLinksService {
 
     this.removals.discardForIssue(issue.id);
 
-    return { issue: issueResponse(issue, undefined, await this.dependencyCounts.forIssue(issue.id)), droppedUnsentChanges };
+    return { issue: await this.presenter.present(issue), droppedUnsentChanges };
   }
 
   /**
@@ -179,7 +175,7 @@ export class IssueLinksService {
 
     await this.#backfillDependencies(issue.id);
 
-    return this.#respond(issue);
+    return this.presenter.present(issue);
   }
 
   /**
@@ -271,20 +267,6 @@ export class IssueLinksService {
 
         return outcome;
     }
-  }
-
-  /**
-   * The issue object, with its link read once.
-   * @param {Issue} issue - The stored issue.
-   * @returns {Promise<IssueResponse>} The wire shape.
-   */
-  async #respond(issue: Issue): Promise<IssueResponse> {
-    const [links, counts] = await Promise.all([
-      this.presenter.forIssues([issue.id]),
-      this.dependencyCounts.forIssue(issue.id),
-    ]);
-
-    return issueResponse(issue, links.get(issue.id), counts);
   }
 }
 

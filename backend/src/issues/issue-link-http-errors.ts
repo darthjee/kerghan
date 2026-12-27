@@ -9,6 +9,8 @@ import { ErrorCodes } from '../core/error-codes.js';
 
 /** The fields an attach may overwrite, in the order `meta.differences` lists them. */
 export type AttachDifference = 'title' | 'body' | 'state';
+/** What an attach reports as differing: the synced fields, and the label set (never its names). */
+export type AttachReplacement = AttachDifference | 'labels';
 
 /** Why the integration chosen for a repository cannot be used. */
 export type CredentialUnusableReason = 'no_credential' | 'credential_invalid' | 'forbidden';
@@ -51,11 +53,11 @@ export function issueAlreadyLinked(): ConflictException {
 
 /**
  * 409 `ISSUE_ATTACH_CONFIRMATION_REQUIRED`: the attach would replace values and was not confirmed.
- * @param {AttachDifference[]} differences - The fields that differ, in the order title, body, state.
+ * @param {AttachReplacement[]} differences - The fields that differ, in the order title, body, state, labels.
  * @param {string} updatedAt - The issue's `updatedAt` as an ISO string with milliseconds.
  * @returns {ConflictException} The exception.
  */
-export function issueAttachConfirmationRequired(differences: AttachDifference[], updatedAt: string): ConflictException {
+export function issueAttachConfirmationRequired(differences: AttachReplacement[], updatedAt: string): ConflictException {
   return new ConflictException({
     code: ErrorCodes.ISSUE_ATTACH_CONFIRMATION_REQUIRED,
     message: "Attaching replaces this issue's values",

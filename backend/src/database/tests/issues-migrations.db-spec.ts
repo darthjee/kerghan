@@ -4,12 +4,14 @@ import { IssuesCreateIssuesProjects20261120120027 } from '../migrations/20261120
 import { IssuesCreateIssues20261120120028 } from '../migrations/20261120120028-issues-create-issues.js';
 import { IssuesCreateIssuesGithubLinks20261120120029 } from '../migrations/20261120120029-issues-create-issues-github-links.js';
 import { IssuesCreateIssuesPendingWrites20261120120030 } from '../migrations/20261120120030-issues-create-issues-pending-writes.js';
+import { IssuesCreateIssuesLabels20261227120033 } from '../migrations/20261227120033-issues-create-issues-labels.js';
 
 const MIGRATIONS: Array<[string, MigrationInterface]> = [
   ['issues_projects', new IssuesCreateIssuesProjects20261120120027()],
   ['issues', new IssuesCreateIssues20261120120028()],
   ['issues_github_links', new IssuesCreateIssuesGithubLinks20261120120029()],
   ['issues_pending_writes', new IssuesCreateIssuesPendingWrites20261120120030()],
+  ['issues_labels', new IssuesCreateIssuesLabels20261227120033()],
 ];
 
 async function indexesOf(table: string): Promise<Array<{ name: string; unique: boolean; columns: string }>> {

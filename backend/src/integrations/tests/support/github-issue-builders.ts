@@ -39,6 +39,7 @@ export function githubIssue(attributes: Partial<GithubIssue> = {}): GithubIssue 
     state: attributes.state ?? 'open',
     updatedAt: attributes.updatedAt ?? new Date('2026-01-01T00:00:00Z'),
     isPullRequest: attributes.isPullRequest ?? false,
+    labels: attributes.labels ?? [],
   };
 }
 

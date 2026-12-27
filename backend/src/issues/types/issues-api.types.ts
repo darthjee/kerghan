@@ -48,6 +48,8 @@ export interface CreateIssueInput {
   title: string;
   body: string | null;
   state: IssueState;
+  /** The label set; absent means none. */
+  labels?: string[];
 }
 
 /** Edit's input: an absent member is left as it is; `body: null` clears it. */
@@ -55,6 +57,8 @@ export interface EditIssueInput {
   title?: string;
   body?: string | null;
   state?: IssueState;
+  /** Replaces the whole label set. */
+  labels?: string[];
 }
 
 /** Import's input: the GitHub issue number to import into the project. */

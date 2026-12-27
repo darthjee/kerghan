@@ -132,6 +132,7 @@ describe('IssuesService#list / #show (real MySQL)', () => {
         link: null,
         blockedByCount: 0,
         blockingCount: 0,
+        labels: [],
       });
     });
 

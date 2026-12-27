@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { IssueDependencyStore } from './issue-dependency-store.js';
+import { IssueLabelStore } from './issue-label-store.js';
 
 const PROJECT_ISSUE_IDS = 'SELECT id FROM issues WHERE project_id = ?';
 const PROJECT_LINK_IDS = `SELECT id FROM issues_github_links WHERE issue_id IN (${PROJECT_ISSUE_IDS})`;
 
 /**
- * The queries over a project's issues, links, markers and dependency edges that its repository
+ * The queries over a project's issues, links, markers, dependency edges and labels that its repository
  * change and its deletion need (`docs/agents/modules/issues/data-model.md#cleanup`). Every one is
  * scoped by the project's internal id and runs inside the caller's transaction, after the caller
  * took the project row lock (the lock order: projects, issues, dependencies, links, markers).
@@ -15,8 +16,12 @@ const PROJECT_LINK_IDS = `SELECT id FROM issues_github_links WHERE issue_id IN (
 export class ProjectLinks {
   /**
    * @param {IssueDependencyStore} dependencies - The dependency-edge cascade of a project's issues.
+   * @param {IssueLabelStore} labels - The label cascade of a project's issues.
    */
-  constructor(private readonly dependencies: IssueDependencyStore) {}
+  constructor(
+    private readonly dependencies: IssueDependencyStore,
+    private readonly labels: IssueLabelStore,
+  ) {}
 
   /**
    * How many of the project's issues are linked to a GitHub issue.
@@ -52,6 +57,7 @@ export class ProjectLinks {
     await manager.query(`DELETE FROM issues_pending_writes WHERE link_id IN (${PROJECT_LINK_IDS})`, [projectId]);
     await manager.query(`DELETE FROM issues_github_links WHERE issue_id IN (${PROJECT_ISSUE_IDS})`, [projectId]);
     await this.dependencies.deleteForProjectIssues(manager, projectId);
+    await this.labels.deleteForProjectIssues(manager, projectId);
     await manager.query('DELETE FROM issues WHERE project_id = ?', [projectId]);
 
     return unsent;

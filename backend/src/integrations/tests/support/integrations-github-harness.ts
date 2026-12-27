@@ -13,6 +13,7 @@ import { GithubAuthenticatedRunner } from '../../github-authenticated-runner.js'
 import { GithubDependencyClientService } from '../../github-dependency-client.service.js';
 import { GithubInstallationTokenCache } from '../../github-installation-token-cache.js';
 import { GithubIssueClientService } from '../../github-issue-client.service.js';
+import { GithubLabelClientService } from '../../github-label-client.service.js';
 import { GithubRepoClientService } from '../../github-repo-client.service.js';
 import { GithubUnauthenticatedBudget } from '../../github-unauthenticated-budget.js';
 import type { IntegrationStatus, IntegrationType } from '../../integration-enums.js';
@@ -126,11 +127,12 @@ export function buildGithubServices(repo: unknown, clock: FakeClock, logger: unk
   const githubApp = new GithubAppRepoCaller(client, tokens, store, clock, log, enabledGithubAppConfig());
   const issueClient = new GithubIssueClientService(clock);
   const dependencyClient = new GithubDependencyClientService(clock);
+  const labelClient = new GithubLabelClientService(clock);
   const runner = new GithubAuthenticatedRunner(store, encryption, registry, githubApp, clock, log);
 
   return {
     service: new IntegrationsGithubService(store, runner, client, issueClient, dependencyClient, budget, clock),
-    writer: new IntegrationsGithubIssueWriter(runner, issueClient, dependencyClient),
+    writer: new IntegrationsGithubIssueWriter(runner, issueClient, dependencyClient, labelClient),
     issueClient, dependencyClient, client, store, encryption, tokens, budget, enabled,
   };
 }

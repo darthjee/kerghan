@@ -12,7 +12,8 @@ export type StopReason =
   | 'repository_unavailable'
   | 'credential'
   | 'gone'
-  | 'retries_exhausted';
+  | 'retries_exhausted'
+  | 'validation_failed';
 
 /** What one reconcile came to (`docs/agents/modules/issues/sync.md#job`): the job maps it. */
 export type ReconcileOutcome =
@@ -58,7 +59,7 @@ export class IssueSyncStatus {
   async fail(linkId: number, reason: SyncFailureReason): Promise<ReconcileOutcome> {
     await this.dataSource.transaction((manager) => this.links.markSyncFailed(manager, linkId, reason, stampOf(this.clock)));
 
-    return stopped(reason === 'retries_exhausted' ? 'retries_exhausted' : 'credential');
+    return stopped(reason === 'retries_exhausted' || reason === 'validation_failed' ? reason : 'credential');
   }
 
   /**

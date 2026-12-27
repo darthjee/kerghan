@@ -183,6 +183,52 @@ describe('IntegrationsGithubIssueWriter', () => {
     });
   });
 
+  describe('label writes', () => {
+    it('adds and removes with the stored token, minting a github_app token with { issues: write } only', async () => {
+      const row = await harness.seed({ type: 'github_app' });
+
+      fetchMock().mockResolvedValueOnce(minted());
+      fetchMock().mockResolvedValueOnce(jsonResponse(200, [{ name: 'a' }])).mockResolvedValueOnce(jsonResponse(200, []));
+
+      expect(await harness.writer.addLabels(USER, row.id, REPO, NUMBER, ['a'])).toEqual({ kind: 'ok', labels: ['a'] });
+      expect(await harness.writer.removeLabel(USER, row.id, REPO, NUMBER, 'b')).toEqual({ kind: 'ok' });
+
+      const [mint, post, remove] = fetchCalls();
+
+      expect(mint.init.body).toBe('{"permissions":{"issues":"write"}}');
+      expect([post.init.method, post.init.body]).toEqual(['POST', '{"labels":["a"]}']);
+      expect(remove.init.method).toBe('DELETE');
+      expect([post, remove].map(({ headers }) => headers.Authorization)).toEqual(Array(2).fill(`Bearer ${CANARY_INSTALLATION_TOKEN}`));
+    });
+
+    it.each([[[]], [['']], [[7]], ['a']])('refuses the names %j with no load and no fetch', (names) => {
+      const load = jest.spyOn(harness.store, 'findOwnedById');
+
+      expect(() => harness.writer.addLabels(USER, 1, REPO, NUMBER, names as never)).toThrow(TypeError);
+      expect(() => harness.writer.removeLabel(USER, 1, REPO, NUMBER, '')).toThrow(TypeError);
+      expect(load).not.toHaveBeenCalled();
+      expect(fetchCalls()).toHaveLength(0);
+    });
+
+    it.each(['.', '..'])('answers unprocessable for %j with no call', async (name) => {
+      const row = await harness.seed();
+
+      expect(await harness.writer.removeLabel(USER, row.id, REPO, NUMBER, name)).toEqual({ kind: 'unprocessable' });
+      expect(fetchCalls()).toHaveLength(0);
+    });
+
+    it('answers integration_unusable for a foreign integration, and logs no label name', async () => {
+      const foreign = await harness.seed({ userId: 2 });
+      const row = await harness.seed();
+
+      replyOnce(fetchMock(), forbidden());
+
+      expect(await harness.writer.addLabels(USER, foreign.id, REPO, NUMBER, ['a'])).toEqual({ kind: 'integration_unusable', reason: 'missing' });
+      expect(await harness.writer.removeLabel(USER, row.id, REPO, NUMBER, 'CANARYcanaryLABEL')).toEqual({ kind: 'forbidden' });
+      expect(JSON.stringify(Object.values(harness.logger).flatMap((mock) => mock.mock.calls))).not.toContain('CANARYcanary');
+    });
+  });
+
   describe('logs', () => {
     it('carry only safe fields: no title, body, URL or token', async () => {
       const row = await harness.seed();

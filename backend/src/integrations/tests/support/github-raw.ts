@@ -49,7 +49,7 @@ export function rawIssue(issue: GithubIssue, repo: Pick<GithubIssueRepo, 'owner'
     updated_at: issue.updatedAt.toISOString(),
     repository_url: `https://api.github.com/repos/${repo.owner}/${repo.name}`,
     user: { login: 'discarded', id: 1 },
-    labels: [],
+    labels: issue.labels.map((name, index) => ({ id: index + 1, name, color: 'ededed' })),
     ...(issue.isPullRequest ? { pull_request: { url: 'https://api.github.com/discarded' } } : {}),
   };
 }

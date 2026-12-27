@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 import type { IssueValues } from './github-values.js';
+import { applyLabels, emptyDelta, hasChanges, type LabelDelta } from './issue-label-merge.js';
+import { IssueLabelStore } from './issue-label-store.js';
 import { IssueLinkStore } from './issue-link-store.js';
 import { IssueMarkers } from './issue-markers.js';
 import { IssueStore } from './issue-store.js';
@@ -14,7 +16,9 @@ export interface CommitPlan {
   baseValues: Partial<IssueValues>;
   /** GitHub's values for the pulled fields; written to the issue and the base only while the marker revision is unchanged. */
   pulled: Partial<IssueValues>;
-  /** Whether a `PATCH` was sent (it nulls the stored `ETag`). */
+  /** The label changes, as `baseValues` and `pulled` are for the fields. */
+  labels?: { agreed: LabelDelta; pulled: LabelDelta };
+  /** Whether a write was sent (it nulls the stored `ETag`). */
   pushed: boolean;
   /** The `PATCH` response's `updated_at`, else the `GET`'s (the stored one after a `304`). */
   githubUpdatedAt: Date | null;
@@ -22,6 +26,19 @@ export interface CommitPlan {
   etag: string | null;
   /** A dependency is still owed to GitHub: the marker stays (`specs/issue-dependencies/sync.md`). */
   keepMarker?: boolean;
+  /** A write failed: what was sent is committed, but the link does not leave `sync_failed`. */
+  partial?: boolean;
+}
+
+/** What the commit does to one link: the plan, and what still holds of it. */
+interface CommitWrite {
+  subject: SyncSubject;
+  plan: CommitPlan;
+  /** The locked link's `base_labels`. */
+  baseLabels: string[];
+  /** Whether the marker revision is still the one the job read. */
+  unchanged: boolean;
+  clearFailure: boolean;
 }
 
 /** How a commit ended: `requeue` when the marker was bumped meanwhile (T6). */
@@ -41,6 +58,7 @@ export class IssueSyncCommit {
    * @param {IssueLinkStore} links - Locks the link and writes the sync effects.
    * @param {IssueMarkers} markers - Locks the marker and compare-and-clears it.
    * @param {Clock} clock - The time source of the timestamps.
+   * @param {IssueLabelStore} labels - Writes the pulled labels.
    */
   constructor(
     private readonly dataSource: DataSource,
@@ -48,6 +66,7 @@ export class IssueSyncCommit {
     private readonly links: IssueLinkStore,
     private readonly markers: IssueMarkers,
     private readonly clock: Clock,
+    private readonly labels: IssueLabelStore,
   ) {}
 
   /**
@@ -60,7 +79,9 @@ export class IssueSyncCommit {
   apply(subject: SyncSubject, plan: CommitPlan): Promise<CommitResult> {
     return this.dataSource.transaction(async (manager) => {
       if (await this.issues.lockById(manager, subject.issueId) === null) return 'done';
-      if (await this.links.lockForCommit(manager, subject.linkId) === null) return 'done';
+      const link = await this.links.lockForCommit(manager, subject.linkId);
+
+      if (link === null) return 'done';
 
       const read = subject.marker?.revision ?? null;
       const current = await this.#currentRevision(manager, subject.linkId);
@@ -68,7 +89,9 @@ export class IssueSyncCommit {
       const unchanged = current === read;
       const settled = unchanged && await this.#settleMarker(manager, subject.linkId, read, plan.keepMarker === true);
 
-      await this.#write(manager, subject, plan, unchanged, settled);
+      const clearFailure = settled && plan.partial !== true;
+
+      await this.#write(manager, { subject, plan, baseLabels: link.baseLabels ?? [], unchanged, clearFailure });
 
       return !unchanged && current !== null ? 'requeue' : 'done';
     });
@@ -98,27 +121,49 @@ export class IssueSyncCommit {
   }
 
   /**
-   * Writes the pulled fields (only while unchanged) and the link's sync effects.
+   * Writes the pulled fields and labels (only while unchanged) and the link's sync effects.
    * @param {EntityManager} manager - The commit transaction's manager.
-   * @param {SyncSubject} subject - What the job read.
-   * @param {CommitPlan} plan - What to commit.
-   * @param {boolean} unchanged - Whether the marker revision is still the one the job read.
-   * @param {boolean} clearFailure - Whether the link leaves `sync_failed`.
+   * @param {CommitWrite} write - What to commit and what still holds of it.
    * @returns {Promise<void>}
    */
-  async #write(manager: EntityManager, subject: SyncSubject, plan: CommitPlan, unchanged: boolean, clearFailure: boolean): Promise<void> {
+  async #write(manager: EntityManager, write: CommitWrite): Promise<void> {
+    const { subject, plan, unchanged, clearFailure } = write;
     const pulled = unchanged ? plan.pulled : {};
+    const pulledLabels = (unchanged ? plan.labels?.pulled : undefined) ?? emptyDelta();
+    const agreedLabels = plan.labels?.agreed ?? emptyDelta();
 
-    if (Object.keys(pulled).length > 0) await this.issues.update(manager, subject.issueId, pulled, this.clock.now());
+    await this.#writeIssue(manager, subject.issueId, pulled, pulledLabels);
 
     await this.links.recordSync(manager, subject.linkId, {
       base: { ...plan.baseValues, ...pulled },
+      ...(hasChanges(agreedLabels) || hasChanges(pulledLabels)
+        ? { baseLabels: applyLabels(write.baseLabels, agreedLabels, pulledLabels) }
+        : {}),
       githubUpdatedAt: plan.githubUpdatedAt,
       etag: keepsEtag(plan, unchanged) ? plan.etag : null,
       // A failure belongs to an unsent write: only a cleared marker, or no marker at all, leaves it.
       clearFailure,
       now: stampOf(this.clock),
     });
+  }
+
+  /**
+   * @param {EntityManager} manager - The commit transaction's manager, holding the issue lock.
+   * @param {number} issueId - The issue's internal id.
+   * @param {Partial<IssueValues>} pulled - The pulled fields.
+   * @param {LabelDelta} labels - The pulled labels.
+   * @returns {Promise<void>}
+   */
+  async #writeIssue(manager: EntityManager, issueId: number, pulled: Partial<IssueValues>, labels: LabelDelta): Promise<void> {
+    if (Object.keys(pulled).length === 0 && !hasChanges(labels)) return;
+
+    if (hasChanges(labels)) {
+      const current = await this.labels.forIssue(issueId, manager);
+
+      await this.labels.replace(manager, issueId, applyLabels(current, labels), stampOf(this.clock));
+    }
+
+    await this.issues.update(manager, issueId, pulled, this.clock.now());
   }
 }
 
@@ -131,5 +176,7 @@ export class IssueSyncCommit {
  * @returns {boolean} `true` when the etag stays valid.
  */
 function keepsEtag(plan: CommitPlan, unchanged: boolean): boolean {
-  return !plan.pushed && (unchanged || Object.keys(plan.pulled).length === 0);
+  const pulls = Object.keys(plan.pulled).length > 0 || hasChanges(plan.labels?.pulled ?? emptyDelta());
+
+  return !plan.pushed && (unchanged || !pulls);
 }

@@ -25,6 +25,8 @@ export interface GithubIssue {
   updatedAt: Date;
   /** `true` when GitHub's object has a `pull_request` member. */
   isPullRequest: boolean;
+  /** The label names: no two share a `labelKey`, and none is too long to store. */
+  labels: string[];
 }
 
 /** The only fields the writer may send. */
@@ -72,6 +74,25 @@ export type DependencyFailure =
   | { kind: 'not_found' }
   | { kind: 'forbidden' }
   | { kind: 'unprocessable' };
+
+/** The failure kinds specific to the label writes. */
+export type LabelFailure =
+  | { kind: 'not_found' }
+  | { kind: 'gone' }
+  | { kind: 'forbidden' }
+  | { kind: 'unprocessable' };
+
+/** `addLabels`: `labels` are all the issue's label names after the write, as GitHub spells them. */
+export type AddLabelsResult =
+  | { kind: 'ok'; labels: string[] }
+  | LabelFailure
+  | RepoFailure;
+
+/** `removeLabel`. A `not_found` means the label is already off the issue. */
+export type RemoveLabelResult =
+  | { kind: 'ok' }
+  | LabelFailure
+  | RepoFailure;
 
 /** `getBlockedBy` (`GET /repos/{owner}/{name}/issues/{number}/dependencies/blocked_by`). */
 export type BlockedByResult =
