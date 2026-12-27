@@ -1,4 +1,5 @@
 import type { IssueState } from '../entities/issue.entity.js';
+import type { ImportView } from '../issue-import-view.js';
 import type { IssueResponse, IssuesPagination } from '../issue-response.js';
 
 /**
@@ -109,10 +110,24 @@ export interface RefreshIssueResponse {
   alreadyFresh: boolean;
 }
 
-/** T3's wire shape: how many reconciles were enqueued, and how many fresh links were skipped. */
+/** The bulk import start's wire shape. */
+export interface ImportResponse {
+  import: ImportView;
+}
+
+/** The bulk import status's wire shape: `null` when the project was never imported. */
+export interface ImportStatusResponse {
+  import: ImportView | null;
+}
+
+/**
+ * T3's wire shape: how many reconciles were enqueued, how many fresh links were skipped, and the
+ * project's import state.
+ */
 export interface RefreshProjectResponse {
   enqueued: number;
   skippedFresh: number;
+  import: ImportView | null;
 }
 
 /** T4's wire shape: the issue, after the reset. */

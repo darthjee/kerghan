@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import type { IssueGithubLink } from './entities/issue-github-link.entity.js';
 import type { Issue } from './entities/issue.entity.js';
 import type { IssuesProject } from './entities/issues-project.entity.js';
+import { IssueImportsService } from './issue-imports.service.js';
 import { issueLinkGone, issueNotLinked } from './issue-link-http-errors.js';
 import { IssueLinkStore } from './issue-link-store.js';
 import { IssueMarkers } from './issue-markers.js';
@@ -44,7 +45,7 @@ export function isFresh(hasMarker: boolean, lastSyncedAt: Date | null, now: Date
 /**
  * The manual sync triggers T2, T3 and T4 (`docs/agents/backend/routes/issues/github-link.md#trigger-routes`).
  * Each makes its refusals first, before any reset or enqueue, and never calls GitHub: it only
- * resets a failure and enqueues reconciles through the per-link dedupe. The `404`s come from
+ * resets a failure and enqueues reconciles through the per-link dedupe (T3 also starts the bulk import). The `404`s come from
  * `IssuesAccess`; the owner's own project and issue only.
  */
 @Injectable()
@@ -58,6 +59,7 @@ export class IssueSyncTriggersService {
    * @param {IssueReconcileQueue} queue - The deduplicating queue.
    * @param {Clock} clock - The time source (the fresh skip, the reset's `updated_at`).
    * @param {DataSource} dataSource - Opens the reads and the reset.
+   * @param {IssueImportsService} imports - Starts the project refresh's import.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -68,6 +70,7 @@ export class IssueSyncTriggersService {
     private readonly queue: IssueReconcileQueue,
     private readonly clock: Clock,
     private readonly dataSource: DataSource,
+    private readonly imports: IssueImportsService,
   ) {}
 
   /**
@@ -92,10 +95,11 @@ export class IssueSyncTriggersService {
 
   /**
    * T3: refreshes a project: one reconcile per non-`gone` link, oldest `last_synced_at` first,
-   * skipping the fresh links that have no marker. A project with no links answers zeros.
+   * skipping the fresh links that have no marker; then starts the import of the project's open
+   * GitHub issues. A project with no links answers zero counts.
    * @param {number} userId - The session's user.
    * @param {string} projectUuid - The project's public id.
-   * @returns {Promise<TriggerResult<RefreshProjectResponse>>} `202` and the two counts.
+   * @returns {Promise<TriggerResult<RefreshProjectResponse>>} `202`, the two counts and the import state.
    * @throws {NotFoundException} `NOT_FOUND` when no live project of this user has that uuid.
    * @throws {ConflictException} `PROJECT_HAS_NO_REPOSITORY` or `PROJECT_REPOSITORY_UNAVAILABLE`.
    */
@@ -115,7 +119,9 @@ export class IssueSyncTriggersService {
       else this.queue.enqueue(row.linkId);
     }
 
-    return { status: 202, body: { enqueued: rows.length - skippedFresh, skippedFresh } };
+    const importState = await this.imports.startForRefresh(userId, project);
+
+    return { status: 202, body: { enqueued: rows.length - skippedFresh, skippedFresh, import: importState } };
   }
 
   /**

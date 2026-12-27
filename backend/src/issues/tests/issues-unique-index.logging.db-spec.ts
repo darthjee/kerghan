@@ -28,7 +28,7 @@ const RUNS = [1, 2, 3];
 const LIMIT = 1000;
 
 /** Whether a route can provoke the index's duplicate. */
-const isProvocable = (index: string | undefined): boolean => !index?.endsWith('uuid') && index !== IMPORT_PROJECT_INDEX;
+const isProvocable = (index: string | undefined): boolean => !index?.endsWith('uuid');
 
 const statusOf = (response: request.Response): string => (response.status < 300 ? String(response.status) : String(response.body.error?.code ?? response.status));
 
@@ -67,6 +67,7 @@ describe('Issues unique-index duplicates are mapped and never logged (real MySQL
   const labels = (w: CanaryWorld, names: string[]) => call(w, `/projects/${w.project.uuid}/issues/${w.issue.uuid}/edit.json`, { labels: names });
   const create = (w: CanaryWorld, body: Record<string, unknown>) => call(w, '/projects/create.json', body);
 
+  const importOpen = (w: CanaryWorld) => call(w, `/projects/${w.project.uuid}/issues/import-open.json`);
   const unlink = (w: CanaryWorld) => call(w, `/projects/${w.project.uuid}/issues/${w.issue.uuid}/unlink.json`);
   /** Links the world's issue while its skip record already exists, so the unlink records it again. */
   const linkAlreadySkipped = async (w: CanaryWorld): Promise<void> => {
@@ -166,6 +167,10 @@ describe('Issues unique-index duplicates are mapped and never logged (real MySQL
         expect: ['200', '200'],
       },
       concurrent: { run: (w) => together([1, 2].map(() => () => labels(w, [DUPLICATE]))), expect: ['200', '200'] },
+    },
+    [IMPORT_PROJECT_INDEX]: {
+      sequential: { run: async (w) => [await importOpen(w), await importOpen(w)].map(statusOf), expect: ['202', '200'] },
+      concurrent: { run: (w) => together([1, 2].map(() => () => importOpen(w))), expect: ['200', '202'] },
     },
     [IMPORT_SKIP_INDEX]: {
       sequential: {

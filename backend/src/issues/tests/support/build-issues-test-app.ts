@@ -8,6 +8,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { FakeIssueDependenciesService } from './fake-issue-dependencies.service.js';
+import { FakeIssueImportsService } from './fake-issue-imports.service.js';
 import { FakeIssueLinksService } from './fake-issue-links.service.js';
 import { FakeIssueSearchService } from './fake-issue-search.service.js';
 import { FakeIssueSubIssuesService } from './fake-issue-sub-issues.service.js';
@@ -32,6 +33,8 @@ import { SESSION_LOOKUP } from '../../../core/session-lookup.js';
 import { createConsoleSpies, type ConsoleSpies } from '../../../core/tests/console-spies.test-support.js';
 import { IssueDependenciesController } from '../../issue-dependencies.controller.js';
 import { IssueDependenciesService } from '../../issue-dependencies.service.js';
+import { IssueImportsController } from '../../issue-imports.controller.js';
+import { IssueImportsService } from '../../issue-imports.service.js';
 import { IssueLinksController } from '../../issue-links.controller.js';
 import { IssueLinksService } from '../../issue-links.service.js';
 import { IssueSearchController } from '../../issue-search.controller.js';
@@ -51,6 +54,8 @@ export interface IssuesTestContext {
   issues: FakeIssuesService;
   /** The recording stand-in behind the GitHub link routes and the sync trigger routes. */
   links: FakeIssueLinksService;
+  /** The recording stand-in behind the bulk import routes. */
+  imports: FakeIssueImportsService;
   /** The recording stand-in behind the "blocked by" dependency routes. */
   dependencies: FakeIssueDependenciesService;
   /** The recording stand-in behind the parent/sub-issue routes. */
@@ -79,6 +84,7 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
   const projects = new FakeProjectsService();
   const issues = new FakeIssuesService();
   const links = new FakeIssueLinksService();
+  const imports = new FakeIssueImportsService();
   const dependencies = new FakeIssueDependenciesService();
   const search = new FakeIssueSearchService();
   const subIssues = new FakeIssueSubIssuesService();
@@ -96,12 +102,14 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
     controllers: [
       ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController,
       IssueSubIssuesController, IssueSearchController,
+      IssueImportsController,
     ],
     providers: [
       { provide: ProjectsService, useValue: projects },
       { provide: IssuesService, useValue: issues },
       { provide: IssueLinksService, useValue: links },
       { provide: IssueSyncTriggersService, useValue: links },
+      { provide: IssueImportsService, useValue: imports },
       { provide: IssueDependenciesService, useValue: dependencies },
       { provide: IssueSearchService, useValue: search },
       { provide: IssueSubIssuesService, useValue: subIssues },
@@ -147,6 +155,7 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
     projects,
     issues,
     links,
+    imports,
     dependencies,
     search,
     subIssues,

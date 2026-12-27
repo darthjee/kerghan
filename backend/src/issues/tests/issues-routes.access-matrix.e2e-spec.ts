@@ -43,7 +43,7 @@ describe('Issues routes access matrix (e2e)', () => {
     fake(row).failWith(row.method as never, error);
   };
   const send = (row: RouteRow, cookie?: string, body: Record<string, unknown> = row.body): request.Test => call(ctx.app, 'post', row.path, cookie).send(body);
-  const allCalls = () => [...ctx.projects.calls, ...ctx.issues.calls, ...ctx.links.calls, ...ctx.dependencies.calls, ...ctx.subIssues.calls, ...ctx.search.calls];
+  const allCalls = () => [...ctx.projects.calls, ...ctx.issues.calls, ...ctx.links.calls, ...ctx.imports.calls, ...ctx.dependencies.calls, ...ctx.subIssues.calls, ...ctx.search.calls];
 
   it('has a row for every route the Issues module registers (completeness)', () => {
     expect(registeredRoutes()).toEqual(MATRIX.map((row) => `POST ${row.path}`).sort());

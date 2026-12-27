@@ -19,6 +19,8 @@ import { IssueImportRunner } from './issue-import-runner.js';
 import { IssueImportSkipStore } from './issue-import-skip-store.js';
 import { IssueImportStore } from './issue-import-store.js';
 import { IssueImportWalk } from './issue-import-walk.js';
+import { IssueImportsController } from './issue-imports.controller.js';
+import { IssueImportsService } from './issue-imports.service.js';
 import { IssueLabelStore } from './issue-label-store.js';
 import { IssueLinkPresenter } from './issue-link-presenter.js';
 import { IssueLinkRateLimiter } from './issue-link-rate-limiter.js';
@@ -116,6 +118,7 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueImportWalk,
   IssueImportRunner,
   IssuesImportBootstrap,
+  IssueImportsService,
   IssueLabelStore,
   IssueLinkStore,
   IssueLinkWriter,
@@ -157,6 +160,7 @@ export const ISSUES_PROVIDERS: Provider[] = [
  * `issues_import_skips`; every `*_id` is a logical FK only. Its controllers are
  * `ProjectsController` (the Projects API), `IssuesController` (the Issues API),
  * `IssueLinksController` (the GitHub link and sync-trigger routes),
+ * `IssueImportsController` (the bulk import routes),
  * `IssueDependenciesController` (the "blocked by" dependency routes), `IssueSubIssuesController`
  * (the parent/sub-issue routes) and `IssueSearchController`
  * (the cross-project title search). It reads Auth through
@@ -182,6 +186,7 @@ export const ISSUES_PROVIDERS: Provider[] = [
   controllers: [
     ProjectsController, IssuesController,
     IssueLinksController,
+    IssueImportsController,
     IssueDependenciesController,
     IssueSubIssuesController,
     IssueSearchController,

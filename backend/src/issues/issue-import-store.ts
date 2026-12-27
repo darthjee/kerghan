@@ -49,7 +49,8 @@ export class IssueImportStore {
    */
   async start(manager: EntityManager, projectId: number, now: Date): Promise<IssueImport> {
     const repository = manager.getRepository(IssueImport);
-    const existing = await this.findByProject(manager, projectId, { lock: true });
+    // No locking read: the project lock serializes starts, and a gap lock on a missing row could deadlock two projects.
+    const existing = await this.findByProject(manager, projectId);
 
     return repository.save(repository.create({
       ...(existing === null ? {} : { id: existing.id }),

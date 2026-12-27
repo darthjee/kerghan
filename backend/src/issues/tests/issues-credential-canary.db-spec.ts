@@ -1,5 +1,6 @@
 import type request from 'supertest';
 import type { IntegrationType } from '../../integrations/integration-enums.js';
+import { ISSUES_IMPORT_JOB } from '../jobs/issues-import.job.js';
 import { ISSUES_RECONCILE_JOB } from '../jobs/issues-reconcile.job.js';
 import { FORBIDDEN_BODY_KEYS, keysOf } from './support/build-issues-test-app.js';
 import { expectNoCanary, serializeJobs, serializeLogs, serializeResponse } from './support/canary-assertions.js';
@@ -266,12 +267,14 @@ describe('Issues credential canary sweep (real MySQL)', () => {
       expectNoCanary(jobs, canaries());
     });
 
-    it('enqueued only { linkId } with a positive integer, in every job of the sweep (job params allowlist)', () => {
+    it('enqueued only { linkId } (reconcile) or { projectId } (import), a positive integer, in every job (params allowlist)', () => {
       expect(enqueued.length).toBeGreaterThan(0);
       enqueued.forEach((entry) => {
-        expect(entry.name).toBe(ISSUES_RECONCILE_JOB);
-        expect(Object.keys(entry.params)).toEqual(['linkId']);
-        expect(Number.isInteger(entry.params.linkId) && (entry.params.linkId as number) > 0).toBe(true);
+        const key = entry.name === ISSUES_IMPORT_JOB ? 'projectId' : 'linkId';
+
+        expect([ISSUES_RECONCILE_JOB, ISSUES_IMPORT_JOB]).toContain(entry.name);
+        expect(Object.keys(entry.params)).toEqual([key]);
+        expect(Number.isInteger(entry.params[key]) && (entry.params[key] as number) > 0).toBe(true);
       });
     });
   });
