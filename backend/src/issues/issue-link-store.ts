@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Not, type EntityManager } from 'typeorm';
+import { type EntityManager, In, Not } from 'typeorm';
 import { IssueGithubLink } from './entities/issue-github-link.entity.js';
 import type { IssueValues } from './github-values.js';
 import { IssueMarkers } from './issue-markers.js';
@@ -105,6 +105,23 @@ export class IssueLinkStore {
     );
 
     return rows.length === 0 ? null : { projectUuid: rows[0].project_uuid, issueUuid: rows[0].issue_uuid };
+  }
+
+  /**
+   * @param {EntityManager} manager - The manager to read through.
+   * @param {number} userId - The project owner.
+   * @param {number[]} githubIssueIds - GitHub's issue ids.
+   * @returns {Promise<Set<number>>} Those this user already linked, in any project.
+   */
+  async linkedAmong(manager: EntityManager, userId: number, githubIssueIds: number[]): Promise<Set<number>> {
+    if (githubIssueIds.length === 0) return new Set();
+
+    const rows = await manager.getRepository(IssueGithubLink).find({
+      select: { githubIssueId: true },
+      where: { userId, githubIssueId: In(githubIssueIds) },
+    });
+
+    return new Set(rows.map((row) => row.githubIssueId));
   }
 
   /**

@@ -37,7 +37,7 @@ export class FakeIssueLinksService implements IssueLinksServiceSurface {
   /** The status the trigger methods answer (`202` enqueued, `200` skipped or no-op). */
   triggerStatus = 202;
   /** The counts T3 answers. */
-  projectRefresh: RefreshProjectResponse = { enqueued: 2, skippedFresh: 1 };
+  projectRefresh: RefreshProjectResponse = { enqueued: 2, skippedFresh: 1, import: null };
   #failure: { method: keyof IssueLinksServiceSurface; error: Error } | null = null;
 
   /** Makes the next call of `method` throw `error`. */

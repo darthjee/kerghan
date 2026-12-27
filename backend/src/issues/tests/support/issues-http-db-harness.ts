@@ -34,6 +34,7 @@ import { FakeWorkersService } from '../../../workers/tests/support/fake-workers.
 import { WorkersService } from '../../../workers/workers.service.js';
 import { ISSUES_ENTITIES } from '../../entities/index.js';
 import { IssueDependenciesController } from '../../issue-dependencies.controller.js';
+import { IssueImportsController } from '../../issue-imports.controller.js';
 import { IssueLinksController } from '../../issue-links.controller.js';
 import { IssueSearchController } from '../../issue-search.controller.js';
 import { IssueSubIssuesController } from '../../issue-sub-issues.controller.js';
@@ -110,6 +111,7 @@ export async function buildIssuesHttpDbHarness(env: Record<string, string> = {})
     controllers: [
       ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController,
       IssueSubIssuesController, IssueSearchController,
+      IssueImportsController,
     ],
     providers: [
       ...ISSUES_PROVIDERS,

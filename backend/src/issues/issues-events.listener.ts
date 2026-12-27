@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { DataSource, type EntityManager } from 'typeorm';
 import { IssueDependencyStore } from './issue-dependency-store.js';
+import { IssueImportSkipStore } from './issue-import-skip-store.js';
+import { IssueImportStore } from './issue-import-store.js';
 import { IssueLabelStore } from './issue-label-store.js';
 import { IssueSubIssueStore } from './issue-sub-issue-store.js';
 import { USER_DELETED, UserDeletedEvent } from '../auth/events/user-deleted.event.js';
@@ -27,6 +29,8 @@ export class IssuesEventsListener {
    * @param {IssueDependencyStore} dependencies - The dependency-edge cascade of the user's issues.
    * @param {IssueLabelStore} labels - The label cascade of the user's issues.
    * @param {IssueSubIssueStore} subIssues - The parent/sub-issue cascade of the user's issues.
+   * @param {IssueImportStore} imports - The import states of the user's projects.
+   * @param {IssueImportSkipStore} skips - The import skip records of the user's projects.
    */
   constructor(
     private readonly dataSource: DataSource,
@@ -34,11 +38,13 @@ export class IssuesEventsListener {
     private readonly dependencies: IssueDependencyStore,
     private readonly labels: IssueLabelStore,
     private readonly subIssues: IssueSubIssueStore,
+    private readonly imports: IssueImportStore,
+    private readonly skips: IssueImportSkipStore,
   ) {}
 
   /**
-   * Deletes every Issues row of a deleted user (markers, links, dependency edges, sub-issue rows, labels, issues and
-   * projects, soft-deleted ones included) in one transaction. Never throws: a failure is logged
+   * Deletes every Issues row of a deleted user (markers, links, dependency edges, sub-issue rows, labels, issues,
+   * import states, skip records and projects, soft-deleted ones included) in one transaction. Never throws: a failure is logged
    * at error level with the user id and the error class only, and never blocks the user deletion.
    * @param {UserDeletedEvent} event - `{ userId }`.
    * @returns {Promise<void>} Resolves once the cleanup committed or failed.
@@ -56,6 +62,8 @@ export class IssuesEventsListener {
         await this.subIssues.deleteForUserIssues(manager, userId);
         await this.labels.deleteForUserIssues(manager, userId);
         await manager.query(`DELETE FROM issues WHERE project_id IN (${USER_PROJECT_IDS})`, [userId]);
+        await this.imports.deleteForUser(manager, userId);
+        await this.skips.deleteForUser(manager, userId);
         await manager.query('DELETE FROM issues_projects WHERE user_id = ?', [userId]);
       });
     } catch (error) {

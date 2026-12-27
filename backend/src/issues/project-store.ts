@@ -44,6 +44,20 @@ export class ProjectStore {
   constructor(@InjectRepository(IssuesProject) private readonly projects: Repository<IssuesProject>) {}
 
   /**
+   * A live project by its internal id, for a background job (no user request to scope by).
+   * @param {number} projectId - The project's internal id.
+   * @param {EntityManager} manager - The manager to read through.
+   * @param {{ lock: boolean }} options - `lock` takes `FOR UPDATE` (the first step of the lock order).
+   * @returns {Promise<IssuesProject | null>} The project, or `null` when deleted.
+   */
+  findLiveById(projectId: number, manager: EntityManager, options: { lock: boolean } = { lock: false }): Promise<IssuesProject | null> {
+    return this.#repository(manager).findOne({
+      where: { id: projectId, deletedToken: 0 },
+      ...(options.lock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+    });
+  }
+
+  /**
    * The user's live project on a repository, if any.
    * @param {number} userId - The owner.
    * @param {number} repositoryId - The repository's internal id.

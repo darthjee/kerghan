@@ -19,8 +19,18 @@ Routes, payloads and refusal codes are decided in [routes/issues.md](../../backe
 - **GitHub's values win, with confirmation bound to `updated_at`.** On attach the local title, body and state are replaced by GitHub's and the base snapshot equals them, so attach never writes to GitHub and creates no marker. When the local values differ from GitHub's the UI warns first and the request carries the Kerghan issue's `updated_at` as the confirmation. It is compared under the issue row lock: a stale value (the issue was edited after the warning) is refused with `409` and the current differences (which of title, body and state differ), so an edit made after the warning is never silently replaced (E61). Equal values need no confirmation. Import takes GitHub's values and needs no confirmation. A closed GitHub issue is allowed and stored as `closed`.
 - **Normalization invariant.** One function produces the stored local values, the base snapshot and the operands of the "values differ" test, so after creation the base equals the local columns. The rule: values are stored verbatim as GitHub returns them, a blank body is stored as `NULL`, `NULL` equals `''` in every comparison, and there is no other normalization ([sync.md](sync.md#fields-and-ownership)).
 - **Stored on creation:** `github_issue_id`, `github_number`, the base snapshot, `github_updated_at`, `etag`, `last_synced_at`, `status` `linked` and no reason.
-- **One at a time.** There is no list call, bulk import or pagination in v1; a bulk import can later reuse the same method.
+- **One at a time or in bulk.** The single import and attach take one issue; [bulk import](#bulk-import) imports every open one.
 - **A failed creation stores nothing, creates no job and never waits.** The failure outcomes are E57 to E60 of [edge-cases.md](edge-cases.md#link-creation-unlinking-and-repository-change): not found, `410` or a `301` that is not a rename (refused as not found); rate limited (refused with `retryAfterSeconds`); no usable integration, `401` or `403` (refused with the credential reason; a `401` invalidates the integration, a `403` does not, and a handle alone is not enough, E20); timeout, network error or `5xx` (refused as GitHub unavailable).
+
+## Bulk import
+
+One action imports the open GitHub issues of the project's repository ([routes](../../backend/routes/issues/github-link.md#bulk-import), [job](sync.md#bulk-import-job)).
+
+- Only **open** issues; pull requests are skipped (E3).
+- An issue this user already linked, in any project, or [unlinked](#unlinking) from this project is skipped and counted. The unique index decides races, and a duplicate is a skip that leaves no orphan issue.
+- The issue cap is respected under the project row lock. **The oldest issues are kept** (the listing is ascending by creation): at the cap the run stops with `capReached`.
+- Each issue gets GitHub's title, body, state and labels; the base snapshot equals them; the link is `linked` with no `etag`. No marker is created and nothing is written to GitHub.
+- Running it again imports only what is new. An issue that shifts pages while the listing runs may be missed until the next run.
 
 ## Same-repository rule and repository changes
 
@@ -37,7 +47,8 @@ Routes, payloads and refusal codes are decided in [routes/issues.md](../../backe
 - **Unsent changes need a plain confirmation.** If a marker exists the request must carry an explicit confirmation flag, otherwise it is refused with `409 ISSUE_UNLINK_HAS_UNSENT_CHANGES`; with it (`discardUnsentChanges: true` on `unlink.json`) the marker is discarded and the response says `droppedUnsentChanges` (E63). The flag is not bound to a version: unlinking never destroys local data, it only drops the push. It never travels in a `DELETE` body (every route is `POST`, [routes/issues.md](../../backend/routes/issues.md#every-route)). Pushing first is rejected: it needs GitHub and a working credential exactly when they fail.
 - An in-flight push finds no link or marker and is a no-op (E44). A push whose request was already sent before the unlink can still land on GitHub; no state is written for it, and the window cannot be closed without a GitHub call inside the unlink.
 - Unlinking an issue with no link is a distinct refusal, separate from "issue not found" (E64); it answers `409 ISSUE_NOT_LINKED` and the UI treats it as already unlinked.
-- Relinking is a new attach, so local edits made after the unlink are replaced after confirmation. One issue at a time: no project-level "unlink all" in v1; the rejection holds only while link creation is one at a time, a later bulk import reopens it. No history or audit of unlinks.
+- Relinking is a new attach, so local edits made after the unlink are replaced after confirmation. One issue at a time: there is no project-level "unlink all". No history or audit of unlinks.
+- **An unlinked issue is not imported again:** in the unlink's transaction the GitHub issue id is recorded as skipped for that project ([data-model.md](data-model.md#issues_import_skips)). A single import or attach by number still works and removes the record.
 
 ## Gone, transferred and repository unreachable
 
@@ -83,7 +94,7 @@ The rows live in [edge-cases.md](edge-cases.md), the single index: E1 to E5 and 
 
 ## Not decided
 
-- Out of scope in v1: creating a GitHub issue from a Kerghan issue, bulk import, following transfers, labels, assignees, milestones, comments, pull requests as links, projects backed by several repositories.
+- Out of scope in v1: creating a GitHub issue from a Kerghan issue, following transfers, labels, assignees, milestones, comments, pull requests as links, projects backed by several repositories.
 - Rejected alternatives: asynchronous link creation (needs a "linking" state); Kerghan's values winning on attach (can destroy remote content); a URL as identifier (one more refusal case); following a transfer (a link would leave the project's repository); a manual refresh reviving a gone link (a second exit, more tests; the issues probe already guards against a false `gone`); "unlink all"; pushing before unlinking; the undocumented `/repositories/{id}/issues/{number}` path as primary address; a user-selectable addressing scheme per integration; a repository read as the `gone` guard; storing `synced` and `pending` (duplicates the marker, can disagree after a crash); encoding the reason in the status value.
 
 ## Open questions

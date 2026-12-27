@@ -13,6 +13,7 @@ import { GithubAuthenticatedRunner } from '../../github-authenticated-runner.js'
 import { GithubDependencyClientService } from '../../github-dependency-client.service.js';
 import { GithubInstallationTokenCache } from '../../github-installation-token-cache.js';
 import { GithubIssueClientService } from '../../github-issue-client.service.js';
+import { GithubIssueListClientService } from '../../github-issue-list-client.service.js';
 import { GithubLabelClientService } from '../../github-label-client.service.js';
 import { GithubRepoClientService } from '../../github-repo-client.service.js';
 import { GithubSubIssueClientService } from '../../github-sub-issue-client.service.js';
@@ -130,10 +131,11 @@ export function buildGithubServices(repo: unknown, clock: FakeClock, logger: unk
   const dependencyClient = new GithubDependencyClientService(clock);
   const labelClient = new GithubLabelClientService(clock);
   const subIssueClient = new GithubSubIssueClientService(clock);
+  const listClient = new GithubIssueListClientService(clock);
   const runner = new GithubAuthenticatedRunner(store, encryption, registry, githubApp, clock, log);
 
   return {
-    service: new IntegrationsGithubService(store, runner, client, issueClient, dependencyClient, subIssueClient, budget, clock),
+    service: new IntegrationsGithubService(store, runner, client, issueClient, dependencyClient, subIssueClient, budget, clock, listClient),
     writer: new IntegrationsGithubIssueWriter(runner, issueClient, dependencyClient, labelClient, subIssueClient),
     issueClient, dependencyClient, client, store, encryption, tokens, budget, enabled,
   };

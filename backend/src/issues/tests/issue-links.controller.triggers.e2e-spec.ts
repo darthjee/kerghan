@@ -53,7 +53,7 @@ describe('IssueLinksController responses (e2e)', () => {
   it('T3 answers 202 { enqueued, skippedFresh }, with the project only', async () => {
     const response = await post(REFRESH_PROJECT).expect(202);
 
-    expect(response.body).toEqual({ enqueued: 2, skippedFresh: 1 });
+    expect(response.body).toEqual({ enqueued: 2, skippedFresh: 1, import: null });
     expect(ctx.links.callsOf('refreshProject').map((entry) => entry.args)).toEqual([[PROJECT_ID]]);
   });
 

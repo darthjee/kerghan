@@ -82,16 +82,18 @@ The same reconcile job syncs an issue's parent with GitHub when both issues are 
 
 ## Triggers
 
-Every trigger enqueues the same reconcile job with a link id. No trigger fires for a `gone` link (E1). Triggers stay on demand: no timer or polling.
+Every trigger in this table enqueues the same reconcile job with a link id. No trigger fires for a `gone` link (E1). Triggers stay on demand: no timer or polling.
 
 | # | Event | Enqueues |
 |---|---|---|
 | T1 | A local edit that changes a synced field of a linked issue | The marker upsert (same transaction as the edit), then one reconcile, enqueued **after the commit** so the job never reads uncommitted rows. A crash between commit and enqueue is covered by T5. Enqueued through the mandatory per-link dedupe ([below](#queued-jobs-are-deduplicated-per-link)); duplicates across instances are harmless by E13 (a later job finds no marker and costs at most a `304` `GET`). A [bulk state change](../../backend/routes/issues/issues.md#bulk-close-and-reopen) is a set of such edits: each changed `linked`/`sync_failed` link gets its marker in the call's transaction and one T1 after the commit, through the same dedupe; `gone` links stay local. No new trigger. |
 | T2 | The user's manual refresh of one issue | One reconcile, with or without a marker. |
-| T3 | The user's manual refresh of a project | One reconcile per non-`gone` link of the project's issues, oldest `last_synced_at` first (never-synced first). The burst is governed by the rate-limit rules. |
+| T3 | The user's manual refresh of a project | One reconcile per non-`gone` link of the project's issues, oldest `last_synced_at` first (never-synced first). The burst is governed by the rate-limit rules. Then a [bulk import](#bulk-import-job) is started, unless the project is full or one succeeded under 60 seconds ago; a project with no links is imported too. A listing failure never affects the reconciles. |
 | T4 | The user's manual "retry sync" on a link | One reconcile (state transitions are in [Retries and `sync_failed`](#retries-and-sync_failed)). |
 | T5 | Boot | One reconcile per marker, oldest `marked_at` first. |
 | T6 | A reconcile whose compare-and-clear deletes no row (the revision changed) | The same reconcile again. |
+
+- **After a bulk import,** one reconcile is enqueued for each **newly created** link whose listing entry hints at a relationship: a `parent_issue_url`, or a `blocked_by` or `total_blocked_by` above zero in `issue_dependencies_summary` (also when the blocker summary is absent, since nothing can then be told). They are enqueued after the run ends, however it ends, so both sides can be linked, through the per-link dedupe and the pause. The reconcile stays the source of parents and blockers.
 
 - <a id="queued-jobs-are-deduplicated-per-link"></a>**Mandatory per-link dedupe.** While a reconcile for a link is queued and not yet started, enqueuing the same link again is a no-op. The link leaves the queued set when its job starts, so an edit during a running job still enqueues the next one (T6 is unaffected). Every trigger (T1 to T6) and the rate-limit timer go through it, so the in-memory queue holds at most one waiting job per link. Per process, lost on restart; correctness never depends on it (E13). Decided in [security.md](security.md#queued-jobs-are-deduplicated-per-link).
 - **No approval trigger (E24).** `denied` is final in [user-approval](../auth/user-approval.md) (approve only moves `pending` to `approved`; there is no un-deny), and `authorization-request.approved` is login authorization, not account approval. So no listener re-enqueues a user's markers: they stay until the user is deleted, and boot or retry jobs stop at the approval guard with no call. A future un-deny feature must re-enqueue the user's markers itself.
@@ -120,6 +122,16 @@ Every trigger enqueues the same reconcile job with a link id. No trigger fires f
   5. At least one candidate is not paused by a rate limit. Otherwise the link joins a waiting set, no call.
 - **Idempotence** comes from guarded writes, compare-and-clear and a fixed-value `PATCH` (E13, E15); the job holds no state beyond its attempt counter, and correctness never depends on dedupe.
 - **Logs** carry safe fields only, as listed in the table of [security.md](security.md#logs-and-job-params): `jobId`, `linkId`, the outcome kind and, on failure, the error class. Never a title, body, owner/name, URL, header or credential.
+
+## Bulk import job
+
+`issues.import` imports a project's open GitHub issues ([rules](github-link.md#bulk-import)). It is started by `import-open.json` and the project refresh.
+
+- **Params are `{ projectId }` only. No automatic retry:** one attempt, and the job never fails; a repeat of the import is the retry. Nothing is re-run at boot.
+- **One run per project.** The run is written as `running` under the project row lock, enqueued after the commit, and claimed by one job. A lost or dead run reads as `interrupted` after the 5-minute heartbeat lease and can be started again.
+- **Guards** before any GitHub call, in order: the project is live (otherwise nothing is written); the owner is approved (else `interrupted`); the repository exists and is not Unavailable (`repository_unavailable`; Unknown is allowed); the project has room (else `done` with `capReached`); an integration resolves (`credential_unusable`); not every candidate is paused (`rate_limited`).
+- **Walk.** Pages are read one at a time with no lock held, then each is written in one transaction under the project row lock. A page is not written when the project is gone, a newer run took over, or the repository changed (`repository_changed`, E62). What was written stays.
+- **Listing answers:** `401`, `403` or an unusable integration try the next candidate (`credential_unusable` when none is left); a rate limit pauses the integration and ends `rate_limited` with `retryAt`, with no auto-resume; `404`, `410` or `301` is `repository_unavailable`; anything else is `github_unavailable`. An internal error ends the run `interrupted`.
 
 ## Rate limits
 

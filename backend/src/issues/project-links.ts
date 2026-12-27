@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { IssueDependencyStore } from './issue-dependency-store.js';
+import { IssueImportSkipStore } from './issue-import-skip-store.js';
+import { IssueImportStore } from './issue-import-store.js';
 import { IssueLabelStore } from './issue-label-store.js';
 import { IssueSubIssueStore } from './issue-sub-issue-store.js';
 
@@ -19,11 +21,15 @@ export class ProjectLinks {
    * @param {IssueDependencyStore} dependencies - The dependency-edge cascade of a project's issues.
    * @param {IssueLabelStore} labels - The label cascade of a project's issues.
    * @param {IssueSubIssueStore} subIssues - The parent/sub-issue cascade of a project's issues.
+   * @param {IssueImportStore} imports - The project's import state.
+   * @param {IssueImportSkipStore} skips - The project's import skip records.
    */
   constructor(
     private readonly dependencies: IssueDependencyStore,
     private readonly labels: IssueLabelStore,
     private readonly subIssues: IssueSubIssueStore,
+    private readonly imports: IssueImportStore,
+    private readonly skips: IssueImportSkipStore,
   ) {}
 
   /**
@@ -44,7 +50,7 @@ export class ProjectLinks {
   /**
    * Hard-deletes everything under a project, counting the unsent edits first. Takes the locks in
    * the module's order (issues, then links, then markers) and deletes children first: markers,
-   * then links, then issues. The project row itself is left to the caller.
+   * then links, then issues, then the import state and skip records. The project row itself is left to the caller.
    * @param {EntityManager} manager - The caller's transaction.
    * @param {number} projectId - The project's internal id.
    * @returns {Promise<number>} The number of issues that had a pending marker, counted before the delete.
@@ -64,6 +70,8 @@ export class ProjectLinks {
     await this.subIssues.deleteForProjectIssues(manager, projectId);
     await this.labels.deleteForProjectIssues(manager, projectId);
     await manager.query('DELETE FROM issues WHERE project_id = ?', [projectId]);
+    await this.imports.deleteForProject(manager, projectId);
+    await this.skips.deleteForProject(manager, projectId);
 
     return unsent;
   }

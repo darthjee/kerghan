@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import { getMetadataArgsStorage } from 'typeorm';
 import { IssueDependency } from '../entities/issue-dependency.entity.js';
 import { IssueGithubLink } from '../entities/issue-github-link.entity.js';
+import { IssueImportSkip } from '../entities/issue-import-skip.entity.js';
+import { IssueImport } from '../entities/issue-import.entity.js';
 import { IssueLabel } from '../entities/issue-label.entity.js';
 import { IssuePendingWrite } from '../entities/issue-pending-write.entity.js';
 import { IssueSubIssue } from '../entities/issue-sub-issue.entity.js';
@@ -23,6 +25,11 @@ const ALLOWLIST: Array<[string, new () => object, string[]]> = [
   ['issues_dependencies', IssueDependency, ['id', 'blocked_issue_id', 'blocking_issue_id', 'created_at', 'synced_at', 'sync_failed_reason']],
   ['issues_labels', IssueLabel, ['id', 'issue_id', 'name', 'name_key', 'created_at']],
   ['issues_sub_issues', IssueSubIssue, ['id', 'parent_issue_id', 'child_issue_id', 'created_at', 'synced_at', 'sync_failed_reason']],
+  ['issues_imports', IssueImport, [
+    'id', 'project_id', 'state', 'imported', 'skipped', 'cap_reached', 'failure_reason', 'retry_at', 'started_at', 'finished_at',
+    'heartbeat_at', 'claimed_at',
+  ]],
+  ['issues_import_skips', IssueImportSkip, ['id', 'project_id', 'github_issue_id']],
 ];
 
 /**

@@ -23,6 +23,12 @@ export const LABEL_ISSUE_KEY_INDEX = 'idx_issues_labels_issue_id_name_key';
 /** The unique index of a sub-issue's one parent (`child_issue_id`). */
 export const SUB_ISSUE_CHILD_INDEX = 'idx_issues_sub_issues_child';
 
+/** The unique index of a project's one import state (`project_id`). */
+export const IMPORT_PROJECT_INDEX = 'idx_issues_imports_project_id';
+
+/** The unique index of a skip record per project (`project_id`, `github_issue_id`). */
+export const IMPORT_SKIP_INDEX = 'idx_issues_import_skips_project_id_github_issue_id';
+
 /**
  * Every unique index of the Issues tables and where its `ER_DUP_ENTRY` is mapped, so that the
  * duplicated value (MySQL's message carries it) never reaches an unhandled-exception log. A static
@@ -40,6 +46,8 @@ export const ISSUES_UNIQUE_INDEX_MAPPINGS: ReadonlyArray<{ index: string; mapped
   { index: DEPENDENCY_PAIR_INDEX, mappedBy: '409 ISSUE_DEPENDENCY_ALREADY_EXISTS (blocked-by/add)' },
   { index: LABEL_ISSUE_KEY_INDEX, mappedBy: 'the label upsert (ON DUPLICATE KEY UPDATE) under the issue lock, no error' },
   { index: SUB_ISSUE_CHILD_INDEX, mappedBy: '409 ISSUE_PARENT_ALREADY_SET (parent/set)' },
+  { index: IMPORT_PROJECT_INDEX, mappedBy: 'the import start, which updates the row under the project lock, no error' },
+  { index: IMPORT_SKIP_INDEX, mappedBy: 'the skip upsert (ON DUPLICATE KEY UPDATE) on unlink, no error' },
 ];
 
 // MySQL's driver error code for a unique-index violation.

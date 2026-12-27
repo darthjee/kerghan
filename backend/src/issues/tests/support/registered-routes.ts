@@ -48,7 +48,7 @@ function routesOf(controller: Type): string[] {
     });
 }
 
-export type Service = 'projects' | 'issues' | 'links' | 'dependencies' | 'subIssues' | 'search';
+export type Service = 'projects' | 'issues' | 'links' | 'dependencies' | 'subIssues' | 'search' | 'imports';
 
 /** One row of the route table: every route of the Issues module (`docs/agents/modules/issues/testing.md#security-verification`). */
 export interface RouteRow {
@@ -94,6 +94,8 @@ export const ROUTE_ROWS: RouteRow[] = [
   { service: 'links', path: issue('refresh.json'), body: {}, invalidBody: null, success: 202, method: 'refreshIssue' },
   { service: 'links', path: project('refresh.json'), body: {}, invalidBody: null, success: 202, method: 'refreshProject' },
   { service: 'links', path: issue('retry-sync.json'), body: {}, invalidBody: null, success: 202, method: 'retrySync' },
+  { service: 'imports', path: project('issues/import-open.json'), body: {}, invalidBody: null, success: 202, method: 'start' },
+  { service: 'imports', path: project('issues/import-open/status.json'), body: {}, invalidBody: null, success: 200, method: 'status' },
   { service: 'dependencies', path: issue('blocked-by.json'), body: {}, invalidBody: null, success: 200, method: 'listBlockedBy', allowProjectId: true },
   {
     service: 'dependencies', path: issue('blocked-by/add.json'), body: { blockingIssueId: ISSUE_ID },
