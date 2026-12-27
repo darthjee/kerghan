@@ -21,11 +21,30 @@ source "$SCRIPT_DIR/release/args.sh"
 source "$SCRIPT_DIR/release/preflight.sh"
 # shellcheck source-path=SCRIPTDIR source=release/branch.sh
 source "$SCRIPT_DIR/release/branch.sh"
+# shellcheck source-path=SCRIPTDIR source=release/checks.sh
+source "$SCRIPT_DIR/release/checks.sh"
+# shellcheck source-path=SCRIPTDIR source=release/pr.sh
+source "$SCRIPT_DIR/release/pr.sh"
+# shellcheck source-path=SCRIPTDIR source=release/merge.sh
+source "$SCRIPT_DIR/release/merge.sh"
+# shellcheck source-path=SCRIPTDIR source=release/main_ci.sh
+source "$SCRIPT_DIR/release/main_ci.sh"
 
 main() {
   parse_args "$@"
   preflight
   prepare_release_branch
+  push_release_branch
+  open_release_pr
+  poll_release_pr
+
+  if [[ "$PR_MERGED" != "true" ]]; then
+    confirm_merge
+    merge_release_pr
+  fi
+
+  read_merge_commit
+  wait_for_main
 }
 
 # On one line so bash never reads past it from the file, which a checkout may

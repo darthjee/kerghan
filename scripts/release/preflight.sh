@@ -75,6 +75,11 @@ print_manual_steps() {
       ;;
   esac
   case "$RELEASE_STAGE" in
+    pushed)
+      [[ -n "$PR_URL" ]] || echo "  - open a PR from $RELEASE_BRANCH into main"
+      ;;
+  esac
+  case "$RELEASE_STAGE" in
     committed | pushed)
       echo "  - wait for CI on the PR and squash merge it"
       echo "  - wait for CI on the merge commit in main"

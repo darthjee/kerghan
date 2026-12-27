@@ -145,3 +145,191 @@ load helpers/release
   assert_on_branch main
   assert_no_branch release/1.2.4
 }
+
+# --- PR, CI waits and merge ---
+
+PR_URL=https://github.com/darthjee/kerghan/pull/10
+
+# classify <line>... - runs the pure classify_checks on <name>:<state> lines.
+classify() {
+  local line input=""
+
+  # shellcheck source=../release/checks.sh
+  source "$BATS_TEST_DIRNAME/../release/checks.sh"
+  for line in "$@"; do
+    input="$input${line%:*}"$'\t'"${line##*:}"$'\n'
+  done
+  classify_checks "$input"
+}
+
+@test "checks: green needs test succeeded and everything else passing" {
+  classify test:SUCCESS other:NEUTRAL third:SKIPPED "ci/circleci: a:SUCCESS"
+  [ "$CHECKS_RESULT" = green ]
+}
+
+@test "checks: nothing, or no test check, is pending" {
+  classify
+  [ "$CHECKS_RESULT" = pending ]
+  classify other:SUCCESS
+  [ "$CHECKS_RESULT" = pending ]
+  classify test:SKIPPED
+  [ "$CHECKS_RESULT" = pending ]
+}
+
+@test "checks: a pending entry is pending" {
+  classify test:SUCCESS Codacy:PENDING
+  [ "$CHECKS_RESULT" = pending ]
+  classify test:SUCCESS status:EXPECTED
+  [ "$CHECKS_RESULT" = pending ]
+}
+
+@test "checks: a failed, unknown or empty state is red" {
+  local state
+
+  for state in FAILURE ERROR CANCELLED TIMED_OUT ACTION_REQUIRED STALE ""; do
+    classify test:SUCCESS "GitGuardian:$state" later:PENDING
+    [ "$CHECKS_RESULT" = red ]
+    [ "$CHECKS_FAILED" = GitGuardian ]
+  done
+}
+
+# assert_stopped <exit code> <text> - also checks the failure report and that
+# the checkout is restored.
+assert_stopped() {
+  [ "$status" -eq "$1" ]
+  assert_output_contains "$2"
+  assert_output_contains "Pull request: $PR_URL"
+  assert_output_contains "Manual steps left:"
+  assert_on_branch main
+}
+
+@test "a red check on the PR exits 3 without merging" {
+  echo '[{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"FAILURE"}]' \
+    >"$GH_STUB_DIR/pr_rollup.json"
+
+  run_release --yes
+
+  assert_stopped 3 "Failing checks: test"
+  refute_logged_prefix "gh pr merge"
+}
+
+@test "a red commit status on the PR exits 3" {
+  echo '[{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS"},
+    {"__typename":"StatusContext","context":"ci/circleci: jasmine","state":"ERROR"}]' \
+    >"$GH_STUB_DIR/pr_rollup.json"
+
+  run_release --yes
+
+  assert_stopped 3 "ci/circleci: jasmine"
+}
+
+@test "a conflicting PR exits 4" {
+  echo CONFLICTING >"$GH_STUB_DIR/pr_mergeable"
+
+  run_release --yes
+
+  assert_stopped 4 "merge conflicts"
+}
+
+@test "a closed PR exits 5" {
+  echo CLOSED >"$GH_STUB_DIR/pr_state"
+
+  run_release --yes
+
+  assert_stopped 5 "closed without being merged"
+}
+
+@test "a PR that cannot be merged exits 5" {
+  echo BLOCKED >"$GH_STUB_DIR/pr_merge_state"
+
+  run_release --yes
+
+  assert_stopped 5 "mergeStateStatus is BLOCKED"
+}
+
+@test "a PR whose checks never appear times out with exit 5" {
+  echo '[]' >"$GH_STUB_DIR/pr_rollup.json"
+  export RELEASE_POLL_TIMEOUT=0
+
+  run_release --yes
+
+  assert_stopped 5 "Timed out waiting for the PR"
+  refute_logged_prefix "gh pr merge"
+}
+
+@test "a failed PR query is retried and never read as green" {
+  echo 2 >"$GH_STUB_DIR/pr_view_failures"
+
+  run_release --yes
+
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^sleep 30' "$STUB_LOG")" -eq 2 ]
+}
+
+@test "a PR query that always fails times out instead of merging" {
+  echo 1000 >"$GH_STUB_DIR/pr_view_failures"
+  export RELEASE_POLL_TIMEOUT=0
+
+  run_release --yes
+
+  assert_stopped 5 "no successful gh query"
+  refute_logged_prefix "gh pr merge"
+}
+
+@test "without confirmation input the PR is not merged" {
+  run_release
+
+  assert_stopped 1 "No input to read a confirmation from: not merged."
+  refute_logged_prefix "gh pr merge"
+}
+
+@test "a refused confirmation does not merge" {
+  run "$WORK/scripts/release.sh" <<<"n"
+
+  assert_stopped 1 "Not confirmed: not merged."
+  refute_logged_prefix "gh pr merge"
+}
+
+@test "a refused merge exits 5" {
+  touch "$GH_STUB_DIR/merge_fail"
+
+  run_release --yes
+
+  assert_stopped 5 "The merge was refused"
+}
+
+@test "a failed PR creation lists opening it among the manual steps" {
+  touch "$GH_STUB_DIR/pr_create_fail"
+
+  run_release --yes
+
+  [ "$status" -eq 1 ]
+  assert_output_contains "open a PR from release/1.2.4"
+  assert_on_branch main
+}
+
+@test "a red check on the merge commit exits 3" {
+  echo '[{"name":"test","status":"completed","conclusion":"failure"}]' >"$GH_STUB_DIR/check_runs.json"
+
+  run_release --yes
+
+  assert_stopped 3 "in main: test"
+}
+
+@test "a pending status on the merge commit times out with exit 5" {
+  echo '[{"context":"ci/circleci: a","state":"pending"}]' >"$GH_STUB_DIR/statuses.json"
+  export RELEASE_POLL_TIMEOUT=0
+
+  run_release --yes
+
+  assert_stopped 5 "in main. Last seen: pending: ci/circleci: a"
+}
+
+@test "a failed query on the merge commit is retried" {
+  echo 1 >"$GH_STUB_DIR/api_failures"
+
+  run_release --yes
+
+  [ "$status" -eq 0 ]
+  assert_output_contains "main is green."
+}

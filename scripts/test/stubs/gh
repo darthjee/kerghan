@@ -4,6 +4,17 @@
 #   auth_fail          `gh auth status` fails
 #   pr_list.json       answer of `gh pr list` (default: [])
 #   pr_list_fail       `gh pr list` fails
+#   pr_create_fail     `gh pr create` fails
+#   pr_state, pr_mergeable, pr_merge_state
+#                      override those fields of `gh pr view`
+#   pr_rollup.json     statusCheckRollup (default: green)
+#   pr_view_failures   number of `gh pr view` calls that fail first
+#   merge_fail         `gh pr merge` fails
+#   check_runs.json    check_runs of the merge commit (default: green)
+#   statuses.json      statuses of the merge commit (default: green)
+#   api_failures       number of `gh api` calls that fail first
+# `gh pr merge` really squash merges the release branch into main of
+# GIT_ORIGIN and records the commit in merge_sha.
 # JSON answers go through the real jq with the --jq filter of the call, so the
 # filters of the script are exercised too.
 set -euo pipefail
@@ -24,6 +35,78 @@ reply() {
   printf '%s\n' "$1" | jq -r "$FILTER"
 }
 
+# read_file <name> <default>
+read_file() {
+  if [[ -e "$GH_STUB_DIR/$1" ]]; then
+    cat "$GH_STUB_DIR/$1"
+  else
+    printf '%s\n' "$2"
+  fi
+}
+
+# fail_first <name> - fails while the counter file <name> is above zero.
+fail_first() {
+  local left
+  left="$(read_file "$1" 0)"
+  if ((left > 0)); then
+    echo "$((left - 1))" >"$GH_STUB_DIR/$1"
+    echo "gh stub: temporary failure" >&2
+    exit 1
+  fi
+}
+
+merge_pr() {
+  local clone="$GH_STUB_DIR/clone" head
+
+  [[ ! -e "$GH_STUB_DIR/merge_fail" ]] || exit 1
+
+  head="$(git -C "$GIT_ORIGIN" rev-parse "refs/heads/$(cat "$GH_STUB_DIR/pr_branch")")"
+  [[ "$*" == *"--squash --match-head-commit $head"* ]] || exit 1
+
+  git clone --quiet "$GIT_ORIGIN" "$clone"
+  git -C "$clone" merge --quiet --squash "origin/$(cat "$GH_STUB_DIR/pr_branch")" >/dev/null
+  git -C "$clone" -c user.name=GitHub -c user.email=github@example.com \
+    commit --quiet -m "squash merge"
+  git -C "$clone" push --quiet origin main
+  git -C "$clone" rev-parse HEAD >"$GH_STUB_DIR/merge_sha"
+}
+
+pr_view() {
+  local state=OPEN head="" rollup oid
+
+  fail_first pr_view_failures
+
+  [[ ! -e "$GH_STUB_DIR/merge_sha" ]] || state=MERGED
+  head="$(git -C "$GIT_ORIGIN" rev-parse "refs/heads/$(cat "$GH_STUB_DIR/pr_branch")")"
+  oid="$(read_file merge_sha "")"
+  rollup="$(read_file pr_rollup.json '[
+    {"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS"},
+    {"__typename":"StatusContext","context":"ci/circleci: scripts_tests","state":"SUCCESS"}]')"
+
+  reply "{\"state\":\"$(read_file pr_state "$state")\",
+    \"mergeable\":\"$(read_file pr_mergeable MERGEABLE)\",
+    \"mergeStateStatus\":\"$(read_file pr_merge_state CLEAN)\",
+    \"headRefOid\":\"$head\",
+    \"mergeCommit\":{\"oid\":\"$oid\"},
+    \"statusCheckRollup\":$rollup}"
+}
+
+if [[ "$1" == "api" ]]; then
+  fail_first api_failures
+  case "$*" in
+    *"/check-runs?"*)
+      reply "{\"check_runs\":$(read_file check_runs.json \
+        '[{"name":"test","status":"completed","conclusion":"success"}]')}"
+      ;;
+    *"/status?"*)
+      reply "{\"statuses\":$(read_file statuses.json \
+        '[{"context":"ci/circleci: scripts_tests","state":"success"}]')}"
+      ;;
+    *) exit 1 ;;
+  esac
+  exit 0
+fi
+
 case "$1 $2" in
   "auth status")
     [[ ! -e "$GH_STUB_DIR/auth_fail" ]]
@@ -36,6 +119,14 @@ case "$1 $2" in
       reply "[]"
     fi
     ;;
+  "pr create")
+    [[ ! -e "$GH_STUB_DIR/pr_create_fail" ]]
+    # --head <branch>
+    printf '%s\n' "$6" >"$GH_STUB_DIR/pr_branch"
+    echo "https://github.com/darthjee/kerghan/pull/10"
+    ;;
+  "pr view") pr_view ;;
+  "pr merge") merge_pr "$@" ;;
   *)
     echo "gh stub: unexpected call: $*" >&2
     exit 1
