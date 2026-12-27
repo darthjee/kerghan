@@ -143,7 +143,8 @@ a `timeout` of 55s (`connect_timeout` stays 2s).
   (the bound of a `pidgey` send). Under the backend rule's 10s, Tent would answer `504` while the
   send was still running, leaving its delivery unknown. **Invariant:** `timeout` must stay above
   that bound. The route is admin-only, so the extra worker time is negligible; raising it for
-  every route would let a hung backend tie up the workers shared with the frontend.
+  every route would let a hung backend tie up the workers shared with the frontend. Tent does not
+  authenticate, so while the backend hangs any `POST` to this path holds its worker for 55s.
 - **Matcher:** `regex` on the method and the request path, with a numeric id. Any other method or
   path falls through to `backend.php`, with its 10s.
 - **Handler:** `default_proxy` to `$backendHost` with the `X-Skip-Cache` bypass, and the same two
