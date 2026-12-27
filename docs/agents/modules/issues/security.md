@@ -195,7 +195,7 @@ The feature-specific checks the `security` and `data-access` agents apply when t
 ### `security` agent
 
 1. Every Issues route: `JwtGuard` (no `@Public()`/`@AdminOnly()`), `OriginGuard`, `@CachePolicy(CacheClass.UserScoped)`, `POST` only, `X-Skip-Cache` on success and handler errors.
-2. No non-`GET` GitHub call outside `IntegrationsGithubIssueWriter`, and only the issues sync service injects it; the `PATCH` body is the `title`/`body`/`state` allowlist the dependency `POST` body is `{ issue_id }` only and the sub-issue write bodies are `{ sub_issue_id }` only; the path comes from stored rows.
+2. No non-`GET` GitHub call outside `IntegrationsGithubIssueWriter`, and only the issues sync service injects it; the `PATCH` body is the `title`/`body`/`state` allowlist, the dependency `POST` body is `{ issue_id }` only and the sub-issue write bodies are `{ sub_issue_id }` only; the path comes from stored rows.
 3. No redirect followed automatically; a `301` `Location` off `https://api.github.com` sends no credential.
 4. Installation tokens are minted per operation with the least permission (`issues: read` for reads, `issues: write` only for `updateIssue`, `addBlockedBy`, `removeBlockedBy`, `addSubIssue` and `removeSubIssue`), cached by installation and permission set, never persisted.
 5. No credential, title, body, owner/name, URL, ETag or exception message in logs, job params, errors or `error.meta`; duplicate keys are mapped, never re-thrown.
