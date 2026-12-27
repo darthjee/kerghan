@@ -34,7 +34,7 @@ For local development only, a Pidgey on your own machine may be addressed as `ht
 | [`pidgey-client`](https://pypi.org/project/pidgey-client/) | Sending from Python or Django code (library). |
 | [`pidgey-cli`](https://www.npmjs.com/package/pidgey-cli) | Sending from a shell or a script (command line). |
 
-This guide is for anyone writing a client in another language, or wanting to understand the wire protocol. The libraries have their own usage guides, for [Node.js](../pidgey-nodejs/README.md) and for [Python](https://github.com/darthjee/pidgey/blob/main/docs/guides/pidgey-python/README.md).
+This guide is for anyone writing a client in another language, or wanting to understand the wire protocol. The libraries have their own usage guides, for [Node.js](../pidgey-nodejs/README.md) and for [Python](../pidgey-python/README.md).
 
 | Scenario | Option |
 | --- | --- |
