@@ -23,6 +23,7 @@ import { IssueLinksController } from './issue-links.controller.js';
 import { IssueLinksService } from './issue-links.service.js';
 import { IssueMarkers } from './issue-markers.js';
 import { IssueParentRemovalQueue } from './issue-parent-removal-queue.js';
+import { IssueParentRules } from './issue-parent-rules.js';
 import { IssuePresenter } from './issue-presenter.js';
 import { IssueRateLimitPauses } from './issue-rate-limit-pauses.js';
 import { IssueRateLimitWaits } from './issue-rate-limit-waits.js';
@@ -32,7 +33,10 @@ import { IssueSearchStore } from './issue-search-store.js';
 import { IssueSearchController } from './issue-search.controller.js';
 import { IssueSearchService } from './issue-search.service.js';
 import { IssueStore } from './issue-store.js';
+import { IssueSubIssuePresenter } from './issue-sub-issue-presenter.js';
 import { IssueSubIssueStore } from './issue-sub-issue-store.js';
+import { IssueSubIssuesController } from './issue-sub-issues.controller.js';
+import { IssueSubIssuesService } from './issue-sub-issues.service.js';
 import { IssueSyncCommit } from './issue-sync-commit.js';
 import { EnqueueIssueSyncTrigger } from './issue-sync-enqueuer.js';
 import { IssueSyncGithub } from './issue-sync-github.js';
@@ -77,6 +81,9 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueParentRemovalQueue,
   IssueRepositoryOwners,
   IssueSubIssueStore,
+  IssueSubIssuePresenter,
+  IssueSubIssuesService,
+  IssueParentRules,
   IssueCandidates,
   IssueDependenciesService,
   IssueDependencyCounts,
@@ -127,7 +134,8 @@ export const ISSUES_PROVIDERS: Provider[] = [
  * `issues_dependencies`, `issues_labels` and `issues_sub_issues`; every `*_id` is a logical FK only. Its controllers are
  * `ProjectsController` (the Projects API), `IssuesController` (the Issues API),
  * `IssueLinksController` (the GitHub link and sync-trigger routes),
- * `IssueDependenciesController` (the "blocked by" dependency routes) and `IssueSearchController`
+ * `IssueDependenciesController` (the "blocked by" dependency routes), `IssueSubIssuesController`
+ * (the parent/sub-issue routes) and `IssueSearchController`
  * (the cross-project title search). It reads Auth through
  * `AccountHandleService` and Repositories through the exported `RepositoriesService`.
  * The only Issues code that calls GitHub is the link creation read (`IssueLinksController`, through
@@ -146,7 +154,13 @@ export const ISSUES_PROVIDERS: Provider[] = [
     { provide: Clock, useClass: SystemClock },
     { provide: Scheduler, useClass: SystemScheduler },
   ],
-  controllers: [ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController, IssueSearchController],
+  controllers: [
+    ProjectsController, IssuesController,
+    IssueLinksController,
+    IssueDependenciesController,
+    IssueSubIssuesController,
+    IssueSearchController,
+  ],
   exports: [IssuesAccess],
 })
 // NestJS module classes are intentionally empty; all behavior lives in @Module().

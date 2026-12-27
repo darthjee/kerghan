@@ -48,6 +48,7 @@ import { ISSUES_ENTITIES } from '../../entities/index.js';
 import { IssueDependenciesController } from '../../issue-dependencies.controller.js';
 import { IssueLinksController } from '../../issue-links.controller.js';
 import { IssueSearchController } from '../../issue-search.controller.js';
+import { IssueSubIssuesController } from '../../issue-sub-issues.controller.js';
 import { IssuesController } from '../../issues.controller.js';
 import { ISSUES_PROVIDERS } from '../../issues.module.js';
 import { ProjectsController } from '../../projects.controller.js';
@@ -128,7 +129,10 @@ export async function buildIssuesCanaryHarness(env: Record<string, string> = {})
       TypeOrmModule.forFeature([...ISSUES_ENTITIES, User]),
       LoggingModule,
     ],
-    controllers: [ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController, IssueSearchController],
+    controllers: [
+      ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController,
+      IssueSubIssuesController, IssueSearchController,
+    ],
     providers: [
       ...ISSUES_PROVIDERS,
       AccountHandleService,
