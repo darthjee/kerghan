@@ -13,6 +13,8 @@ import { IssueDependencySyncStore } from './issue-dependency-sync-store.js';
 import { IssueDependencySync } from './issue-dependency-sync.js';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
 import { IssueGithubReader } from './issue-github-reader.js';
+import { IssueImportSkipStore } from './issue-import-skip-store.js';
+import { IssueImportStore } from './issue-import-store.js';
 import { IssueLabelStore } from './issue-label-store.js';
 import { IssueLinkPresenter } from './issue-link-presenter.js';
 import { IssueLinkRateLimiter } from './issue-link-rate-limiter.js';
@@ -102,6 +104,8 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueSyncStatus,
   IssueDependencySyncStore,
   IssueGithubReader,
+  IssueImportStore,
+  IssueImportSkipStore,
   IssueLabelStore,
   IssueLinkStore,
   IssueLinkWriter,
@@ -139,7 +143,8 @@ export const ISSUES_PROVIDERS: Provider[] = [
  * listener exists at boot): projects and the Kerghan issues that belong to them, each issue
  * optionally linked to one GitHub issue (see `docs/agents/modules/issues.md`). Owns tables
  * `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes`,
- * `issues_dependencies`, `issues_labels` and `issues_sub_issues`; every `*_id` is a logical FK only. Its controllers are
+ * `issues_dependencies`, `issues_labels`, `issues_sub_issues`, `issues_imports` and
+ * `issues_import_skips`; every `*_id` is a logical FK only. Its controllers are
  * `ProjectsController` (the Projects API), `IssuesController` (the Issues API),
  * `IssueLinksController` (the GitHub link and sync-trigger routes),
  * `IssueDependenciesController` (the "blocked by" dependency routes), `IssueSubIssuesController`

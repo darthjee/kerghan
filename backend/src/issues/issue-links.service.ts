@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import type { IssuesProject } from './entities/issues-project.entity.js';
 import { IssueGithubReader, type LinkReadOutcome } from './issue-github-reader.js';
 import { issuesLimitReached } from './issue-http-errors.js';
+import { IssueImportSkipStore } from './issue-import-skip-store.js';
 import {
   githubCredentialUnusable,
   githubIssueIsPullRequest,
@@ -58,6 +59,7 @@ export class IssueLinksService {
    * @param {IssuesConfig} config - Supplies `maxIssuesPerProject`.
    * @param {DataSource} dataSource - Opens the unlink transaction.
    * @param {IssueLinkRelations} relations - What a link or unlink means for dependencies and sub-issues.
+   * @param {IssueImportSkipStore} skips - Records an unlinked issue as left out of imports.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -72,6 +74,7 @@ export class IssueLinksService {
     private readonly config: IssuesConfig,
     private readonly dataSource: DataSource,
     private readonly relations: IssueLinkRelations,
+    private readonly skips: IssueImportSkipStore,
   ) {}
 
   /**
@@ -105,8 +108,8 @@ export class IssueLinksService {
   }
 
   /**
-   * Removes the link of an issue and its pending marker, in one transaction in lock order
-   * (project, issue, link, marker). Makes no GitHub call and enqueues nothing; it works in every
+   * Removes the link of an issue and its pending marker, and records the GitHub issue as left out of
+   * the project's imports, in one transaction in lock order (project, issue, link, marker). Makes no GitHub call and enqueues nothing; it works in every
    * link state and while the repository is Unavailable.
    * @param {number} userId - The session's user.
    * @param {string} projectUuid - The project's public id.
@@ -132,6 +135,7 @@ export class IssueLinksService {
       if (hadMarker && !input.discardUnsentChanges) throw issueUnlinkHasUnsentChanges();
 
       await this.links.delete(manager, link.id);
+      await this.skips.record(manager, project.id, link.githubIssueId);
       await this.relations.reset(manager, locked.id);
 
       return { issue: locked, droppedUnsentChanges: hadMarker };

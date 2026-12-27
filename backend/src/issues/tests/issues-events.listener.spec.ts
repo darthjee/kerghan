@@ -1,6 +1,8 @@
 import type { DataSource, EntityManager } from 'typeorm';
 import type { LoggerService } from '../../core/logger.service.js';
 import type { IssueDependencyStore } from '../issue-dependency-store.js';
+import { IssueImportSkipStore } from '../issue-import-skip-store.js';
+import { IssueImportStore } from '../issue-import-store.js';
 import { IssueLabelStore } from '../issue-label-store.js';
 import { IssueSubIssueStore } from '../issue-sub-issue-store.js';
 import { IssuesEventsListener } from '../issues-events.listener.js';
@@ -34,6 +36,8 @@ function build(transaction: jest.Mock): { listener: IssuesEventsListener; error:
     fakeDependencies(),
     new IssueLabelStore({} as never),
     new IssueSubIssueStore(),
+    new IssueImportStore(),
+    new IssueImportSkipStore(),
   );
 
   return { listener, error };
@@ -52,7 +56,7 @@ describe('IssuesEventsListener.onUserDeleted', () => {
     expect(statements.map((sql) => sql.match(/(?:FROM|DELETE FROM) (\w+)/)?.[1])).toEqual([
       'issues_projects', 'issues', 'issues_dependencies', 'issues_sub_issues', 'issues_github_links', 'issues_pending_writes',
       'issues_pending_writes', 'issues_github_links', 'issues_dependencies', 'issues_sub_issues', 'issues_labels', 'issues',
-      'issues_projects',
+      'issues_imports', 'issues_import_skips', 'issues_projects',
     ]);
     expect(statements.slice(0, 6).every((sql) => sql.endsWith('FOR UPDATE'))).toBe(true);
     expect(statements.slice(6).every((sql) => sql.startsWith('DELETE'))).toBe(true);

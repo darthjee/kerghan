@@ -6,6 +6,7 @@ import type { Issue } from './entities/issue.entity.js';
 import type { IssuesProject } from './entities/issues-project.entity.js';
 import { differencesOf, githubValues, type IssueValues } from './github-values.js';
 import { issuesLimitReached } from './issue-http-errors.js';
+import { IssueImportSkipStore } from './issue-import-skip-store.js';
 import { IssueLabelStore } from './issue-label-store.js';
 import {
   githubIssueAlreadyLinked,
@@ -60,6 +61,7 @@ export class IssueLinkWriter {
    * @param {DataSource} dataSource - Opens the transaction.
    * @param {Clock} clock - The time source.
    * @param {IssueLabelStore} labels - The issue's labels.
+   * @param {IssueImportSkipStore} skips - The record a link by hand removes.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -69,6 +71,7 @@ export class IssueLinkWriter {
     private readonly dataSource: DataSource,
     private readonly clock: Clock,
     private readonly labels: IssueLabelStore,
+    private readonly skips: IssueImportSkipStore,
   ) {}
 
   /**
@@ -213,6 +216,7 @@ export class IssueLinkWriter {
       etag: creation.github.etag,
       now: stampOf(this.clock),
     });
+    await this.skips.remove(manager, project.id, github.id);
 
     return issue;
   }
