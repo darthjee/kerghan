@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
+import { IssueMarkers } from './issue-markers.js';
 import { IssueParentPairs } from './issue-parent-pairs.js';
 import { IssueParentRemovalQueue } from './issue-parent-removal-queue.js';
 import { IssueStore } from './issue-store.js';
@@ -17,7 +18,8 @@ export interface PulledChild {
 /**
  * The pull of one sub-issue's parent (`docs/agents/specs/next-workable-issue/sub-issues.md#pull`):
  * a row pending, failed or local-only always wins; a synced row follows GitHub while its pair is
- * syncable. It runs under the owner's project locks, checks cycles and ignores the limits.
+ * syncable. It runs under the owner's project locks, checks cycles and ignores the limits. A side
+ * deleted or unlinked during the GitHub call is re-checked under the locks and never written.
  */
 @Injectable()
 export class IssueParentPull {
@@ -27,6 +29,7 @@ export class IssueParentPull {
    * @param {IssueParentRemovalQueue} removals - A queued pair is never recreated.
    * @param {IssueStore} issues - Locks the issue rows.
    * @param {IssuesAccess} access - Resolves GitHub's parent among the owner's issues, and the locks.
+   * @param {IssueMarkers} markers - Whether a side is still linked.
    * @param {DataSource} dataSource - Opens the pull's transaction.
    * @param {Clock} clock - The time source.
    */
@@ -36,6 +39,7 @@ export class IssueParentPull {
     private readonly removals: IssueParentRemovalQueue,
     private readonly issues: IssueStore,
     private readonly access: IssuesAccess,
+    private readonly markers: IssueMarkers,
     private readonly dataSource: DataSource,
     private readonly clock: Clock,
   ) {}
@@ -60,8 +64,14 @@ export class IssueParentPull {
 
       const parentIssueId = await this.#mapped(manager, child, parentGithubId);
 
-      await this.#lockIssues(manager, child.issueId, parentIssueId);
-      await this.#replace(manager, child.issueId, parentIssueId, removable ? row.parentIssueId : null);
+      const locked = await this.#lockIssues(manager, child.issueId, parentIssueId);
+
+      // Deleted during the GitHub call: nothing of this sub-issue may be written.
+      if (!locked.has(child.issueId)) return;
+
+      const present = parentIssueId !== null && locked.has(parentIssueId) ? parentIssueId : null;
+
+      await this.#replace(manager, child.issueId, parentIssueId, removable ? row.parentIssueId : null, present);
     });
   }
 
@@ -83,24 +93,40 @@ export class IssueParentPull {
    * @param {EntityManager} manager - The pull's manager.
    * @param {number} childIssueId - The sub-issue.
    * @param {number | null} parentIssueId - The mapped parent, if any.
-   * @returns {Promise<void>}
+   * @returns {Promise<Set<number>>} The ids of the issues that still exist, now locked.
    */
-  async #lockIssues(manager: EntityManager, childIssueId: number, parentIssueId: number | null): Promise<void> {
+  async #lockIssues(manager: EntityManager, childIssueId: number, parentIssueId: number | null): Promise<Set<number>> {
     const ids = parentIssueId === null ? [childIssueId] : [childIssueId, parentIssueId].sort((a, b) => a - b);
+    const locked = new Set<number>();
 
-    for (const issueId of ids) await this.issues.lockById(manager, issueId);
+    for (const issueId of ids) {
+      if (await this.issues.lockById(manager, issueId) !== null) locked.add(issueId);
+    }
+
+    return locked;
   }
 
   /**
    * Deletes a synced row GitHub no longer has (only the one found removable), then creates GitHub's.
+   * The links are read after the sub-issue row is locked (the lock order).
    * @param {EntityManager} manager - The pull's manager.
    * @param {number} childIssueId - The sub-issue.
    * @param {number | null} parentIssueId - GitHub's parent among the owner's issues, if any.
    * @param {number | null} removableParentId - The parent of the synced row the pull may remove.
+   * @param {number | null} insertableParentId - `parentIssueId`, or `null` when that issue is gone.
    * @returns {Promise<void>}
    */
-  async #replace(manager: EntityManager, childIssueId: number, parentIssueId: number | null, removableParentId: number | null): Promise<void> {
+  async #replace(
+    manager: EntityManager,
+    childIssueId: number,
+    parentIssueId: number | null,
+    removableParentId: number | null,
+    insertableParentId: number | null,
+  ): Promise<void> {
     const row = await this.store.findByChild(manager, childIssueId, { lock: true });
+
+    // Unlinked during the GitHub call: the row, if any, is local-only now.
+    if (!await this.markers.hasLink(manager, childIssueId)) return;
 
     if (row !== null) {
       const stale = row.syncedAt !== null && row.parentIssueId === removableParentId && row.parentIssueId !== parentIssueId;
@@ -110,7 +136,7 @@ export class IssueParentPull {
       await this.store.deleteByChild(manager, childIssueId);
     }
 
-    if (parentIssueId !== null) await this.#create(manager, childIssueId, parentIssueId);
+    if (insertableParentId !== null) await this.#create(manager, childIssueId, insertableParentId);
   }
 
   /**
@@ -121,6 +147,7 @@ export class IssueParentPull {
    */
   async #create(manager: EntityManager, childIssueId: number, parentIssueId: number): Promise<void> {
     if (this.removals.has(childIssueId, parentIssueId)) return;
+    if (!await this.markers.hasLink(manager, parentIssueId)) return;
     if ((await this.store.ancestorIds(manager, parentIssueId)).includes(childIssueId)) return;
 
     const now = stampOf(this.clock);
