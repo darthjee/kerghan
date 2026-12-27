@@ -4,6 +4,7 @@ import type {
   BlockedByResult,
   DependencyFailure,
   DependencyWriteResult,
+  ParentIssueResult,
   GithubIssue,
   GithubIssueRepo,
   RenamedTo,
@@ -220,7 +221,7 @@ function assertIssueOperation(name: string, operation: GithubOperation): void {
 }
 
 /** A "blocked by" case: the raw `fetch` answer and the typed result the dependency operations give. */
-export interface DependencyCase<R extends BlockedByResult | DependencyWriteResult> {
+export interface DependencyCase<R extends BlockedByResult | DependencyWriteResult | ParentIssueResult> {
   readonly name: string;
   readonly raw: () => Response;
   readonly result: R;

@@ -60,6 +60,21 @@ export class IssuesAccess {
   }
 
   /**
+   * Locks (`FOR UPDATE`) every live project of the user, by ascending id: the first lock of a write
+   * that must see the user's whole issue hierarchy still (a parent set or pulled).
+   * @param {number} userId - The owner.
+   * @param {EntityManager} manager - The transaction's manager.
+   * @returns {Promise<void>}
+   */
+  async lockLiveProjects(userId: number, manager: EntityManager): Promise<void> {
+    await manager.getRepository(IssuesProject).find({
+      where: { userId, deletedToken: 0 },
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    });
+  }
+
+  /**
    * Finds an issue by its public uuid, only inside the already resolved `project`.
    * @param {IssuesProject} project - The project returned by `findLiveProject`.
    * @param {string} issueUuid - The issue's public id.

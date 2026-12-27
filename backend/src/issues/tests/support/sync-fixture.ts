@@ -98,6 +98,9 @@ export async function buildSyncWorld(harness: IssuesDbHarness, options: SyncWorl
   // about dependencies calls `scriptDependency` again to override it.
   harness.github.scriptDependency(integrations[0], 'getBlockedBy', SYNC_NUMBER, { kind: 'ok', blockingIds: [] });
 
+  // The parent pull runs on every reconcile too; "no parent" is the harmless default.
+  harness.github.scriptDependency(integrations[0], 'getParentIssue', SYNC_NUMBER, { kind: 'not_found' });
+
   const project = await seedProject(harness.ds, userId, { repositoryId: SYNC_REPOSITORY_ID });
   const issue = await seedIssue(harness.ds, project.id, { title: 'T', body: 'B', state: 'open', ...options.local });
   const link = await seedLink(harness.ds, {

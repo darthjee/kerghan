@@ -10,6 +10,7 @@ import request from 'supertest';
 import { FakeIssueDependenciesService } from './fake-issue-dependencies.service.js';
 import { FakeIssueLinksService } from './fake-issue-links.service.js';
 import { FakeIssueSearchService } from './fake-issue-search.service.js';
+import { FakeIssueSubIssuesService } from './fake-issue-sub-issues.service.js';
 import { FakeIssuesService } from './fake-issues.service.js';
 import { FakeProjectsService } from './fake-projects.service.js';
 import { AuthModule } from '../../../auth/auth.module.js';
@@ -35,6 +36,8 @@ import { IssueLinksController } from '../../issue-links.controller.js';
 import { IssueLinksService } from '../../issue-links.service.js';
 import { IssueSearchController } from '../../issue-search.controller.js';
 import { IssueSearchService } from '../../issue-search.service.js';
+import { IssueSubIssuesController } from '../../issue-sub-issues.controller.js';
+import { IssueSubIssuesService } from '../../issue-sub-issues.service.js';
 import { IssueSyncTriggersService } from '../../issue-sync-triggers.service.js';
 import { IssuesController } from '../../issues.controller.js';
 import { IssuesService } from '../../issues.service.js';
@@ -50,6 +53,8 @@ export interface IssuesTestContext {
   links: FakeIssueLinksService;
   /** The recording stand-in behind the "blocked by" dependency routes. */
   dependencies: FakeIssueDependenciesService;
+  /** The recording stand-in behind the parent/sub-issue routes. */
+  subIssues: FakeIssueSubIssuesService;
   /** The recording stand-in behind the cross-project search route. */
   search: FakeIssueSearchService;
   ids: { owner: number; intruder: number; admin: number };
@@ -76,6 +81,7 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
   const links = new FakeIssueLinksService();
   const dependencies = new FakeIssueDependenciesService();
   const search = new FakeIssueSearchService();
+  const subIssues = new FakeIssueSubIssuesService();
   const userRepo = createInMemoryRepo<User>();
   const refreshTokenRepo = createInMemoryRepo<RefreshToken>();
 
@@ -87,7 +93,10 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
       LoggingModule,
       AuthModule,
     ],
-    controllers: [ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController, IssueSearchController],
+    controllers: [
+      ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController,
+      IssueSubIssuesController, IssueSearchController,
+    ],
     providers: [
       { provide: ProjectsService, useValue: projects },
       { provide: IssuesService, useValue: issues },
@@ -95,6 +104,7 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
       { provide: IssueSyncTriggersService, useValue: links },
       { provide: IssueDependenciesService, useValue: dependencies },
       { provide: IssueSearchService, useValue: search },
+      { provide: IssueSubIssuesService, useValue: subIssues },
       { provide: APP_GUARD, useClass: OriginGuard },
       { provide: APP_GUARD, useClass: JwtGuard },
       { provide: APP_GUARD, useClass: AdminGuard },
@@ -139,6 +149,7 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
     links,
     dependencies,
     search,
+    subIssues,
     ids: { owner: owner.id, intruder: intruder.id, admin: admin.id },
     owner: owner.cookie,
     intruder: intruder.cookie,

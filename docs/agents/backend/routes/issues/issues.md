@@ -28,12 +28,15 @@ Field rules are in [Input validation](errors-and-validation.md#input-validation)
   "updatedAt": "2026-11-17T12:00:00.000Z",
   "link": null,
   "blockedByCount": 0,
-  "blockingCount": 0
+  "blockingCount": 0,
+  "parent": null,
+  "subIssueCount": 0
 }
 ```
 
 - `link` is `null` for an unlinked issue, otherwise the link object defined in [Link object](github-link.md#link-object).
 - `blockedByCount` and `blockingCount` are the issue's [dependency](dependencies.md) counts, present on every response that returns an issue.
+- `parent` and `subIssueCount` are the issue's [parent and direct sub-issue count](sub-issues.md), present on every response that returns an issue.
 - `updatedAt` is the value the attach confirmation echoes back (E61); it carries milliseconds.
 - Listing rows are the same object **without `body`** (up to 65536 characters each); show, create and edit return it with `body`.
 

@@ -6,6 +6,7 @@ import { IssueDependency } from '../../entities/issue-dependency.entity.js';
 import { IssueGithubLink } from '../../entities/issue-github-link.entity.js';
 import { IssueLabel } from '../../entities/issue-label.entity.js';
 import { IssuePendingWrite } from '../../entities/issue-pending-write.entity.js';
+import { IssueSubIssue } from '../../entities/issue-sub-issue.entity.js';
 import { Issue, type IssueState } from '../../entities/issue.entity.js';
 import { IssuesProject } from '../../entities/issues-project.entity.js';
 
@@ -254,4 +255,32 @@ export async function seedIntruder(ds: DataSource): Promise<Intruder> {
     linkId: link.id,
     markerId: marker.id,
   };
+}
+
+/** What `seedSubIssue` can set; `parentIssueId` and `childIssueId` are required. */
+export interface SubIssueSeed {
+  parentIssueId: number;
+  childIssueId: number;
+  createdAt?: Date;
+  syncedAt?: Date | null;
+  syncFailedReason?: string | null;
+}
+
+/**
+ * Inserts a parent/sub-issue row.
+ * @param ds - The data source.
+ * @param seed - The pair and optional fields.
+ * @returns The row's internal id.
+ */
+export async function seedSubIssue(ds: DataSource, seed: SubIssueSeed): Promise<{ id: number }> {
+  const repository = ds.getRepository(IssueSubIssue);
+  const saved = await repository.save(repository.create({
+    parentIssueId: seed.parentIssueId,
+    childIssueId: seed.childIssueId,
+    createdAt: seed.createdAt ?? SEED_TIME,
+    syncedAt: seed.syncedAt ?? null,
+    syncFailedReason: seed.syncFailedReason ?? null,
+  }));
+
+  return { id: saved.id };
 }

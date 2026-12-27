@@ -69,6 +69,17 @@ The same reconcile job syncs "blocked by" edges with GitHub when both issues are
 - Unlinking clears the edge's `synced_at` and `sync_failed_reason`, so a relink pushes it again.
 - **Known limit:** queued removals are kept in memory. One not sent when the process restarts, or still failing on the last attempt, is dropped, and the next pull recreates the edge from GitHub.
 
+## Parent and sub-issues
+
+The same reconcile job syncs an issue's parent with GitHub when both issues are linked ([spec](../../specs/next-workable-issue/sub-issues.md#github-sync)). No new job, marker table or trigger.
+
+- It runs after the dependency sync, with the integration that served the field sync. A rate limit on an earlier step stops it.
+- Set and remove bump the sub-issue's pending marker, and the second side getting linked does so for a relationship waiting on it. The marker is kept while a push is still owed.
+- Queued removals go first, then the pending create (which waits while a removal is owed), then the pull. Writes are addressed to the parent's repository and number.
+- Only a pair that is linked on both sides, not `gone`, with available repositories of the same owner is written. A refused create GitHub already satisfies counts as synced; a different GitHub parent ends `validation_failed`. The link's status is never changed.
+- The pull asks for the parent on every reconcile, also after a `304`, and only when the issue `GET` succeeded. It maps the parent to the owner's linked issues, ignores the depth and count limits but never creates a cycle or a queued-removal pair, keeps a pending, failed or local-only row, and removes a synced row only when the pair is writable.
+- **Known limit:** as for dependencies, queued removals are kept in memory and can be lost on a restart.
+
 ## Triggers
 
 Every trigger enqueues the same reconcile job with a link id. No trigger fires for a `gone` link (E1). Triggers stay on demand: no timer or polling.
@@ -179,8 +190,8 @@ Complements the marker rules of [data-model.md](data-model.md#issues_pending_wri
 | `probeIssues(userId, integrationId, repo)` | `ok` | `not_found`, `forbidden` |
 
 - `changes` holds only the fields to push (`title?`, `body?`, `state?`); never `state_reason`. The writer rejects any other field before a call.
-- The dependency operations (`getBlockedBy`, `addBlockedBy`, `removeBlockedBy`) are listed in [github-service/issues.md](../integrations/github-service/issues.md#operations).
-- **Token permissions per operation** (GitHub App): `getIssue`, `probeIssues` and `getBlockedBy` mint `{ issues: read, metadata: read }`, `updateIssue`, `addBlockedBy` and `removeBlockedBy` mint `{ issues: write }`; the token cache is keyed by installation and permission set ([security.md](security.md#the-github-app-gains-issues-write)).
+- The dependency and sub-issue operations (`getBlockedBy`, `addBlockedBy`, `removeBlockedBy`, `getParentIssue`, `addSubIssue`, `removeSubIssue`) are listed in [github-service/issues.md](../integrations/github-service/issues.md#operations).
+- **Token permissions per operation** (GitHub App): `getIssue`, `probeIssues`, `getBlockedBy` and `getParentIssue` mint `{ issues: read, metadata: read }`, `updateIssue`, `addBlockedBy`, `removeBlockedBy`, `addSubIssue` and `removeSubIssue` mint `{ issues: write }`; the token cache is keyed by installation and permission set ([security.md](security.md#the-github-app-gains-issues-write)).
 - **Redirect host check.** No client follows a redirect automatically. A rename is followed once only when the `Location` is `https://api.github.com/` in the rename form; any other scheme, host, port or path shape is unclassifiable: not followed, no credential sent; the client answers `unavailable{reason:'redirect'}`, which the sync treats as `transient` (E65). This applies to `updateIssue` too.
 - `renamed` stays adapter-internal: the client retries once at the `Location` and returns the result with a `renamedTo: { owner, name }` hint, which the caller hands to Repositories (E65).
 - **`forbidden` is its own kind** (a non-rate-limit `403`) for issue operations, rather than `unavailable{reason:'forbidden'}`, so the sync tells E5 and E21 apart from transient failures without inspecting reasons.

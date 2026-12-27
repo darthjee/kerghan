@@ -167,3 +167,31 @@ export interface BlockedByAddInput {
 export interface BlockedByRemoveInput {
   blockingIssueId: string;
 }
+
+/** How a parent/sub-issue relationship reads, derived at request time; `local` also covers a cross-owner pair. */
+export type SubIssueSyncState = DependencySyncState;
+
+/** The parent of an issue, or one of its sub-issues: only what a list needs, never an internal or GitHub id. */
+export interface IssueRelativeResponse {
+  id: string;
+  title: string;
+  state: string;
+  projectId: string;
+  syncState: SubIssueSyncState;
+  syncFailedReason: DependencySyncFailedReason | null;
+}
+
+/** `sub-issues.json`'s body: the direct sub-issues, oldest relationship first. */
+export interface SubIssuesResponse {
+  subIssues: IssueRelativeResponse[];
+}
+
+/** `parent/set.json` and `/remove.json`'s body: the child, refreshed. */
+export interface ParentWriteResponse {
+  issue: IssueResponse;
+}
+
+/** `parent/set.json`'s input: the parent's public uuid. */
+export interface ParentSetInput {
+  parentIssueId: string;
+}

@@ -145,9 +145,9 @@ Integrations module**:
 - **Single-flight:** concurrent calls for one integration share one in-flight mint (the sync runs
   3 sources in parallel, and the handle may use the same integration).
 - **Least privilege, per operation:** the repository listings mint
-  `{"permissions": {"metadata": "read"}}`; `getIssue`, `probeIssues` and
-  `getBlockedBy` mint `{issues: read, metadata: read}`; `updateIssue`, `addBlockedBy` and
-  `removeBlockedBy` mint `{issues: write}`
+  `{"permissions": {"metadata": "read"}}`; `getIssue`, `probeIssues`,
+  `getBlockedBy` and `getParentIssue` mint `{issues: read, metadata: read}`; `updateIssue`,
+  `addBlockedBy`, `removeBlockedBy`, `addSubIssue` and `removeSubIssue` mint `{issues: write}`
   ([issues](issues.md#github-app-token-permissions)).
 - **Eviction:** on a `401` from a call made with it, on integration delete, on replace credential.
   `evict(integrationId)` drops every permission set of that integration.

@@ -9,6 +9,7 @@ import {
   MARKER_LINK_INDEX,
   PROJECT_NAME_INDEX,
   PROJECT_REPOSITORY_INDEX,
+  SUB_ISSUE_CHILD_INDEX,
 } from '../duplicate-entry.js';
 import { expectNoCanary, serializeLogs } from './support/canary-assertions.js';
 import { buildCanaryWorld, CANARY_NUMBER, type CanaryContent, type CanaryWorld } from './support/canary-world.js';
@@ -122,6 +123,26 @@ describe('Issues unique-index duplicates are mapped and never logged (real MySQL
           return together([1, 2].map(() => add));
         },
         expect: ['200', 'ISSUE_DEPENDENCY_ALREADY_EXISTS'],
+      },
+    },
+    [SUB_ISSUE_CHILD_INDEX]: {
+      sequential: {
+        run: async (w) => {
+          const parent = await seedIssue(harness.ds, w.project.id);
+          const set = (): request.Test => call(w, `/projects/${w.project.uuid}/issues/${w.issue.uuid}/parent/set.json`, { parentIssueId: parent.uuid });
+
+          return [await set(), await set()].map(statusOf);
+        },
+        expect: ['200', 'ISSUE_PARENT_ALREADY_SET'],
+      },
+      concurrent: {
+        run: async (w) => {
+          const parent = await seedIssue(harness.ds, w.project.id);
+          const set = (): request.Test => call(w, `/projects/${w.project.uuid}/issues/${w.issue.uuid}/parent/set.json`, { parentIssueId: parent.uuid });
+
+          return together([1, 2].map(() => set));
+        },
+        expect: ['200', 'ISSUE_PARENT_ALREADY_SET'],
       },
     },
     [LABEL_ISSUE_KEY_INDEX]: {

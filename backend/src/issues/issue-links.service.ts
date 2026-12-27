@@ -1,8 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { IssuesProject } from './entities/issues-project.entity.js';
-import { IssueDependencyRemovalQueue } from './issue-dependency-removal-queue.js';
-import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueGithubReader, type LinkReadOutcome } from './issue-github-reader.js';
 import { issuesLimitReached } from './issue-http-errors.js';
 import {
@@ -15,21 +13,18 @@ import {
   issueUnlinkHasUnsentChanges,
 } from './issue-link-http-errors.js';
 import { IssueLinkRateLimiter } from './issue-link-rate-limiter.js';
+import { IssueLinkRelations } from './issue-link-relations.js';
 import { IssueLinkStore } from './issue-link-store.js';
 import { IssueLinkWriter, type LinkTarget } from './issue-link-writer.js';
 import { IssueMarkers } from './issue-markers.js';
 import { IssuePresenter } from './issue-presenter.js';
 import type { IssueResponse } from './issue-response.js';
 import { IssueStore } from './issue-store.js';
-import { IssueSyncTrigger } from './issue-sync-trigger.js';
 import { IssuesAccess } from './issues-access.js';
 import { IssuesConfig } from './issues-config.js';
 import { projectHasNoRepository, projectRepositoryUnavailable } from './project-http-errors.js';
-import { stampOf } from './timestamps.js';
 import type { AttachIssueInput, ImportIssueInput, UnlinkIssueInput, UnlinkIssueResponse } from './types/issues-api.types.js';
-import { Clock } from '../core/clock.js';
 import { githubRateLimited, githubUnavailable } from '../core/github-http-errors.js';
-import { LoggerService } from '../core/logger.service.js';
 import type { GithubIssueRepo } from '../integrations/integrations-github.public.js';
 import type { RepositorySummary } from '../repositories/repositories.public.js';
 import { RepositoriesService } from '../repositories/repositories.service.js';
@@ -45,8 +40,8 @@ type ReadIssue = Extract<LinkReadOutcome, { kind: 'ok' }>; // The successful rea
 /**
  * The GitHub link of an issue (`docs/agents/backend/routes/issues/github-link.md`): import, attach and unlink.
  * Creating a link checks the rate limit, access and the cheap `409`s, reads GitHub once with no lock held,
- * then `IssueLinkWriter` re-checks and writes; after the commit it backfills local dependency rows whose
- * counterpart is now linked (`specs/issue-dependencies/sync.md`). Unlink is local-only. The `404`s come from `IssuesAccess`.
+ * then `IssueLinkWriter` re-checks and writes; after the commit `IssueLinkRelations` backfills the local
+ * relationships whose counterpart is now linked. Unlink is local-only. The `404`s come from `IssuesAccess`.
  */
 @Injectable()
 export class IssueLinksService {
@@ -62,11 +57,7 @@ export class IssueLinksService {
    * @param {RepositoriesService} repositories - The project's repository summary.
    * @param {IssuesConfig} config - Supplies `maxIssuesPerProject`.
    * @param {DataSource} dataSource - Opens the unlink transaction.
-   * @param {IssueDependencyStore} dependencies - The dependency backfill scan of a new link (sync, Step 3).
-   * @param {IssueSyncTrigger} syncTrigger - The after-commit hook of a bumped marker.
-   * @param {Clock} clock - The time source of the backfill's marker bump.
-   * @param {LoggerService} logger - Safe-field logs only.
-   * @param {IssueDependencyRemovalQueue} removals - Forgets an unlinked issue's queued removals.
+   * @param {IssueLinkRelations} relations - What a link or unlink means for dependencies and sub-issues.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -80,11 +71,7 @@ export class IssueLinksService {
     private readonly repositories: RepositoriesService,
     private readonly config: IssuesConfig,
     private readonly dataSource: DataSource,
-    private readonly dependencies: IssueDependencyStore,
-    private readonly syncTrigger: IssueSyncTrigger,
-    private readonly clock: Clock,
-    private readonly logger: LoggerService,
-    private readonly removals: IssueDependencyRemovalQueue,
+    private readonly relations: IssueLinkRelations,
   ) {}
 
   /**
@@ -133,6 +120,8 @@ export class IssueLinksService {
     const { issue, droppedUnsentChanges } = await this.dataSource.transaction(async (manager) => {
       const project = await this.access.findLiveProject(userId, projectUuid, manager, { lock: true });
       const locked = await this.access.findIssueInProject(project, issueUuid, manager, { lock: true });
+      await this.relations.lock(manager, locked.id);
+
       const link = await this.links.findByIssue(manager, locked.id, { lock: true });
 
       if (link === null) throw issueNotLinked();
@@ -143,12 +132,12 @@ export class IssueLinksService {
       if (hadMarker && !input.discardUnsentChanges) throw issueUnlinkHasUnsentChanges();
 
       await this.links.delete(manager, link.id);
-      await this.dependencies.resetForIssue(manager, locked.id);
+      await this.relations.reset(manager, locked.id);
 
       return { issue: locked, droppedUnsentChanges: hadMarker };
     });
 
-    this.removals.discardForIssue(issue.id);
+    this.relations.forget(issue.id);
 
     return { issue: await this.presenter.present(issue), droppedUnsentChanges };
   }
@@ -173,31 +162,9 @@ export class IssueLinksService {
       target,
     );
 
-    await this.#backfillDependencies(issue.id);
+    await this.relations.backfill(userId, issue.id);
 
     return this.presenter.present(issue);
-  }
-
-  /**
-   * Scans the issue's already-local dependency rows now that it is linked, bumping and enqueuing a
-   * marker for each whose counterpart is also linked (`sync.md#push-local-edge-github`). A
-   * failure is logged with the issue id only and never fails the request: the dependency rows are
-   * the durable record, picked up again by a later trigger.
-   * @param {number} issueId - The newly linked issue's internal id.
-   * @returns {Promise<void>}
-   */
-  async #backfillDependencies(issueId: number): Promise<void> {
-    try {
-      const linkIds = await this.dataSource.transaction((manager) => this.dependencies.backfillOnLink(manager, issueId, stampOf(this.clock)));
-
-      if (linkIds.length > 0) this.syncTrigger.afterCommit(linkIds);
-    } catch (error) {
-      this.logger.error('dependency backfill failed', {
-        context: 'IssueLinksService',
-        issueId,
-        errorClass: error instanceof Error ? error.constructor.name : typeof error,
-      });
-    }
   }
 
   /**

@@ -5,6 +5,7 @@ import { IssuesCreateIssues20261120120028 } from '../migrations/20261120120028-i
 import { IssuesCreateIssuesGithubLinks20261120120029 } from '../migrations/20261120120029-issues-create-issues-github-links.js';
 import { IssuesCreateIssuesPendingWrites20261120120030 } from '../migrations/20261120120030-issues-create-issues-pending-writes.js';
 import { IssuesCreateIssuesLabels20261227120033 } from '../migrations/20261227120033-issues-create-issues-labels.js';
+import { IssuesCreateIssuesSubIssues20261227120034 } from '../migrations/20261227120034-issues-create-issues-sub-issues.js';
 
 const MIGRATIONS: Array<[string, MigrationInterface]> = [
   ['issues_projects', new IssuesCreateIssuesProjects20261120120027()],
@@ -12,6 +13,7 @@ const MIGRATIONS: Array<[string, MigrationInterface]> = [
   ['issues_github_links', new IssuesCreateIssuesGithubLinks20261120120029()],
   ['issues_pending_writes', new IssuesCreateIssuesPendingWrites20261120120030()],
   ['issues_labels', new IssuesCreateIssuesLabels20261227120033()],
+  ['issues_sub_issues', new IssuesCreateIssuesSubIssues20261227120034()],
 ];
 
 async function indexesOf(table: string): Promise<Array<{ name: string; unique: boolean; columns: string }>> {
@@ -39,7 +41,7 @@ async function tableExists(table: string): Promise<boolean> {
 }
 
 describe('Issues migrations (real MySQL)', () => {
-  it('create the four tables with their indexes', async () => {
+  it('create the tables with their indexes', async () => {
     expect(await indexesOf('issues_projects')).toEqual([
       { name: 'idx_issues_projects_user_id_name_deleted_token', unique: true, columns: 'user_id,name,deleted_token' },
       {
@@ -62,6 +64,11 @@ describe('Issues migrations (real MySQL)', () => {
     ]);
     expect(await indexesOf('issues_pending_writes')).toEqual([
       { name: 'idx_issues_pending_writes_link_id', unique: true, columns: 'link_id' },
+      { name: 'PRIMARY', unique: true, columns: 'id' },
+    ]);
+    expect(await indexesOf('issues_sub_issues')).toEqual([
+      { name: 'idx_issues_sub_issues_child', unique: true, columns: 'child_issue_id' },
+      { name: 'idx_issues_sub_issues_parent', unique: false, columns: 'parent_issue_id' },
       { name: 'PRIMARY', unique: true, columns: 'id' },
     ]);
   });
