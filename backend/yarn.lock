@@ -5166,6 +5166,11 @@ picomatch@^4.0.4:
   resolved "https://registry.yarnpkg.com/picomatch/-/picomatch-4.0.7.tgz#6313360034ccb36b3dc61ecbdff78121f90fe21f"
   integrity sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==
 
+pidgey-client@0.4.0:
+  version "0.4.0"
+  resolved "https://registry.yarnpkg.com/pidgey-client/-/pidgey-client-0.4.0.tgz#f19796844ebddd15122beb51a0928718847f46fe"
+  integrity sha512-fw9rl7TMMTEBA2/WK7Cbh7+ZomdPsOWCiYHsxqYSx58WUiYO0VD8hZ81KgaLuO/dHKU1tzgDfD0L9bY2zM+/wA==
+
 pirates@^4.0.4:
   version "4.0.7"
   resolved "https://registry.yarnpkg.com/pirates/-/pirates-4.0.7.tgz#643b4a18c4257c8a65104b73f3049ce9a0a15e22"
