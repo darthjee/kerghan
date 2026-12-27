@@ -26,7 +26,13 @@ export interface ExistingLink {
 }
 
 /** The reasons of a `sync_failed` link (`docs/agents/modules/issues/sync.md#retries-and-sync_failed`). */
-export type SyncFailureReason = 'retries_exhausted' | 'no_credential' | 'credential_invalid' | 'forbidden';
+export type SyncFailureReason =
+  | 'retries_exhausted'
+  | 'no_credential'
+  | 'credential_invalid'
+  | 'forbidden'
+  /** GitHub rejected a label write (`422`): no retry until the user removes the label. */
+  | 'validation_failed';
 
 /** The reasons of a `gone` link. */
 export type GoneReason = 'deleted' | 'moved';
@@ -35,6 +41,8 @@ export type GoneReason = 'deleted' | 'moved';
 export interface SyncWrite {
   /** The fields whose base snapshot takes a value (the pushed ones and, when applied, the pulled ones). */
   base: Partial<IssueValues>;
+  /** The label names as last synced; absent leaves `base_labels` as it is. */
+  baseLabels?: string[];
   /** The `PATCH` response's `updated_at`, or the `GET`'s when nothing was pushed (the stored one after a `304`). */
   githubUpdatedAt: Date | null;
   /** Stored from a `200` `GET`; `null` after a `PATCH`; the stored one again after a `304`. */
@@ -167,6 +175,7 @@ export class IssueLinkStore {
         ...(write.base.title === undefined ? {} : { baseTitle: write.base.title }),
         ...('body' in write.base ? { baseBody: write.base.body ?? null } : {}),
         ...(write.base.state === undefined ? {} : { baseState: write.base.state }),
+        ...(write.baseLabels === undefined ? {} : { baseLabels: write.baseLabels.length === 0 ? null : write.baseLabels }),
         githubUpdatedAt: write.githubUpdatedAt,
         etag: write.etag,
         lastSyncedAt: write.now,

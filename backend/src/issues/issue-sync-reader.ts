@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import { normalizeBody } from './dto/issue-fields.js';
 import type { IssueState } from './entities/issue.entity.js';
 import type { IssueValues } from './github-values.js';
+import { IssueLabelStore } from './issue-label-store.js';
 import { IssueMarkers, type MarkerState } from './issue-markers.js';
 
 /** Everything a reconcile reads before it calls GitHub, as one consistent snapshot. */
@@ -28,6 +29,10 @@ export interface SyncSubject {
   localUpdatedAt: Date;
   /** The base snapshot (B). */
   base: IssueValues;
+  /** The issue's label names. */
+  localLabels: string[];
+  /** The label names as last synced. */
+  baseLabels: string[];
   /** The pending marker (revision `R`), or `null` for an inbound refresh. */
   marker: MarkerState | null;
 }
@@ -44,6 +49,7 @@ interface SubjectRow {
   base_title: string;
   base_body: string | null;
   base_state: IssueState;
+  base_labels: string[] | null;
   title: string;
   body: string | null;
   state: IssueState;
@@ -61,10 +67,12 @@ export class IssueSyncReader {
   /**
    * @param {DataSource} dataSource - Opens the read transaction.
    * @param {IssueMarkers} markers - Reads the marker.
+   * @param {IssueLabelStore} labels - Reads the issue's labels.
    */
   constructor(
     private readonly dataSource: DataSource,
     private readonly markers: IssueMarkers,
+    private readonly labels: IssueLabelStore,
   ) {}
 
   /**
@@ -77,7 +85,7 @@ export class IssueSyncReader {
     return this.dataSource.transaction(async (manager) => {
       const rows: SubjectRow[] = await manager.query(
         'SELECT l.id AS link_id, l.issue_id, l.github_number, l.etag, l.github_updated_at, '
-        + 'l.base_title, l.base_body, l.base_state, i.title, i.body, i.state, i.updated_at AS issue_updated_at, '
+        + 'l.base_title, l.base_body, l.base_state, l.base_labels, i.title, i.body, i.state, i.updated_at AS issue_updated_at, '
         + 'p.id AS project_id, p.user_id, p.repository_id '
         + 'FROM issues_github_links l JOIN issues i ON i.id = l.issue_id JOIN issues_projects p ON p.id = i.project_id '
         + "WHERE l.id = ? AND l.status <> 'gone' AND p.deleted_token = 0",
@@ -100,6 +108,8 @@ export class IssueSyncReader {
         local: { title: row.title, body: normalizeBody(row.body), state: row.state },
         localUpdatedAt: row.issue_updated_at,
         base: { title: row.base_title, body: normalizeBody(row.base_body), state: row.base_state },
+        localLabels: await this.labels.forIssue(row.issue_id, manager),
+        baseLabels: row.base_labels ?? [],
         marker: await this.markers.findRevision(manager, linkId, { lock: false }),
       };
     });

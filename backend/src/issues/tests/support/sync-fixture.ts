@@ -1,6 +1,6 @@
 import { integrationRef } from './integration-refs.js';
 import type { IssuesDbHarness } from './issues-db-harness.js';
-import { type Intruder, seedIssue, seedLink, seedMarker, seedProject, SEED_TIME } from './issues-seeds.js';
+import { type Intruder, seedIssue, seedLabels, seedLink, seedMarker, seedProject, SEED_TIME } from './issues-seeds.js';
 import type { GithubIssue } from '../../../integrations/integrations-github.public.js';
 import { githubIssue } from '../../../integrations/tests/support/github-builders.js';
 import { issue as issueCase } from '../../../integrations/tests/support/github-builders.js';
@@ -33,6 +33,10 @@ export interface SyncWorldOptions {
   local?: Partial<SyncValues>;
   /** The link's base snapshot (default `T`, `B`, `open`, whatever the local values are). */
   base?: Partial<SyncValues>;
+  /** The issue's labels (default none). */
+  localLabels?: string[];
+  /** The link's `base_labels` (default `null`, the empty set). */
+  baseLabels?: string[];
   /** A pending marker, with its revision and `Tm` (default: no marker). */
   marker?: { revision?: number; updatedAt?: Date } | null;
   status?: string;
@@ -106,7 +110,10 @@ export async function buildSyncWorld(harness: IssuesDbHarness, options: SyncWorl
     githubUpdatedAt: options.githubUpdatedAt ?? new Date('2026-06-01T11:00:00Z'),
     lastSyncedAt: SEED_TIME,
     base: { title: 'T', body: 'B', state: 'open', ...options.base },
+    baseLabels: options.baseLabels,
   });
+
+  if (options.localLabels !== undefined) await seedLabels(harness.ds, issue.id, ...options.localLabels);
 
   if (options.marker !== undefined && options.marker !== null) await seedMarker(harness.ds, link.id, options.marker);
 

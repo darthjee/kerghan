@@ -32,6 +32,7 @@ import { IssueStore } from './issue-store.js';
 import { IssueSyncCommit } from './issue-sync-commit.js';
 import { EnqueueIssueSyncTrigger } from './issue-sync-enqueuer.js';
 import { IssueSyncGithub } from './issue-sync-github.js';
+import { IssueSyncPush } from './issue-sync-push.js';
 import { IssueSyncQueue } from './issue-sync-queue.js';
 import { IssueSyncReader } from './issue-sync-reader.js';
 import { IssueSyncStatus } from './issue-sync-status.js';
@@ -96,6 +97,7 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueSyncReader,
   IssueSyncCommit,
   IssueSyncGithub,
+  IssueSyncPush,
   IssuesSyncService,
   IssuesSyncBootstrap,
   IssueSyncTriggersService,
