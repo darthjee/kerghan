@@ -17,6 +17,7 @@ import {
   type IssueResponse,
 } from './issue-response.js';
 import { IssueStore } from './issue-store.js';
+import { IssueSubIssueStore } from './issue-sub-issue-store.js';
 import { IssueSyncTrigger } from './issue-sync-trigger.js';
 import { IssuesAccess } from './issues-access.js';
 import { IssuesConfig } from './issues-config.js';
@@ -59,6 +60,7 @@ export class IssuesService {
    * @param {IssueBulkState} bulk - The bulk close/reopen flow.
    * @param {IssueDependencyStore} dependencies - The issue-delete cascade of `issues_dependencies`.
    * @param {IssueLabelStore} labels - The issue's labels.
+   * @param {IssueSubIssueStore} subIssues - The issue-delete cascade of `issues_sub_issues`.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -74,6 +76,7 @@ export class IssuesService {
     private readonly bulk: IssueBulkState,
     private readonly dependencies: IssueDependencyStore,
     private readonly labels: IssueLabelStore,
+    private readonly subIssues: IssueSubIssueStore,
   ) {}
 
   /**
@@ -211,6 +214,8 @@ export class IssuesService {
 
       await this.dependencies.lockForIssue(manager, issue.id);
       await this.dependencies.deleteForIssue(manager, issue.id);
+      await this.subIssues.lockForIssue(manager, issue.id);
+      await this.subIssues.deleteForIssue(manager, issue.id);
       await this.labels.deleteForIssue(manager, issue.id);
       await this.store.delete(manager, issue.id);
     });

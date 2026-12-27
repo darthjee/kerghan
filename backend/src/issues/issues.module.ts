@@ -16,19 +16,23 @@ import { IssueGithubReader } from './issue-github-reader.js';
 import { IssueLabelStore } from './issue-label-store.js';
 import { IssueLinkPresenter } from './issue-link-presenter.js';
 import { IssueLinkRateLimiter } from './issue-link-rate-limiter.js';
+import { IssueLinkRelations } from './issue-link-relations.js';
 import { IssueLinkStore } from './issue-link-store.js';
 import { IssueLinkWriter } from './issue-link-writer.js';
 import { IssueLinksController } from './issue-links.controller.js';
 import { IssueLinksService } from './issue-links.service.js';
 import { IssueMarkers } from './issue-markers.js';
+import { IssueParentRemovalQueue } from './issue-parent-removal-queue.js';
 import { IssuePresenter } from './issue-presenter.js';
 import { IssueRateLimitPauses } from './issue-rate-limit-pauses.js';
 import { IssueRateLimitWaits } from './issue-rate-limit-waits.js';
 import { IssueReconcileQueue } from './issue-reconcile-queue.js';
+import { IssueRepositoryOwners } from './issue-repository-owners.js';
 import { IssueSearchStore } from './issue-search-store.js';
 import { IssueSearchController } from './issue-search.controller.js';
 import { IssueSearchService } from './issue-search.service.js';
 import { IssueStore } from './issue-store.js';
+import { IssueSubIssueStore } from './issue-sub-issue-store.js';
 import { IssueSyncCommit } from './issue-sync-commit.js';
 import { EnqueueIssueSyncTrigger } from './issue-sync-enqueuer.js';
 import { IssueSyncGithub } from './issue-sync-github.js';
@@ -69,6 +73,10 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssuesEventsListener,
   IssueEditRateLimiter,
   IssueLinkRateLimiter,
+  IssueLinkRelations,
+  IssueParentRemovalQueue,
+  IssueRepositoryOwners,
+  IssueSubIssueStore,
   IssueCandidates,
   IssueDependenciesService,
   IssueDependencyCounts,
@@ -116,7 +124,7 @@ export const ISSUES_PROVIDERS: Provider[] = [
  * listener exists at boot): projects and the Kerghan issues that belong to them, each issue
  * optionally linked to one GitHub issue (see `docs/agents/modules/issues.md`). Owns tables
  * `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes`,
- * `issues_dependencies` and `issues_labels`; every `*_id` is a logical FK only. Its controllers are
+ * `issues_dependencies`, `issues_labels` and `issues_sub_issues`; every `*_id` is a logical FK only. Its controllers are
  * `ProjectsController` (the Projects API), `IssuesController` (the Issues API),
  * `IssueLinksController` (the GitHub link and sync-trigger routes),
  * `IssueDependenciesController` (the "blocked by" dependency routes) and `IssueSearchController`
