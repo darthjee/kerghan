@@ -115,7 +115,8 @@ case "$1 $2" in
     [[ ! -e "$GH_STUB_DIR/auth_fail" ]]
     ;;
   "pr list")
-    [[ ! -e "$GH_STUB_DIR/pr_list_fail" ]]
+    # `|| exit 1`: bash 3.2 does not exit under set -e on a failed [[ ]].
+    [[ ! -e "$GH_STUB_DIR/pr_list_fail" ]] || exit 1
     if [[ -e "$GH_STUB_DIR/pr_list.json" ]]; then
       reply "$(cat "$GH_STUB_DIR/pr_list.json")"
     else
@@ -123,7 +124,7 @@ case "$1 $2" in
     fi
     ;;
   "pr create")
-    [[ ! -e "$GH_STUB_DIR/pr_create_fail" ]]
+    [[ ! -e "$GH_STUB_DIR/pr_create_fail" ]] || exit 1
     # --head <branch>
     printf '%s\n' "$6" >"$GH_STUB_DIR/pr_branch"
     echo "https://github.com/darthjee/kerghan/pull/10"
@@ -134,7 +135,7 @@ case "$1 $2" in
     [[ -e "$GH_STUB_DIR/release_exists" ]]
     ;;
   "release create")
-    [[ ! -e "$GH_STUB_DIR/release_create_fail" ]]
+    [[ ! -e "$GH_STUB_DIR/release_create_fail" ]] || exit 1
     # --verify-tag
     git -C "$GIT_ORIGIN" rev-parse --quiet --verify "refs/tags/$3" >/dev/null
     ;;
