@@ -23,7 +23,13 @@ use Tent\Tests\Support\RuleLoader;
  */
 class SharedRulesLayoutTest extends TestCase
 {
-    private const CANONICAL_RULES = ['backend.php', 'frontend.php', 'probes.php', 'redirects.php'];
+    private const CANONICAL_RULES = [
+        'backend.php',
+        'frontend.php',
+        'probes.php',
+        'recovery_email.php',
+        'redirects.php',
+    ];
 
     private const STANDALONE_CONFIGURATION = 'standalone/vault/tent/configuration';
 
@@ -36,7 +42,7 @@ class SharedRulesLayoutTest extends TestCase
     private const RULES_COPY = 'COPY proxy/prod_configuration/rules/ /vault/tent/configuration/rules/';
 
     /**
-     * The four canonical rule files exist.
+     * The canonical rule files exist.
      */
     public function testCanonicalRuleFilesExist(): void
     {
@@ -83,8 +89,8 @@ class SharedRulesLayoutTest extends TestCase
     }
 
     /**
-     * Dev loads its frontend rule, then the shared rules, with probes before
-     * backend and redirects last.
+     * Dev loads its frontend rule, then the shared rules, with probes and
+     * recovery_email before backend and redirects last.
      */
     public function testDevConfigurationLoadsTheSharedRulesInOrder(): void
     {
@@ -93,10 +99,41 @@ class SharedRulesLayoutTest extends TestCase
             [
                 "require_once __DIR__ . '/rules/frontend.php'",
                 "require_once __DIR__ . '/../shared_rules/probes.php'",
+                "require_once __DIR__ . '/../shared_rules/recovery_email.php'",
                 "require_once __DIR__ . '/../shared_rules/backend.php'",
                 "require_once __DIR__ . '/../shared_rules/redirects.php'",
             ]
         );
+    }
+
+    /**
+     * Prod and standalone load the rules from rules/, in the same order.
+     *
+     * @dataProvider configurationProvider
+     */
+    public function testConfigurationLoadsTheRulesInOrder(string $configuration): void
+    {
+        $this->assertContainsInOrder(
+            $configuration,
+            [
+                "require_once __DIR__ . '/rules/frontend.php'",
+                "require_once __DIR__ . '/rules/probes.php'",
+                "require_once __DIR__ . '/rules/recovery_email.php'",
+                "require_once __DIR__ . '/rules/backend.php'",
+                "require_once __DIR__ . '/rules/redirects.php'",
+            ]
+        );
+    }
+
+    /**
+     * @return array<string, array{0: string}> `[configure.php path]`.
+     */
+    public static function configurationProvider(): array
+    {
+        return [
+            'prod' => ['proxy/prod_configuration/configure.php'],
+            'standalone' => [self::STANDALONE_CONFIGURATION . '/configure.php'],
+        ];
     }
 
     /**
