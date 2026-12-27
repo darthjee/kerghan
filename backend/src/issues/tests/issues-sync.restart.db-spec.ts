@@ -137,7 +137,7 @@ describe('Issues sync restart (real MySQL)', () => {
     // The dependency pull's `getBlockedBy` (`docs/agents/specs/issue-dependencies/sync.md`) also
     // runs on this reconcile, unscripted on the restarted module's fresh fake (so it throws and is
     // swallowed); excluded here, since this spec is about the field marker's boot re-enqueue.
-    expect(after.github.githubCalls().map((call) => call.operation).filter((operation) => operation !== 'getBlockedBy')).toEqual(['getIssue', 'updateIssue']);
+    expect(after.github.githubCalls().map((call) => call.operation).filter((operation) => !['getBlockedBy', 'getParentIssue'].includes(operation))).toEqual(['getIssue', 'updateIssue']);
     expect((await readState(after, world)).marker).toBeNull();
   });
 });

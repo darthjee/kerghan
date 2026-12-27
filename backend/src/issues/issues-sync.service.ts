@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import { IssueCandidates } from './issue-candidates.js';
 import { type DependencySyncResult, IssueDependencySync } from './issue-dependency-sync.js';
 import { IssueLinkStore } from './issue-link-store.js';
+import { IssueParentSync } from './issue-parent-sync.js';
 import { IssueRateLimitPauses } from './issue-rate-limit-pauses.js';
 import { IssueSyncCommit } from './issue-sync-commit.js';
 import { type FailedAttempt, IssueSyncGithub, type Target } from './issue-sync-github.js';
@@ -50,14 +51,15 @@ export class IssuesSyncService {
    * @param {AccountHandleService} accounts - Auth's approval check (guard 2).
    * @param {RepositoriesService} repositories - The repository's status and names.
    * @param {IssueSyncGithub} gh - The `GET`, rename, probe and failure classification.
-   * @param {IntegrationsGithubIssueWriter} writer - The `PATCH`, the label and the dependency writes.
-   * @param {IntegrationsGithubService} github - `getBlockedBy`, the dependency pull's `GET`.
+   * @param {IntegrationsGithubIssueWriter} writer - The `PATCH` and the label, dependency and sub-issue writes.
+   * @param {IntegrationsGithubService} github - `getBlockedBy` and `getParentIssue`, the pulls' `GET`s.
    * @param {IssueDependencySync} dependencies - The dependency push/pull's DB-only half.
    * @param {IssueLinkStore} links - The link status writes.
    * @param {DataSource} dataSource - Opens the status transactions.
    * @param {Clock} clock - The time source.
    * @param {IssueSyncStatus} status - The `sync_failed` and rate-limit endings.
    * @param {IssueSyncPush} push - The merge and the writes of one attempt.
+   * @param {IssueParentSync} parents - The parent push/pull's DB-only half.
    */
   constructor(
     private readonly reader: IssueSyncReader,
@@ -75,6 +77,7 @@ export class IssuesSyncService {
     private readonly clock: Clock,
     private readonly status: IssueSyncStatus,
     private readonly push: IssueSyncPush,
+    private readonly parents: IssueParentSync,
   ) {}
 
   /**
@@ -187,8 +190,8 @@ export class IssuesSyncService {
   }
 
   /**
-   * The dependency sync of the blocked issue, then the commit, then the ending a failed write
-   * asks for. The marker is kept while a label or a dependency is still owed, so it survives a
+   * The dependency and parent syncs of the issue, then the commit, then the ending a failed write
+   * asks for. The marker is kept while a label, a dependency or a parent is still owed, so it survives a
    * restart (`specs/issue-dependencies/sync.md#push-local-edge-github`).
    * @param {SyncSubject} subject - The snapshot.
    * @param {Synced} synced - The attempt's result and what served it.
@@ -199,14 +202,14 @@ export class IssuesSyncService {
     const { failure } = synced;
     // After a failure that says GitHub or the credential cannot be used now, no further call is made.
     const reachable = failure === null || failure.kind === 'refused' || failure.kind === 'transient';
-    const dependencies = reachable ? await this.#syncDependencies(subject, synced, lastAttempt) : { kind: 'done' as const };
+    const relations = reachable ? await this.#syncRelations(subject, synced, lastAttempt) : { kind: 'done' as const };
     const partial = failure !== null;
-    const result = await this.commit.apply(subject, { ...synced.plan, partial, keepMarker: partial || dependencies.kind !== 'done' });
+    const result = await this.commit.apply(subject, { ...synced.plan, partial, keepMarker: partial || relations.kind !== 'done' });
 
-    if (dependencies.kind === 'rate_limited') return this.status.pause(subject.linkId, synced.integrationId, dependencies.resetAt);
+    if (relations.kind === 'rate_limited') return this.status.pause(subject.linkId, synced.integrationId, relations.resetAt);
     if (failure !== null) return this.#fail(subject, failure, lastAttempt);
 
-    return { kind: result === 'done' && dependencies.kind === 'retry' ? 'transient' : result };
+    return { kind: result === 'done' && relations.kind === 'retry' ? 'transient' : result };
   }
 
   /**
@@ -220,6 +223,29 @@ export class IssuesSyncService {
     return failure.kind === 'refused' || failure.kind === 'fallback'
       ? this.status.fail(subject.linkId, failure.reason)
       : this.#settle(subject, failure, lastAttempt);
+  }
+
+  /**
+   * Dependencies first, then the parent; a rate limit stops the later step. The parent calls are
+   * bound to the sub-issue's integration, and their writes address the parent.
+   * @param {SyncSubject} subject - The snapshot.
+   * @param {Synced} synced - The repository and integration that served the field sync.
+   * @param {boolean} lastAttempt - The job's last try.
+   * @returns {Promise<DependencySyncResult>} What is still owed by either.
+   */
+  async #syncRelations(subject: SyncSubject, synced: Synced, lastAttempt: boolean): Promise<DependencySyncResult> {
+    const dependencies = await this.#syncDependencies(subject, synced, lastAttempt);
+
+    if (dependencies.kind === 'rate_limited') return dependencies;
+
+    const as = [subject.userId, synced.integrationId] as const;
+    const parent = await this.parents.run(subject, {
+      get: () => this.github.getParentIssue(...as, synced.repo, subject.githubNumber),
+      add: (to, childId) => this.writer.addSubIssue(...as, to.repo, to.number, childId),
+      remove: (from, childId) => this.writer.removeSubIssue(...as, from.repo, from.number, childId),
+    }, lastAttempt);
+
+    return parent.kind === 'done' ? dependencies : parent;
   }
 
   /**

@@ -200,6 +200,7 @@ describe('IssuesSyncService labels (real MySQL)', () => {
     scriptAdd({ kind: 'forbidden' });
     harness.github.scriptDependency(42, 'addLabels', SYNC_NUMBER, { kind: 'rate_limited', resetAt: null });
     harness.github.scriptDependency(42, 'getBlockedBy', SYNC_NUMBER, { kind: 'ok', blockingIds: [] });
+    harness.github.scriptDependency(42, 'getParentIssue', SYNC_NUMBER, { kind: 'not_found' });
 
     expect(await reconcile(built)).toMatchObject({ kind: 'rate_limited' });
     expect(writes().map((call) => call.integrationId)).toEqual([SYNC_INTEGRATION, 42]);

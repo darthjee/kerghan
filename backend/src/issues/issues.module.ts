@@ -22,8 +22,11 @@ import { IssueLinkWriter } from './issue-link-writer.js';
 import { IssueLinksController } from './issue-links.controller.js';
 import { IssueLinksService } from './issue-links.service.js';
 import { IssueMarkers } from './issue-markers.js';
+import { IssueParentPairs } from './issue-parent-pairs.js';
+import { IssueParentPull } from './issue-parent-pull.js';
 import { IssueParentRemovalQueue } from './issue-parent-removal-queue.js';
 import { IssueParentRules } from './issue-parent-rules.js';
+import { IssueParentSync } from './issue-parent-sync.js';
 import { IssuePresenter } from './issue-presenter.js';
 import { IssueRateLimitPauses } from './issue-rate-limit-pauses.js';
 import { IssueRateLimitWaits } from './issue-rate-limit-waits.js';
@@ -35,6 +38,7 @@ import { IssueSearchService } from './issue-search.service.js';
 import { IssueStore } from './issue-store.js';
 import { IssueSubIssuePresenter } from './issue-sub-issue-presenter.js';
 import { IssueSubIssueStore } from './issue-sub-issue-store.js';
+import { IssueSubIssueSyncStore } from './issue-sub-issue-sync-store.js';
 import { IssueSubIssuesController } from './issue-sub-issues.controller.js';
 import { IssueSubIssuesService } from './issue-sub-issues.service.js';
 import { IssueSyncCommit } from './issue-sync-commit.js';
@@ -84,6 +88,10 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueSubIssuePresenter,
   IssueSubIssuesService,
   IssueParentRules,
+  IssueParentPairs,
+  IssueParentPull,
+  IssueParentSync,
+  IssueSubIssueSyncStore,
   IssueCandidates,
   IssueDependenciesService,
   IssueDependencyCounts,

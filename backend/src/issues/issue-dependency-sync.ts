@@ -37,10 +37,10 @@ export type DependencySyncResult =
   | { kind: 'rate_limited'; resetAt: Date | null };
 
 /** The `unavailable` reasons worth another attempt of the pull: a refused token mint is not one. */
-const TRANSIENT_REASONS: readonly string[] = ['timeout', 'network_error', 'server_error'];
+export const TRANSIENT_REASONS: readonly string[] = ['timeout', 'network_error', 'server_error'];
 
 /** Ends a step early: GitHub answered `rate_limited`, so no further call is made. */
-class RateLimited {
+export class RateLimited {
   /**
    * @param {Date | null} resetAt - When the limit resets, or `null`.
    */
@@ -279,7 +279,7 @@ export class IssueDependencySync {
  * @param {DependencyWriteResult} result - The last failed call's result.
  * @returns {DependencySyncFailure} The reason.
  */
-function failureReason(result: DependencyWriteResult): DependencySyncFailure {
+export function failureReason(result: DependencyWriteResult): DependencySyncFailure {
   switch (result.kind) {
     case 'forbidden':
       return 'forbidden';
