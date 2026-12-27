@@ -12,7 +12,7 @@
 | `docker_volumes/` | Bind-mount targets for local dev (gitignored contents) |
 | `docs/agents/` | Agent-facing documentation, hub + per-topic pages (this directory) |
 | `bin/` | Language-agnostic CI shell scripts (`image.sh`, `deploy_frontend.sh`, `release_kerghan.sh`, `release_kerghan_standalone.sh`, `release_kerghan_assets.sh`) |
-| `scripts/` | Release shell scripts (`bump_version.sh`, `bump_image.sh`, `bump_vault.sh`, `bump_tent.sh`, `deploy.sh`, `render.sh`, `wake_navi.sh`, `warm_navi_cache.sh`) and their bats suite (`scripts/test/`, which also covers `bin/release_kerghan_standalone.sh`) |
+| `scripts/` | Release shell scripts (`release.sh`, with its parts in `scripts/release/`, `bump_version.sh`, `bump_image.sh`, `bump_vault.sh`, `bump_tent.sh`, `deploy.sh`, `render.sh`, `wake_navi.sh`, `warm_navi_cache.sh`) and their bats suite (`scripts/test/`, which also covers `bin/image.sh` and the release scripts of `bin/`) |
 | `.circleci/` | CI pipeline config (validate with `docker-compose run --rm circleci config validate`) |
 | `.claude/agents/` | Specialist AI agent definitions |
 | `.github/` | Commit/PR templates + `copilot-instructions.md` |
@@ -126,8 +126,9 @@ builds `vite_kerghan`. `dockerfiles/production_kerghan/` holds only the thin Doc
 builds (`FROM darthjee/kerghan:<version>`, pinned by `scripts/bump_version.sh`).
 `dockerfiles/kerghan_standalone/` builds `kerghan-standalone` (targets `standalone` and
 `standalone-offline`, with its own `Dockerfile.dockerignore`; see `docs/agents/standalone.md`).
-`dockerfiles/scripts_tests/` builds the local `kerghan_scripts_tests` image (bats + jq) for the
-`scripts_tests` compose service. See `ls dockerfiles/` for
+`dockerfiles/scripts_tests/` builds the local `kerghan_scripts_tests` image (bats + git + jq) for
+the `scripts_tests` compose service, and `dockerfiles/bats_bash32/` the bash 3.2 image of the
+`standalone_tests_bash32` and `scripts_tests_bash32` services. See `ls dockerfiles/` for
 the current list. The backend image family (`kerghan-base`,
 `circleci_kerghan-base`, `production_kerghan-base`) is built but not published to Docker Hub —
 see `docs/agents/architecture/infra.md` for the CircleCI `release-image` jobs that publish each

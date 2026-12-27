@@ -195,6 +195,17 @@ services:
       - .:/repo:ro
     command: scripts/test
 
+  # release script suites of scripts/test on bash 3.2.57, the bash macOS ships (same image as
+  # standalone_tests_bash32)
+  scripts_tests_bash32:
+    build:
+      context: ./dockerfiles/bats_bash32
+    image: kerghan_bats_bash32
+    working_dir: /repo
+    volumes:
+      - .:/repo:ro
+    command: bats scripts/test/release.bats scripts/test/bump_version.bats
+
   # PSR-12 PHPCS check for proxy/ (ruleset: root phpcs.xml; the same file Codacy reads)
   proxy_lint:
     image: darthjee/tent-test:1.5.0@sha256:c48fd4265137b65401f9872d7ccd30ef7d594fb30eb3d181a48db0091d2cd066

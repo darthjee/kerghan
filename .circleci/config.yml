@@ -311,15 +311,16 @@ jobs:
   # the bash macOS ships (docs/agents/standalone/client-completion.md#bash-32). Runs on the
   # official bash:3.2 image (Alpine, bash 3.2.57 at /usr/local/bin/bash) and mirrors
   # dockerfiles/bats_bash32: bats-core v1.11.0 is installed from the upstream tag, never via
-  # `apk add bash`/`bats`, so 3.2 stays the only bash on PATH. git and openssh-client don't depend
-  # on Alpine's bash.
+  # `apk add bash`/`bats`, so 3.2 stays the only bash on PATH. git, openssh-client and jq don't
+  # depend on Alpine's bash. It also runs the release script suites of scripts/test (like the
+  # scripts_tests_bash32 service).
   standalone_tests_bash32:
     docker:
       - image: bash:3.2@sha256:2556c2da19c32c1614d318645c73a7bf64d38be21cf69e98e3ca51f053983719
     steps:
       - run:
           name: Install checkout dependencies
-          command: apk add --no-cache git openssh-client
+          command: apk add --no-cache git openssh-client jq
       - checkout
       - run:
           name: Install bats-core v1.11.0
@@ -336,6 +337,9 @@ jobs:
       - run:
           name: Tests
           command: KERGHAN_TEST_BASH32=1 bats standalone/test
+      - run:
+          name: Release script tests
+          command: bats scripts/test/release.bats scripts/test/bump_version.bats
 
   # bats suite for scripts/ (Render deploy: deploy.sh/render.sh, the image bump scripts,
   # bin/image.sh and both image release scripts), same bats/bats image as standalone_tests plus
