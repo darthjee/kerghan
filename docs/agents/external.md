@@ -25,6 +25,9 @@ before making changes involving that tool.
   dead-lettering. Kerghan uses it to add background-worker capability to the backend
   (`backend/`). Consulted by the `backend` agent when defining jobs, registering job factories,
   or starting/stopping the engine.
-- [Using the Pidgey Node.js Client](external/README.md) — `pidgey-client`, the official Node.js
-  library for sending email through a Pidgey: authentication, sending, idempotency keys, errors,
-  and compatibility.
+- [Using the Pidgey Node.js Client](external/pidgey-nodejs/README.md) — `pidgey-client`, the
+  official Node.js library for sending email through a Pidgey: authentication, sending,
+  idempotency keys, errors, and compatibility. Consulted by the `backend` agent.
+- [Pidgey `/v1` HTTP API](external/pidgey-api/README.md) — the wire protocol behind the client:
+  obtaining a token, sending a message, retrying safely and reading failures. Consulted by the
+  `backend` agent.
