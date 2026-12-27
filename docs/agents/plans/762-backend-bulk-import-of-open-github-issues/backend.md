@@ -5,7 +5,7 @@ Main plan: [plan.md](plan.md)
 ## Context
 Implements [import.md](../../specs/next-workable-issue/import.md). The issue's "Decisions filling gaps in the hub" section adds the detail the spec leaves open; follow both.
 
-Spec: [Next workable issue](../../specs/next-workable-issue/specs.md)
+Spec: [Next workable issue](docs/agents/specs/next-workable-issue/specs.md)
 Spec revision: `sha256:afb4d8df3e8d30575a221522e88bd7d38b104e5c01398d96a70a298277b9ab9c`
 The spec wins on technical detail; the issue on scope.
 
