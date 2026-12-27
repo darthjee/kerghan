@@ -1,9 +1,18 @@
 import { Injectable } from '@nestjs/common';
+import { isAddressableLabel } from '../../core/label-key.js';
 import { GithubAuthenticatedRunner } from '../github-authenticated-runner.js';
 import { GithubDependencyClientService } from '../github-dependency-client.service.js';
 import { ISSUE_WRITE_PERMISSIONS } from '../github-installation-permissions.js';
 import { GithubIssueClientService } from '../github-issue-client.service.js';
-import type { DependencyWriteResult, GithubIssueChanges, GithubIssueRepo, IssueUpdateResult } from './github-issue-results.js';
+import { GithubLabelClientService } from '../github-label-client.service.js';
+import type {
+  AddLabelsResult,
+  DependencyWriteResult,
+  GithubIssueChanges,
+  GithubIssueRepo,
+  IssueUpdateResult,
+  RemoveLabelResult,
+} from './github-issue-results.js';
 
 // The only fields a write may send.
 const CHANGE_FIELDS: ReadonlySet<string> = new Set(['title', 'body', 'state']);
@@ -14,7 +23,8 @@ const CHANGE_FIELDS: ReadonlySet<string> = new Set(['title', 'body', 'state']);
  * `title`/`body`/`state` diff (see
  * `docs/agents/modules/issues/security.md#write-access-to-github`).
  *
- * `addBlockedBy`/`removeBlockedBy` (`docs/agents/specs/issue-dependencies/sync.md`) are the only
+ * `addBlockedBy`/`removeBlockedBy` (`docs/agents/specs/issue-dependencies/sync.md`) and
+ * `addLabels`/`removeLabel` (`docs/agents/specs/next-workable-issue/labels.md#writes`) are the only
  * other writes: like `updateIssue`, they are reached only from the issues sync service.
  *
  * These are the only non-`GET` GitHub calls made with a user's credential, and
@@ -28,11 +38,13 @@ export class IntegrationsGithubIssueWriter {
    * @param {GithubAuthenticatedRunner} runner - The shared authenticated path.
    * @param {GithubIssueClientService} issueClient - The issue HTTP client.
    * @param {GithubDependencyClientService} dependencyClient - The "blocked by" dependency HTTP client.
+   * @param {GithubLabelClientService} labelClient - The issue label HTTP client.
    */
   constructor(
     private readonly runner: GithubAuthenticatedRunner,
     private readonly issueClient: GithubIssueClientService,
     private readonly dependencyClient: GithubDependencyClientService,
+    private readonly labelClient: GithubLabelClientService,
   ) {}
 
   /**
@@ -100,6 +112,57 @@ export class IntegrationsGithubIssueWriter {
   ): Promise<DependencyWriteResult> {
     return this.runner.run<DependencyWriteResult>(userId, integrationId, 'remove_blocked_by', ISSUE_WRITE_PERMISSIONS, (token) =>
       this.dependencyClient.removeBlockedBy(token, repo, number, blockingGithubIssueId));
+  }
+
+  /**
+   * Adds labels to an issue (`POST .../labels`, body `{ labels }`), never replacing its set.
+   * @param {number} userId - The owner's id.
+   * @param {number} integrationId - The internal `integrations.id`.
+   * @param {GithubIssueRepo} repo - The repository row's id and names.
+   * @param {number} number - The issue number.
+   * @param {string[]} names - The names to add, at least one.
+   * @returns {Promise<AddLabelsResult>} The issue's labels after the write.
+   * @throws {TypeError} Before any load or call, for an empty or invalid list.
+   */
+  addLabels(userId: number, integrationId: number, repo: GithubIssueRepo, number: number, names: string[]): Promise<AddLabelsResult> {
+    assertLabelNames(names);
+
+    return this.runner.run<AddLabelsResult>(userId, integrationId, 'add_labels', ISSUE_WRITE_PERMISSIONS, (token) =>
+      this.labelClient.addLabels(token, repo, number, names));
+  }
+
+  /**
+   * Removes one label from an issue (`DELETE .../labels/{name}`). A `404` means it is already off,
+   * which the caller treats as success. A name that no URL path segment can carry (`.`, `..`)
+   * answers `unprocessable` with no call.
+   * @param {number} userId - The owner's id.
+   * @param {number} integrationId - The internal `integrations.id`.
+   * @param {GithubIssueRepo} repo - The repository row's id and names.
+   * @param {number} number - The issue number.
+   * @param {string} name - The label's name, as GitHub spells it.
+   * @returns {Promise<RemoveLabelResult>} The typed result.
+   * @throws {TypeError} Before any load or call, for a name that is not a non-empty string.
+   */
+  removeLabel(userId: number, integrationId: number, repo: GithubIssueRepo, number: number, name: string): Promise<RemoveLabelResult> {
+    assertLabelNames([name]);
+
+    if (!isAddressableLabel(name)) return Promise.resolve({ kind: 'unprocessable' });
+
+    return this.runner.run<RemoveLabelResult>(userId, integrationId, 'remove_label', ISSUE_WRITE_PERMISSIONS, (token) =>
+      this.labelClient.removeLabel(token, repo, number, name));
+  }
+}
+
+/**
+ * Validates the names of an `addLabels` call; the message is fixed and never echoes a value. Shared
+ * with the typed fake.
+ * @param {string[]} names - The names.
+ * @returns {void}
+ * @throws {TypeError} When it is not a non-empty list of non-empty strings.
+ */
+export function assertLabelNames(names: string[]): void {
+  if (!Array.isArray(names) || names.length === 0 || names.some((name) => typeof name !== 'string' || name === '')) {
+    throw new TypeError('labels must be a non-empty list of names');
   }
 }
 

@@ -1,11 +1,16 @@
 import type { DependencyCase } from './github-issue-builders.js';
-import type { BlockedByResult, DependencyWriteResult } from '../../github/github-issue-results.js';
+import type {
+  AddLabelsResult,
+  BlockedByResult,
+  DependencyWriteResult,
+  RemoveLabelResult,
+} from '../../github/github-issue-results.js';
 
-/** The dependency operations, scripted separately from the shared `GithubCase` slots. */
-export type DependencyOperation = 'getBlockedBy' | 'addBlockedBy' | 'removeBlockedBy';
+/** The dependency and label operations, scripted separately from the shared `GithubCase` slots. */
+export type DependencyOperation = 'getBlockedBy' | 'addBlockedBy' | 'removeBlockedBy' | 'addLabels' | 'removeLabel';
 
 /** A scripted answer of a dependency operation: `getBlockedBy`'s or a write's typed result. */
-export type DependencyAnswer = BlockedByResult | DependencyWriteResult;
+export type DependencyAnswer = BlockedByResult | DependencyWriteResult | AddLabelsResult | RemoveLabelResult;
 
 /** A scripted dependency answer: a builder case, or a typed result. */
 export type DependencyScript = DependencyAnswer | DependencyCase<DependencyAnswer>;

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DataSource } from 'typeorm';
+import { labelKey } from '../../../core/label-key.js';
 import { seedIntegration, seedUser } from '../../../repositories/tests/support/two-user-baseline.js';
 import { IssueDependency } from '../../entities/issue-dependency.entity.js';
 import { IssueGithubLink } from '../../entities/issue-github-link.entity.js';
@@ -7,7 +8,6 @@ import { IssueLabel } from '../../entities/issue-label.entity.js';
 import { IssuePendingWrite } from '../../entities/issue-pending-write.entity.js';
 import { Issue, type IssueState } from '../../entities/issue.entity.js';
 import { IssuesProject } from '../../entities/issues-project.entity.js';
-import { labelKey } from '../../label-key.js';
 
 /** The default timestamp of every seeded row (whole seconds, `datetime` keeps no fraction). */
 export const SEED_TIME = new Date('2026-06-01T12:00:00Z');

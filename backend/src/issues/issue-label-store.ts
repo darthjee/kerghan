@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type EntityManager, type Repository } from 'typeorm';
 import { IssueLabel } from './entities/issue-label.entity.js';
-import { labelKey, labelsByKey, sameLabels } from './label-key.js';
+import { labelKey, labelsByKey, sameLabels } from '../core/label-key.js';
 
 // Named SQL constants only (docs/agents/modules/issues/security.md#review-checklist, item 7).
 const PROJECT_ISSUE_IDS = 'SELECT id FROM issues WHERE project_id = ?';

@@ -24,6 +24,10 @@ export interface FakeCall {
   changes?: GithubIssueChanges;
   /** The blocking issue's global id passed to `addBlockedBy` / `removeBlockedBy`. */
   blockingGithubIssueId?: number;
+  /** The names passed to `addLabels` (copied). */
+  labels?: string[];
+  /** The name passed to `removeLabel`. */
+  label?: string;
 }
 
 /** The script slot that answers any page of a (integration, operation) pair. */

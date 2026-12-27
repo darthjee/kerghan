@@ -1,16 +1,11 @@
 import { ValidateBy } from 'class-validator';
 import { codePointLength, trimString } from '../../core/code-points.validator.js';
-import { labelsByKey } from '../label-key.js';
+import { isAddressableLabel, labelsByKey } from '../../core/label-key.js';
 
 /** The most labels one request may set on an issue. */
 export const MAX_LABELS = 100;
 /** The longest label name a request may send, after trimming, in code points. */
 export const MAX_LABEL_CODE_POINTS = 50;
-
-// Names that cannot be addressed as a URL path segment.
-const UNADDRESSABLE = new Set(['', '.', '..']);
-// A lone surrogate: not text, and not encodable in a URL.
-const LONE_SURROGATE = /\p{Surrogate}/u;
 
 /**
  * Trims every string of a list before validation; leaves anything else for the validator to reject.
@@ -27,8 +22,7 @@ export function trimLabelNames({ value }: { value: unknown }): unknown {
  * @returns {boolean} `true` for a valid name.
  */
 function isLabelName(name: unknown): name is string {
-  return typeof name === 'string' && !UNADDRESSABLE.has(name) && !LONE_SURROGATE.test(name)
-    && codePointLength(name) <= MAX_LABEL_CODE_POINTS;
+  return typeof name === 'string' && isAddressableLabel(name) && codePointLength(name) <= MAX_LABEL_CODE_POINTS;
 }
 
 /**

@@ -2,7 +2,15 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Clock } from '../core/clock.js';
 import { LoggerService } from '../core/logger.service.js';
 import type { Integration } from './entities/integration.entity.js';
-import type { BlockedByResult, DependencyWriteResult, IssueProbeResult, IssueResult, IssueUpdateResult } from './github/github-issue-results.js';
+import type {
+  AddLabelsResult,
+  BlockedByResult,
+  DependencyWriteResult,
+  IssueProbeResult,
+  IssueResult,
+  IssueUpdateResult,
+  RemoveLabelResult,
+} from './github/github-issue-results.js';
 import type { RepoFailure, RepoPageResult, RepoResult } from './github/github-repo-results.js';
 import type { InstallationPermissionSet } from './github-installation-permissions.js';
 import { GithubInstallationTokenCache, type InstallationTokenAnswer, type InstallationTokenKey } from './github-installation-token-cache.js';
@@ -41,7 +49,9 @@ export type GithubAppCallResult =
   | IssueUpdateResult
   | IssueProbeResult
   | BlockedByResult
-  | DependencyWriteResult;
+  | DependencyWriteResult
+  | AddLabelsResult
+  | RemoveLabelResult;
 
 /**
  * Makes a repo call for a `github_app` integration with an installation

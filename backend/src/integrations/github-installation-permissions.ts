@@ -11,7 +11,7 @@ export type InstallationPermissionSet = Readonly<Record<string, 'read' | 'write'
 export const REPO_LISTING_PERMISSIONS: InstallationPermissionSet = { metadata: 'read' };
 /** The permission set of `getIssue` and `probeIssues`. */
 export const ISSUE_READ_PERMISSIONS: InstallationPermissionSet = { issues: 'read', metadata: 'read' };
-/** The permission set of `updateIssue`. */
+/** The permission set of every write: `updateIssue`, the dependency writes and the label writes. */
 export const ISSUE_WRITE_PERMISSIONS: InstallationPermissionSet = { issues: 'write' };
 
 /**

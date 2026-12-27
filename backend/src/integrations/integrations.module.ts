@@ -16,6 +16,7 @@ import { GithubClientService } from './github-client.service.js';
 import { GithubDependencyClientService } from './github-dependency-client.service.js';
 import { GithubInstallationTokenCache } from './github-installation-token-cache.js';
 import { GithubIssueClientService } from './github-issue-client.service.js';
+import { GithubLabelClientService } from './github-label-client.service.js';
 import { GithubRepoClientService } from './github-repo-client.service.js';
 import { GithubUnauthenticatedBudget } from './github-unauthenticated-budget.js';
 import { IntegrationConnectionTestService } from './integration-connection-test.service.js';
@@ -115,6 +116,7 @@ import { PatStrategy } from './types/pat/pat.strategy.js';
     GithubRepoClientService,
     GithubIssueClientService,
     GithubDependencyClientService,
+    GithubLabelClientService,
     GithubInstallationTokenCache,
     GithubUnauthenticatedBudget,
     IntegrationLifecycleService,

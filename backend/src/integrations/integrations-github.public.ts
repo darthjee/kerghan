@@ -21,6 +21,7 @@ export type {
   UnavailableReason,
 } from './github/github-repo-results.js';
 export type {
+  AddLabelsResult,
   BlockedByResult,
   DependencyFailure,
   DependencyWriteResult,
@@ -31,6 +32,8 @@ export type {
   IssueProbeResult,
   IssueResult,
   IssueUpdateResult,
+  LabelFailure,
+  RemoveLabelResult,
   RenamedTo,
 } from './github/github-issue-results.js';
 export {
