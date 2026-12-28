@@ -7,6 +7,18 @@ bats_require_minimum_version 1.5.0
 
 load helpers/setup
 
+# FIRST_PHPMYADMIN_VERSION - read from the client; BELOW_PHPMYADMIN_VERSION is
+# a release before it (no phpMyAdmin in the image).
+FIRST_PHPMYADMIN_VERSION="$(sed -n 's/^FIRST_PHPMYADMIN_VERSION="\([0-9.]*\)"$/\1/p' "$KERGHAN")"
+IFS=. read -r _pmajor _pminor _ppatch <<<"$FIRST_PHPMYADMIN_VERSION"
+if [ "$_ppatch" -gt 0 ]; then
+  BELOW_PHPMYADMIN_VERSION="$_pmajor.$_pminor.$((_ppatch - 1))"
+elif [ "$_pminor" -gt 0 ]; then
+  BELOW_PHPMYADMIN_VERSION="$_pmajor.$((_pminor - 1)).0"
+else
+  BELOW_PHPMYADMIN_VERSION="$((_pmajor - 1)).0.0"
+fi
+
 # run_wizard <input> [args...] - runs `kerghan wizard [args]` with <input>
 # (printf %b: \n separates the answers) on stdin, as a terminal.
 run_wizard() {
@@ -392,7 +404,7 @@ up_calls() {
 
 @test "an explicit image-tag older than the phpMyAdmin release gets a hint and no port" {
   write_env_file
-  write_config "phpmyadmin=true" "image-tag=$OLDER_VERSION"
+  write_config "phpmyadmin=true" "image-tag=$BELOW_PHPMYADMIN_VERSION"
   run "$KERGHAN" up
   [ "$status" -eq 0 ]
   assert_output_contains "phpMyAdmin needs image 0.14.0 or newer"
