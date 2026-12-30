@@ -88,10 +88,9 @@ export class OauthAppStrategy implements IntegrationTypeStrategy {
 
   /**
    * Never reached: the generic pipeline rejects types without credential-paste first.
-   * @param {unknown} _raw - Unused.
    * @returns {Secret} Never returns.
    */
-  parseCredential(_raw: unknown): Secret {
+  parseCredential(): Secret {
     throw flowUnsupported();
   }
 

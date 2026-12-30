@@ -142,11 +142,9 @@ export class PatStrategy implements IntegrationTypeStrategy {
 
   /**
    * No-op: GitHub has no API for a third party to revoke a PAT.
-   * @param {Secret | null} _secret - Unused.
-   * @param {IntegrationView} _current - Unused.
    * @returns {Promise<void>} Resolves immediately.
    */
-  async onDelete(_secret: Secret | null, _current: IntegrationView): Promise<void> {
+  async onDelete(): Promise<void> {
     return undefined;
   }
 

@@ -8,6 +8,7 @@ import {
   StrategyHarness,
   useOauthAppStrategy,
 } from './support/oauth-app-strategy-harness.js';
+import type { IntegrationTypeStrategy } from '../types/integration-type-strategy.js';
 
 describe('OauthAppStrategy', () => {
   let built: StrategyHarness;
@@ -27,7 +28,9 @@ describe('OauthAppStrategy', () => {
   });
 
   it('rejects a pasted credential', () => {
-    expect(() => built.strategy.parseCredential({ token: CANARY_OAUTH_TOKEN })).toThrow(HttpException);
+    const strategy: IntegrationTypeStrategy = built.strategy;
+
+    expect(() => strategy.parseCredential({ token: CANARY_OAUTH_TOKEN })).toThrow(HttpException);
   });
 
   describe('parseSecretPayload', () => {

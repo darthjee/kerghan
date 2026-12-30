@@ -72,10 +72,9 @@ export class GithubAppStrategy implements IntegrationTypeStrategy {
 
   /**
    * Never reached: the generic pipeline rejects types without credential-paste first.
-   * @param {unknown} _raw - Unused.
    * @returns {Secret} Never returns.
    */
-  parseCredential(_raw: unknown): Secret {
+  parseCredential(): Secret {
     throw flowUnsupported();
   }
 
@@ -90,10 +89,9 @@ export class GithubAppStrategy implements IntegrationTypeStrategy {
 
   /**
    * Not used: the type-owned routes call `verifyUser` and `validateInstallation` instead.
-   * @param {Secret} _secret - Unused.
    * @returns {Promise<ValidatedCredential>} Never resolves.
    */
-  async validate(_secret: Secret): Promise<ValidatedCredential> {
+  async validate(): Promise<ValidatedCredential> {
     throw flowUnsupported();
   }
 
@@ -186,11 +184,9 @@ export class GithubAppStrategy implements IntegrationTypeStrategy {
   /**
    * Does nothing on GitHub: no uninstall, no token to revoke. The
    * installation belongs to the GitHub account and may serve other rows.
-   * @param {Secret | null} _secret - Unused.
-   * @param {IntegrationView} _current - Unused.
    * @returns {Promise<void>} Resolves immediately.
    */
-  async onDelete(_secret: Secret | null, _current: IntegrationView): Promise<void> {
+  async onDelete(): Promise<void> {
     return undefined;
   }
 }
