@@ -1,7 +1,8 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import ProjectHeader from '../../../../../../../../assets/js/components/resources/projects/pages/show/ProjectHeader.jsx';
+import ProjectHeader, { buildImportLoadEffect } from '../../../../../../../../assets/js/components/resources/projects/pages/show/ProjectHeader.jsx';
 import ProjectHeaderHelper from '../../../../../../../../assets/js/components/resources/projects/pages/show/ProjectHeaderHelper.jsx';
+import ProjectImportController from '../../../../../../../../assets/js/components/resources/projects/pages/show/ProjectImportController.js';
 import ProjectRefreshController from '../../../../../../../../assets/js/components/resources/projects/pages/show/ProjectRefreshController.js';
 import { buildProject } from '../../../../../../../support/issuesBuilders.js';
 
@@ -20,10 +21,37 @@ describe('ProjectHeader', () => {
     }));
   });
 
-  it('starts idle: not refreshing, no notice, no error, no countdown', () => {
+  it('starts idle: not refreshing or importing, no notice, no error, no countdown', () => {
+    const idle = { active: false, secondsLeft: 0, label: null };
+
     expect(captured.state).toEqual({
-      project, refreshing: false, notice: null, error: null, countdown: { active: false, secondsLeft: 0, label: null },
+      project,
+      refreshing: false,
+      notice: null,
+      error: null,
+      countdown: idle,
+      run: null,
+      starting: false,
+      importError: null,
+      importCountdown: idle,
     });
+  });
+
+  it('starts the bulk import through its controller', () => {
+    spyOn(ProjectImportController.prototype, 'start').and.resolveTo();
+
+    captured.handlers.onImportOpen();
+
+    expect(ProjectImportController.prototype.start).toHaveBeenCalledOnceWith(project.id);
+  });
+
+  it('reads the import status on mount and disposes on cleanup', () => {
+    const importer = jasmine.createSpyObj('importer', ['load', 'dispose']);
+    const cleanup = buildImportLoadEffect(importer, project.id, true)();
+
+    expect(importer.load).toHaveBeenCalledOnceWith(project.id, true);
+    cleanup();
+    expect(importer.dispose).toHaveBeenCalledTimes(1);
   });
 
   it('hands the import callback on and refreshes through the controller', () => {

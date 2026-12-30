@@ -25,7 +25,7 @@ function noticeOf({ enqueued, skippedFresh }) {
 /**
  * Controller of the project header's "Refresh project" action (T3).
  *
- * @description A `202` shows the notice and re-reads the list once, about 10 s later; the button
+ * @description A `202` hands on the bulk import's state, shows the notice and re-reads the list once, about 10 s later; the button
  * stays disabled until then (and while the call runs: U2). `PROJECT_HAS_NO_REPOSITORY` and
  * `PROJECT_REPOSITORY_UNAVAILABLE` show the mapped message and re-read the project. A `404`
  * re-reads the project, which then shows "Project not found". An `undefined` answer (session
@@ -46,9 +46,10 @@ export default class ProjectRefreshController {
    * Create the controller.
    *
    * @param {{setRefreshing: Function, setNotice: Function, setError: Function,
-   *   onReloadList: Function, onReloadProject: Function}} handlers - Setters of the in-flight
-   *   flag, the notice text and the described error (`null` clears them), and the callbacks
-   *   that re-read the list's page and the project.
+   *   onReloadList: Function, onReloadProject: Function, onImportState: Function}} handlers -
+   *   Setters of the in-flight flag, the notice text and the described error (`null` clears
+   *   them), the callbacks that re-read the list's page and the project, and the one receiving
+   *   the answer's `import` (the bulk import's state, `null` when never run).
    * @param {typeof ProjectsClient} [client] - Projects client override.
    * @param {{set: Function, clear: Function}} [timers] - Injected timers.
    */
@@ -83,6 +84,7 @@ export default class ProjectRefreshController {
       const answer = await this.#client.refresh(projectId);
 
       if (answer) {
+        this.#handlers.onImportState(answer.import);
         this.#handlers.setNotice(noticeOf(answer));
         this.#timer = this.#timers.set(() => this.#reread(), REFRESH_REREAD_MS);
         waiting = true;

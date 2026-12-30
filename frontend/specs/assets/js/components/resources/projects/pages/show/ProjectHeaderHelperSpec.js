@@ -1,14 +1,30 @@
 import React from 'react';
 import ProjectHeaderHelper from '../../../../../../../../assets/js/components/resources/projects/pages/show/ProjectHeaderHelper.jsx';
+import ProjectImportStatus from '../../../../../../../../assets/js/components/resources/projects/pages/show/ProjectImportStatus.jsx';
 import { findButton, findElements } from '../../../../../../../support/elementTree.js';
-import { buildProject, buildProjectRepository, PROJECT_ID } from '../../../../../../../support/issuesBuilders.js';
+import {
+  buildImport, buildProject, buildProjectRepository, PROJECT_ID,
+} from '../../../../../../../support/issuesBuilders.js';
 import { renderedOutput } from '../../../../../../../support/renderedOutput.js';
 
 describe('ProjectHeaderHelper', () => {
   const idle = { active: false, secondsLeft: 0, label: null };
-  const handlers = { onImport: jasmine.createSpy('onImport'), onRefresh: jasmine.createSpy('onRefresh') };
+  const handlers = {
+    onImport: jasmine.createSpy('onImport'),
+    onRefresh: jasmine.createSpy('onRefresh'),
+    onImportOpen: jasmine.createSpy('onImportOpen'),
+  };
   const stateOf = (overrides, extra) => ({
-    project: buildProject(overrides), refreshing: false, notice: null, error: null, countdown: idle, ...extra,
+    project: buildProject(overrides),
+    refreshing: false,
+    notice: null,
+    error: null,
+    countdown: idle,
+    run: null,
+    starting: false,
+    importError: null,
+    importCountdown: idle,
+    ...extra,
   });
   const treeOf = (overrides, extra) => ProjectHeaderHelper.render(stateOf(overrides, extra), handlers);
   const outputOf = (overrides, extra) => renderedOutput(React.createElement('div', null, treeOf(overrides, extra)));
@@ -98,6 +114,43 @@ describe('ProjectHeaderHelper', () => {
       const tree = treeOf({}, { countdown: { active: true, secondsLeft: 3, label: 'Try again in 3 s' } });
 
       expect(findButton(tree, 'Try again in 3 s').props.disabled).toBeTrue();
+    });
+  });
+
+  describe('bulk import', () => {
+    it('offers Import open issues after Import from GitHub, only with a repository', () => {
+      expect(outputOf().containsInOrder('Import from GitHub', 'Import open issues', 'Refresh project')).toBe(true);
+      expect(findButton(treeOf({ repository: null }), 'Import open issues')).toBeUndefined();
+    });
+
+    it('starts the import', () => {
+      findButton(treeOf(), 'Import open issues').props.onClick();
+
+      expect(handlers.onImportOpen).toHaveBeenCalled();
+    });
+
+    it('reads Importing... and is disabled while a run is going', () => {
+      expect(findButton(treeOf({}, { run: buildImport({ state: 'running' }) }), 'Importing…').props.disabled).toBeTrue();
+    });
+
+    it('is disabled while the start call runs, and enabled after a run', () => {
+      expect(findButton(treeOf({}, { starting: true }), 'Import open issues').props.disabled).toBeTrue();
+      expect(findButton(treeOf({}, { run: buildImport() }), 'Import open issues').props.disabled).toBeFalse();
+    });
+
+    it('shows the countdown of a rate limit', () => {
+      const tree = treeOf({}, { importCountdown: { active: true, secondsLeft: 3, label: 'Try again in 3 s' } });
+
+      expect(findButton(tree, 'Try again in 3 s').props.disabled).toBeTrue();
+    });
+
+    it('shows the run\'s state and the request error', () => {
+      const run = buildImport();
+      const tree = treeOf({}, { run });
+      const [status] = findElements(tree, (node) => node.type === ProjectImportStatus);
+
+      expect(status.props.run).toBe(run);
+      expect(outputOf({}, { importError: { message: 'Project is full' } }).contains('Project is full')).toBe(true);
     });
   });
 

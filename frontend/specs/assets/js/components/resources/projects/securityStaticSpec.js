@@ -108,8 +108,10 @@ describe('Issues and Projects security (static)', () => {
 
   describe('S5: no integration or credential data on the project screens', () => {
     it('names no integration, credential or secret in the project screens', () => {
-      // errorMessages.js words the GITHUB_CREDENTIAL_UNUSABLE error: a code and a sentence, no data.
-      const offenders = readAll(projectFiles.filter((file) => path.basename(file) !== 'errorMessages.js'))
+      // errorMessages.js words the GITHUB_CREDENTIAL_UNUSABLE error and importFailureMessages.js
+      // the bulk import's credential_unusable reason: a code and a sentence, no data.
+      const wording = ['errorMessages.js', 'importFailureMessages.js'];
+      const offenders = readAll(projectFiles.filter((file) => !wording.includes(path.basename(file))))
         .filter(([, source]) => /integration|credential|secret|token/i.test(source));
 
       expect(offenders.map(([file]) => file)).toEqual([]);

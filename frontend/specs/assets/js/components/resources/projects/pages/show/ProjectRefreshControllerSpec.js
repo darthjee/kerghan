@@ -7,6 +7,7 @@ describe('ProjectRefreshController', () => {
   let client;
   let onReloadList;
   let onReloadProject;
+  let onImportState;
   let controller;
 
   beforeEach(() => {
@@ -16,12 +17,14 @@ describe('ProjectRefreshController', () => {
     client.refresh.and.resolveTo({ enqueued: 3, skippedFresh: 2 });
     onReloadList = jasmine.createSpy('onReloadList');
     onReloadProject = jasmine.createSpy('onReloadProject');
+    onImportState = jasmine.createSpy('onImportState');
     controller = new ProjectRefreshController({
       setRefreshing: (value) => state.refreshing.push(value),
       setNotice: (value) => { state.notice = value; },
       setError: (value) => { state.error = value; },
       onReloadList,
       onReloadProject,
+      onImportState,
     }, client);
   });
 
@@ -114,6 +117,16 @@ describe('ProjectRefreshController', () => {
 
     expect(state.notice).toBeNull();
     expect(lastRefreshing()).toBeFalse();
+  });
+
+  it('hands the answer\'s import state on', async () => {
+    const run = { state: 'running' };
+
+    client.refresh.and.resolveTo({ enqueued: 0, skippedFresh: 0, import: run });
+
+    await controller.refresh(PROJECT_ID);
+
+    expect(onImportState).toHaveBeenCalledOnceWith(run);
   });
 
   it('clears the timer on dispose (navigation)', async () => {
