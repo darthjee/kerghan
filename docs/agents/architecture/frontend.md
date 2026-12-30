@@ -327,6 +327,18 @@ Under `components/resources/issues/link/` and `issues/sync/`, mounted in the iss
   and checks `savedIssueSignal` uses no storage. The `#N` link renders only for
   `https://github.com/` URLs (S2).
 
+### Dependencies and the issue picker
+
+- **"Blocked by" panel** (`issues/dependencies/`, `DependencyPanel.jsx`): mounted on the issue
+  page right after the link panel. It lists what blocks the issue (removable) and what the issue
+  blocks (read-only), with each entry's sync badge, and re-reads on focus and when the issue's
+  link appears or disappears. It never changes the Close, Reopen or Delete actions.
+- **Issue picker** (`issues/picker/`, `IssuePicker.jsx`): a generic, debounced search over the
+  caller's issues across every project (`issues/search.json`). The caller passes `excludedIds`,
+  `onPick` (rejects on failure), `describePickError` and `onClose`, plus optional `disabled` and
+  `countdown`. It stays open after a pick; closing it is the caller's job. Keep
+  feature-specific behaviour out of it.
+
 ## No Vite proxy to the backend
 
 There is no Vite `server.proxy` config pointing at the backend — that's the Tent proxy's job
