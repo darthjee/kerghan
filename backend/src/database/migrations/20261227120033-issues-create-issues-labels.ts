@@ -23,7 +23,7 @@ export const ISSUES_LABELS_INDEXES: TableIndex[] = [
 
 /**
  * Creates `issues_labels` and adds `issues_github_links.base_labels` (the label names as last
- * synced; `NULL` is the empty set). See `docs/agents/specs/next-workable-issue/labels.md#storage`.
+ * synced; `NULL` is the empty set). See `docs/agents/modules/issues/data-model.md#issues_labels`.
  * `up` also clears the stored `etag` of every link: without it a `304` would mean "GitHub equals
  * the base" and an existing link would not pull its labels until something else changed. `down`
  * drops what `up` added; the cleared `etag` values need no restore.

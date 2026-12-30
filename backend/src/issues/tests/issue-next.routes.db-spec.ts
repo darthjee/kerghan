@@ -15,7 +15,7 @@ import {
 } from './support/issues-seeds.js';
 import { buildLinkWorld, linkRepository, type LinkWorld, rowCount, seedSecondProject } from './support/link-fixture.js';
 
-// The next-issue route (`docs/agents/specs/next-workable-issue/next-issue.md`): filters, the
+// The next-issue route (`docs/agents/backend/routes/issues/next-issue.md`): filters, the
 // workable rule, ordering, counts and claiming.
 describe('POST /issues/next.json (real MySQL)', () => {
   let harness: IssuesHttpDbHarness;

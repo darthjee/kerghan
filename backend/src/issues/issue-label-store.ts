@@ -10,7 +10,7 @@ const USER_PROJECT_IDS = 'SELECT id FROM issues_projects WHERE user_id = ?';
 const USER_ISSUE_IDS = `SELECT id FROM issues WHERE project_id IN (${USER_PROJECT_IDS})`;
 
 /**
- * The reads and writes of `issues_labels` (`docs/agents/specs/next-workable-issue/labels.md#storage`).
+ * The reads and writes of `issues_labels` (`docs/agents/modules/issues/data-model.md#issues_labels`).
  * Every write runs in the caller's transaction, under the lock of the issue (or of the project, for
  * a cascade). Label names are never logged.
  */

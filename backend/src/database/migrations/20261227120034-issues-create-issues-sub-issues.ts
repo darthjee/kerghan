@@ -20,7 +20,7 @@ export const ISSUES_SUB_ISSUES_INDEXES: TableIndex[] = [
 
 /**
  * Creates `issues_sub_issues`: the parent/sub-issue relationship between two Kerghan issues (see
- * `docs/agents/specs/next-workable-issue/sub-issues.md#relationship`). The unique index on
+ * `docs/agents/modules/issues/data-model.md#issues_sub_issues`). The unique index on
  * `child_issue_id` alone gives an issue one parent. Both issue ids are logical FKs only. `down`
  * drops the table.
  */

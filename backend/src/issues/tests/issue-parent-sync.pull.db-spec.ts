@@ -1,7 +1,7 @@
 import { seedIssue, seedLink, seedSubIssue, SEED_TIME } from './support/issues-seeds.js';
 import { PARENT_NUMBER, PARENT_GITHUB_ID, OTHER_GITHUB_ID, NONE, parentIs, useParentSync } from './support/parent-sync-fixture.js';
 import { SYNC_INTEGRATION, SYNC_NUMBER } from './support/sync-fixture.js';
-// The parent pull of the reconcile (`docs/agents/specs/next-workable-issue/sub-issues.md#github-sync`).
+// The parent pull of the reconcile (`docs/agents/modules/issues/sync.md#parent-and-sub-issues`).
 describe('IssuesSyncService parent pull (real MySQL)', () => {
   const {
     harness, run, rowOf, queue, callsOf, script, arrange, relative, attach,

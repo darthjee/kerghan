@@ -20,7 +20,7 @@ export const ISSUES_IMPORT_SKIPS_INDEXES: TableIndex[] = [
 
 /**
  * Creates `issues_import_skips`: the GitHub issues a project's imports leave out because the user
- * unlinked them (see `docs/agents/specs/next-workable-issue/import.md#unlinked-issues`).
+ * unlinked them (see `docs/agents/modules/issues/data-model.md#issues_import_skips`).
  * `project_id` is a logical FK only. `down` drops the table.
  */
 export class IssuesCreateIssuesImportSkips20261227120036 implements MigrationInterface {

@@ -5,7 +5,7 @@ import { seedIssue, seedProject, type SeededIssue } from './support/issues-seeds
 import { buildLinkWorld, type LinkWorld, linkApi, scriptIssue } from './support/link-fixture.js';
 import { USER_DELETED, UserDeletedEvent } from '../../auth/events/user-deleted.event.js';
 
-// When a claim ends and how it shows (`docs/agents/specs/next-workable-issue/next-issue.md#claims`):
+// When a claim ends and how it shows (`docs/agents/backend/routes/issues/next-issue.md#claims`):
 // every path that closes an issue deletes it, as do the issue, project and user cascades.
 describe('Issue claim lifecycle (real MySQL)', () => {
   let harness: IssuesHttpDbHarness;

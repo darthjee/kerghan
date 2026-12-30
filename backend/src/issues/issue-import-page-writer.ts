@@ -55,7 +55,7 @@ interface Room {
 
 /**
  * Writes one listing page in one transaction under the project row lock
- * (`docs/agents/specs/next-workable-issue/import.md#import-rules`): it re-checks that the run is
+ * (`docs/agents/modules/issues/github-link.md#bulk-import`): it re-checks that the run is
  * still the current one and the repository unchanged, reads the linked and skipped ids, writes each
  * new issue in a savepoint (so a lost duplicate race is a skip that leaves no orphan issue),
  * respects the cap and stores the counts and heartbeat. No GitHub call is made here, no marker is

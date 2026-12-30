@@ -9,7 +9,7 @@ import { IssueSubIssuesService } from './issue-sub-issues.service.js';
 import type { ParentWriteResponse, SubIssuesResponse } from './types/issues-api.types.js';
 
 /**
- * The parent/sub-issue routes (`docs/agents/specs/next-workable-issue/sub-issues.md#api`) — thin:
+ * The parent/sub-issue routes (`docs/agents/backend/routes/issues/sub-issues.md`) — thin:
  * each validates, makes one `IssueSubIssuesService` call and answers with its result. Every route
  * is `POST`, behind the global `JwtGuard` and `OriginGuard`, scoped to the caller from
  * `@CurrentUser()`, cache class `user-scoped`, and never warmed by Navi.

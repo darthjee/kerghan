@@ -5,7 +5,7 @@ import { buildIssuesHttpDbHarness, type IssuesHttpDbHarness, post } from './supp
 import { seedIssue, seedLink, seedProject, seedSubIssue, type SeededIssue, type SeededProject } from './support/issues-seeds.js';
 import { buildLinkWorld, type LinkWorld } from './support/link-fixture.js';
 
-// The parent/sub-issue routes (`docs/agents/specs/next-workable-issue/sub-issues.md#api`): the order
+// The parent/sub-issue routes (`docs/agents/backend/routes/issues/sub-issues.md`): the order
 // of checks, the relative object with its derived `syncState`, and `parent`/`subIssueCount`.
 describe('Issue sub-issue routes (real MySQL)', () => {
   let harness: IssuesHttpDbHarness;

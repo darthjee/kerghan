@@ -44,7 +44,7 @@ const COUNTS_SQL = 'SELECT parent_issue_id, COUNT(*) AS total FROM issues_sub_is
 
 /**
  * Builds the `parent` and `subIssueCount` members of the issue responses and the `sub-issues.json`
- * list (`docs/agents/specs/next-workable-issue/sub-issues.md#api`), with a constant number of reads
+ * list (`docs/agents/backend/routes/issues/sub-issues.md`), with a constant number of reads
  * per call. Only issue ids that `IssuesAccess` already resolved are ever passed in.
  */
 @Injectable()

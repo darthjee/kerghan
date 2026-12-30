@@ -13,7 +13,7 @@ import type { ReleaseClaimInput, RenewClaimInput, RenewClaimResponse } from './t
 import { Clock } from '../core/clock.js';
 
 /**
- * Release and renewal of a claim (`docs/agents/specs/next-workable-issue/next-issue.md#claims`).
+ * Release and renewal of a claim (`docs/agents/backend/routes/issues/next-issue.md#claims`).
  * Both lock the issue, write no marker and leave its `updated_at` alone, and count in the
  * `ISSUE_EDIT_RATE_LIMITED` window (weight 1).
  */

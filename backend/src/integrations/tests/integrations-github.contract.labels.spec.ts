@@ -1,6 +1,6 @@
 /**
  * The fidelity contract of the two label writes
- * (`docs/agents/specs/next-workable-issue/labels.md#writes`).
+ * (`docs/agents/modules/integrations/github-service/issues.md#operations`).
  *
  * - **Recorded mode (always runs, in CI).** Replays GitHub's documented answers of
  *   `POST /repos/{owner}/{name}/issues/{number}/labels` and `DELETE .../labels/{name}` as typed raw

@@ -19,7 +19,7 @@ export const ISSUES_CLAIMS_INDEXES: TableIndex[] = [
 
 /**
  * Creates `issues_claims`: the lease a caller holds on an issue (see
- * `docs/agents/specs/next-workable-issue/next-issue.md#claims`). The unique index on `issue_id`
+ * `docs/agents/modules/issues/data-model.md#issues_claims`). The unique index on `issue_id`
  * gives an issue one claim. `issue_id` is a logical FK only. `down` drops the table.
  */
 export class IssuesCreateIssuesClaims20261230120037 implements MigrationInterface {

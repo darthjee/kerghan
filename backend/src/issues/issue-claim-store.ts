@@ -20,7 +20,7 @@ export interface NewClaim {
 
 /**
  * The reads and writes of `issues_claims`
- * (`docs/agents/specs/next-workable-issue/next-issue.md#claims`). An active claim is one whose
+ * (`docs/agents/backend/routes/issues/next-issue.md#claims`). An active claim is one whose
  * `expires_at` is after the injected `Clock`'s now. Every write runs in the caller's transaction,
  * under the lock of the issue (or of the project, for a cascade). Claim ids are never logged.
  */

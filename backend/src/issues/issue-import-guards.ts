@@ -32,7 +32,7 @@ export interface ImportTarget {
 export type Guarded = { kind: 'ready'; target: ImportTarget } | { kind: 'end'; end: RunEnd };
 
 /**
- * The checks of a run before any GitHub call (`docs/agents/specs/next-workable-issue/import.md#execution`),
+ * The checks of a run before any GitHub call (`docs/agents/modules/issues/sync.md#bulk-import-job`),
  * those of the reconcile: the project is live, its owner approved, its repository not Unavailable,
  * it has room, an integration resolves and not every candidate is paused.
  */

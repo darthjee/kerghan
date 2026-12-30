@@ -32,7 +32,7 @@ interface Removed extends Written {
 }
 
 /**
- * The parent/sub-issue routes (`docs/agents/specs/next-workable-issue/sub-issues.md#api`):
+ * The parent/sub-issue routes (`docs/agents/backend/routes/issues/sub-issues.md`):
  * `:issueId` is the sub-issue of `set`/`remove` and the parent of the list. Both writes run under
  * the caller's live project locks, so two concurrent requests cannot make a cycle or pass a limit,
  * share the `ISSUE_EDIT_RATE_LIMITED` bucket (weight 1) and bump the **child's** pending marker.

@@ -14,7 +14,7 @@ export const MAX_SUB_ISSUES = 100;
 export const MAX_ANCESTORS = 8;
 
 /**
- * The rules of a relationship set by a user (`docs/agents/specs/next-workable-issue/sub-issues.md#cycles-and-limits`).
+ * The rules of a relationship set by a user (`docs/agents/modules/issues/data-model.md#issues_sub_issues`).
  * A pull applies the cycle rule only.
  */
 @Injectable()

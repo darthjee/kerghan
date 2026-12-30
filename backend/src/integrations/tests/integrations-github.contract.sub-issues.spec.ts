@@ -1,6 +1,6 @@
 /**
  * The fidelity contract of the sub-issue client
- * (`docs/agents/specs/next-workable-issue/sub-issues.md#operations`).
+ * (`docs/agents/modules/integrations/github-service/issues.md#operations`).
  *
  * - **Recorded mode (always runs, in CI).** Replays GitHub's answers as typed raw responses and
  *   asserts the outcome of each, the exact method/path/body sent (`sub_issue_id` only, never

@@ -2,7 +2,7 @@ import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 /**
  * One label of a Kerghan issue. Owns table `issues_labels`
- * (`docs/agents/specs/next-workable-issue/labels.md#storage`). `issueId` is a logical FK to
+ * (`docs/agents/modules/issues/data-model.md#issues_labels`). `issueId` is a logical FK to
  * `issues.id` only; the row carries no owner. `name` keeps the display spelling, `nameKey` holds
  * `labelKey(name)` with a binary collation.
  */
