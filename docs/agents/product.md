@@ -113,8 +113,24 @@ and its [routes](backend/routes/issues.md).
   only (no polling).
 - **Access rules**: user-scoped. Another user's project or issue answers 404, like a missing
   one; admins get no access.
-- **Not included**: labels on Kerghan issues, sharing and members, a per-project issue number,
-  and removing an added repository (which must refuse with `409` while a live project uses it).
+- **Phases are labels**: Kerghan issues have labels, linked or not, synced both ways with
+  GitHub for linked ones. Only label names are stored. Moving an issue between phases is editing
+  its labels; Kerghan enforces no workflow.
+- **Epics are parent issues**: an issue can be a sub-issue of another of the user's issues,
+  mirroring GitHub's native sub-issues.
+- **Bulk import**: the user can import a repository's open GitHub issues in one action, and a
+  project refresh also picks up new ones. An issue the user unlinked is not imported again.
+- **Next workable issue**: one route returns the next issue of a repository that is open, matches
+  the caller's label and epic filters, has no open blocker and is not claimed, ordered by the
+  caller's priority labels, then oldest first (no ranking is stored). It never calls GitHub, and is
+  meant for a person or an agent that works on an issue and asks for the next one.
+- **Claims**: that route can claim the issue it returns, as an optional lease (1 hour by default,
+  24 hours at most), renewable and releasable, local to Kerghan and never synced to GitHub.
+- **Not included**: a stored priority ranking, saved queues, workflow enforcement, periodic sync
+  and webhooks, API tokens (access is the session login), sharing and members, a per-project issue
+  number, and removing an added repository (which must refuse with `409` while a live project uses it).
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## Default user
 

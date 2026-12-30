@@ -8,9 +8,9 @@ and the rules for credentials that stop working. Part of the Integrations module
 
 The Integrations module exports **`IntegrationsGithubService`** (from `IntegrationsModule`), with
 fixed, `GET`-only operations and no generic `request(path)`: `listUsableIntegrations`,
-`listIntegrations`, `listRepositories`, `listHandleRepositories`, `getRepository`, `getIssue`,
+`listIntegrations`, `listRepositories`, `listHandleRepositories`, `getRepository`, `listOpenIssues`, `getIssue`,
 `probeIssues`, `getBlockedBy` and `getParentIssue`. The non-`GET` calls, `updateIssue`,
-`addBlockedBy`, `removeBlockedBy`, `addSubIssue` and `removeSubIssue`, live on the separate exported
+`addBlockedBy`, `removeBlockedBy`, `addLabels`, `removeLabel`, `addSubIssue` and `removeSubIssue`, live on the separate exported
 **`IntegrationsGithubIssueWriter`** ([issues](github-service/issues.md)). Both, and their
 GitHub-only result/walk types, live inside `integrations/github/` — a clean internal submodule,
 still inside Integrations (never a sibling top-level backend module). Other modules

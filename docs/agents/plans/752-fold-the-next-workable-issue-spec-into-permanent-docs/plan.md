@@ -6,7 +6,7 @@ Issue: [752-fold-the-next-workable-issue-spec-into-permanent-docs.md](../../issu
 Move the durable content of the #746 spec into `docs/agents` following its Fold map, repoint the
 code comments that name the spec, and remove the spec. Documentation and comments only.
 
-Spec: [Next workable issue](../../specs/next-workable-issue/specs.md)
+Spec: [Next workable issue](docs/agents/specs/next-workable-issue/specs.md)
 Spec revision: `sha256:ab4c9d272d66f41f1acdf2bfb940e9f95160ad22b43d11c64be683ff17f34108`
 The spec wins on technical detail; the issue on scope.
 

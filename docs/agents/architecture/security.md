@@ -254,7 +254,8 @@ Guarantees of the exported `IntegrationsGithubService`
   missing or foreign one answers `integration_unusable` without a GitHub call.
 - **Fixed operations:** `IntegrationsGithubService` is `GET`-only. The only non-`GET` calls are
   `IntegrationsGithubIssueWriter.updateIssue` (a `PATCH` of `title`, `body` and `state` only),
-  `addBlockedBy` (a `POST` of `{ issue_id }`), `removeBlockedBy` (a `DELETE`), and `addSubIssue`
+  `addBlockedBy` (a `POST` of `{ issue_id }`), `removeBlockedBy` (a `DELETE`), `addLabels` (a
+  `POST` of `{ labels }`), `removeLabel` (a `DELETE` of one label of one issue), and `addSubIssue`
   and `removeSubIssue` (a `POST` and a `DELETE` of `{ sub_issue_id }`,
   [boundary](../modules/issues/security.md#the-integrations-boundary)), on a separate service that
   only the issues sync service injects. Endpoints and parameters are fixed; no generic

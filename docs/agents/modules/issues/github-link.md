@@ -8,7 +8,7 @@ Routes, payloads and refusal codes are decided in [routes/issues.md](../../backe
 - One to one, per user: unique on user and GitHub issue. Two users may link the same GitHub issue.
 - The link is optional.
 - A project's links are deleted when the project is deleted, which frees their GitHub issues for another project ([projects.md](projects.md#deletion)).
-- Stored in `issues_github_links`: unique on (`user_id`, `github_issue_id`) and on `issue_id`; keyed by GitHub's global issue id plus its number; issues only; a base snapshot of title, body and state. The columns are not repeated here.
+- Stored in `issues_github_links`: unique on (`user_id`, `github_issue_id`) and on `issue_id`; keyed by GitHub's global issue id plus its number; issues only; a base snapshot of title, body, state and labels. The columns are not repeated here.
 
 ## Creating a link
 
@@ -16,11 +16,13 @@ Routes, payloads and refusal codes are decided in [routes/issues.md](../../backe
 - **Synchronous read, outside the transaction.** The request reads the project and its repository, makes one `GET` of the GitHub issue with the project owner's credential (inside the Integrations module) and only then opens the transaction: it locks the project row (and, on attach, the issue row), re-checks that the repository is unchanged and not Unavailable, re-checks E4 and, on attach, that the issue still has no link, and writes. No lock is held across the network call. A repository changed in between is refused as retryable (E62). There is no job and no marker, so no half-done "linking" state exists and a refusal is immediate.
 - **Identifier.** The API takes the **issue number in the project's repository**. The repository is always the project's, so the same-repository rule is structural; a pasted URL is parsed into a number by the UI, which refuses another repository. The issue number must be a positive integer. The stored `github_issue_id` comes from GitHub's answer.
 - **Validation,** all before any write: the project has a repository that is not Unavailable; the issue exists and is readable; it is not a pull request (E3); it is not already linked by this user (E4, E46: the unique index decides races); the Kerghan issue (attach) has no link yet (E64).
-- **GitHub's values win, with confirmation bound to `updated_at`.** On attach the local title, body and state are replaced by GitHub's and the base snapshot equals them, so attach never writes to GitHub and creates no marker. When the local values differ from GitHub's the UI warns first and the request carries the Kerghan issue's `updated_at` as the confirmation. It is compared under the issue row lock: a stale value (the issue was edited after the warning) is refused with `409` and the current differences (which of title, body and state differ), so an edit made after the warning is never silently replaced (E61). Equal values need no confirmation. Import takes GitHub's values and needs no confirmation. A closed GitHub issue is allowed and stored as `closed`.
+- **GitHub's values win, with confirmation bound to `updated_at`.** On attach the local title, body, state and labels are replaced by GitHub's and the base snapshot equals them, so attach never writes to GitHub and creates no marker. When the local values differ from GitHub's the UI warns first and the request carries the Kerghan issue's `updated_at` as the confirmation. It is compared under the issue row lock: a stale value (the issue was edited after the warning) is refused with `409` and the current differences (which of title, body, state and labels differ; field names only, never label names), so an edit made after the warning is never silently replaced (E61). Equal values need no confirmation. Import takes GitHub's values and needs no confirmation. A closed GitHub issue is allowed and stored as `closed`.
 - **Normalization invariant.** One function produces the stored local values, the base snapshot and the operands of the "values differ" test, so after creation the base equals the local columns. The rule: values are stored verbatim as GitHub returns them, a blank body is stored as `NULL`, `NULL` equals `''` in every comparison, and there is no other normalization ([sync.md](sync.md#fields-and-ownership)).
-- **Stored on creation:** `github_issue_id`, `github_number`, the base snapshot, `github_updated_at`, `etag`, `last_synced_at`, `status` `linked` and no reason.
+- **Stored on creation:** `github_issue_id`, `github_number`, the base snapshot, `github_updated_at`, `etag`, `last_synced_at`, `status` `linked` and no reason, plus the issue's [labels](data-model.md#issues_labels).
 - **One at a time or in bulk.** The single import and attach take one issue; [bulk import](#bulk-import) imports every open one.
 - **A failed creation stores nothing, creates no job and never waits.** The failure outcomes are E57 to E60 of [edge-cases.md](edge-cases.md#link-creation-unlinking-and-repository-change): not found, `410` or a `301` that is not a rename (refused as not found); rate limited (refused with `retryAfterSeconds`); no usable integration, `401` or `403` (refused with the credential reason; a `401` invalidates the integration, a `403` does not, and a handle alone is not enough, E20); timeout, network error or `5xx` (refused as GitHub unavailable).
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## Bulk import
 
@@ -30,7 +32,10 @@ One action imports the open GitHub issues of the project's repository ([routes](
 - An issue this user already linked, in any project, or [unlinked](#unlinking) from this project is skipped and counted. The unique index decides races, and a duplicate is a skip that leaves no orphan issue.
 - The issue cap is respected under the project row lock. **The oldest issues are kept** (the listing is ascending by creation): at the cap the run stops with `capReached`.
 - Each issue gets GitHub's title, body, state and labels; the base snapshot equals them; the link is `linked` with no `etag`. No marker is created and nothing is written to GitHub.
-- Running it again imports only what is new. An issue that shifts pages while the listing runs may be missed until the next run.
+- No GitHub call is made while a lock is held; writing is under the project row lock, with the repository re-checked (`repository_changed`, E62).
+- Running it again imports only what is new, so a partial import is finished by repeating it. An issue that shifts pages while the listing runs may be missed until the next run.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## Same-repository rule and repository changes
 
@@ -47,8 +52,10 @@ One action imports the open GitHub issues of the project's repository ([routes](
 - **Unsent changes need a plain confirmation.** If a marker exists the request must carry an explicit confirmation flag, otherwise it is refused with `409 ISSUE_UNLINK_HAS_UNSENT_CHANGES`; with it (`discardUnsentChanges: true` on `unlink.json`) the marker is discarded and the response says `droppedUnsentChanges` (E63). The flag is not bound to a version: unlinking never destroys local data, it only drops the push. It never travels in a `DELETE` body (every route is `POST`, [routes/issues.md](../../backend/routes/issues.md#every-route)). Pushing first is rejected: it needs GitHub and a working credential exactly when they fail.
 - An in-flight push finds no link or marker and is a no-op (E44). A push whose request was already sent before the unlink can still land on GitHub; no state is written for it, and the window cannot be closed without a GitHub call inside the unlink.
 - Unlinking an issue with no link is a distinct refusal, separate from "issue not found" (E64); it answers `409 ISSUE_NOT_LINKED` and the UI treats it as already unlinked.
-- Relinking is a new attach, so local edits made after the unlink are replaced after confirmation. One issue at a time: there is no project-level "unlink all". No history or audit of unlinks.
-- **An unlinked issue is not imported again:** in the unlink's transaction the GitHub issue id is recorded as skipped for that project ([data-model.md](data-model.md#issues_import_skips)). A single import or attach by number still works and removes the record.
+- Relinking is a new attach, so local edits made after the unlink are replaced after confirmation. One issue at a time: there is no project-level "unlink all", although the bulk import creates many links at once. No history or audit of unlinks.
+- **An unlinked issue is not imported again:** in the unlink's transaction the GitHub issue id is recorded as skipped for that project ([data-model.md](data-model.md#issues_import_skips)). Bulk import and project refresh skip recorded ids and count them as skipped. A single import or attach by number still works and removes the record. The record is deleted with the project or user, not with the kept Kerghan issue.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## Gone, transferred and repository unreachable
 
@@ -80,9 +87,9 @@ One action imports the open GitHub issues of the project's repository ([routes](
   |---|---|---|---|
   | `linked` | none | Link creation; any successful push or refresh | `gone` or `sync_failed` |
   | `gone` | `deleted`, `moved` | The rules above | Unlinking only |
-  | `sync_failed` | `retries_exhausted`, `no_credential`, `credential_invalid`, `forbidden` [sync.md](sync.md#retries-and-sync_failed): `retries_exhausted` on the last transient attempt; `no_credential` when no integration resolves; `credential_invalid` on a `401` or when the candidates are not usable; `forbidden` on a `403` or a failed issues probe (E18 to E22) | A successful push that clears the marker; a successful refresh only when no marker exists; the retry sync action (resets to `linked` at once and enqueues); or `gone` |
+  | `sync_failed` | `retries_exhausted`, `no_credential`, `credential_invalid`, `forbidden`, `validation_failed` ([sync.md](sync.md#retries-and-sync_failed)): `retries_exhausted` on the last transient attempt; `no_credential` when no integration resolves; `credential_invalid` on a `401` or when the candidates are not usable; `forbidden` on a `403` or a failed issues probe (E18 to E22) | A successful push that clears the marker; a successful refresh only when no marker exists; the retry sync action (resets to `linked` at once and enqueues); or `gone` |
 
-  A refresh never clears a failure that belongs to an unsent write, so a read-only credential (which still reads, E5) cannot flip `forbidden` back to `linked` while the marker is unsent. `forbidden` is reached in one attempt, with no retry loop. The stored vocabulary and `gone` are decided here; the `sync_failed` reasons (final, four) and transitions are in [sync.md](sync.md#retries-and-sync_failed), and there is no "links by status" index in v1.
+  A refresh never clears a failure that belongs to an unsent write, so a read-only credential (which still reads, E5) cannot flip `forbidden` back to `linked` while the marker is unsent. `forbidden` is reached in one attempt, with no retry loop. The stored vocabulary and `gone` are decided here; the `sync_failed` reasons (five) and transitions are in [sync.md](sync.md#retries-and-sync_failed), and there is no "links by status" index in v1.
 - **The GitHub App** is registered with Issues: write and Metadata: read ([security.md](security.md#the-github-app-gains-issues-write)). An installation whose owner has not yet accepted the updated permissions still reads, and a push with it ends in `sync_failed`, reason `forbidden`; link creation does not warn about a read-only credential.
 - **Derived at read time, never stored:** *pending* (a marker exists), *rate limited until X* (in memory, E17) and *repository unavailable* (the repository's status). An edit never writes a status. There is no *paused* link state: a user who is not `approved` is signed out and cannot read it; only the worker-side pause remains (E24).
 - **Precedence** when several apply: `gone`, `sync_failed`, repository unavailable, rate limited, pending, `linked`. A read exposes the primary state and the list of all that apply ([routes/issues.md](../../backend/routes/issues/github-link.md#link-object)); [frontend.md](frontend/linking-and-sync.md#link-and-sync-states) decides wording and placement. An unlinked issue has no state.
@@ -94,7 +101,7 @@ The rows live in [edge-cases.md](edge-cases.md), the single index: E1 to E5 and 
 
 ## Not decided
 
-- Out of scope in v1: creating a GitHub issue from a Kerghan issue, following transfers, labels, assignees, milestones, comments, pull requests as links, projects backed by several repositories.
+- Out of scope in v1: creating a GitHub issue from a Kerghan issue, following transfers, assignees, milestones, comments, pull requests as links, projects backed by several repositories.
 - Rejected alternatives: asynchronous link creation (needs a "linking" state); Kerghan's values winning on attach (can destroy remote content); a URL as identifier (one more refusal case); following a transfer (a link would leave the project's repository); a manual refresh reviving a gone link (a second exit, more tests; the issues probe already guards against a false `gone`); "unlink all"; pushing before unlinking; the undocumented `/repositories/{id}/issues/{number}` path as primary address; a user-selectable addressing scheme per integration; a repository read as the `gone` guard; storing `synced` and `pending` (duplicates the marker, can disagree after a crash); encoding the reason in the status value.
 
 ## Open questions

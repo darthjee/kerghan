@@ -19,7 +19,7 @@ Settled rules that frame everything below:
 
 ## Fields and ownership
 
-- **Synced fields:** `title`, `body` and `state`, all three **two-way**. No side owns a field outright: either side may change any of them, and conflicts are settled per field by E6 to E11 (base snapshot plus newest timestamp per field).
+- **Synced fields:** `title`, `body`, `state` and [labels](#labels), all **two-way**. No side owns a field outright: either side may change any of them, and conflicts on title, body and state are settled per field by E6 to E11 (base snapshot plus newest timestamp per field).
 - **`state_reason` is not synced (accepted loss, v1).** A push never sends `state_reason`. A push carries only changed fields, so an edit of the title or body leaves a GitHub "not planned" close untouched; a close pushed from Kerghan gets GitHub's default reason (`completed`), and a reopen gets GitHub's default too. This settles E55 ([data-model.md](data-model.md#edge-cases)) as a documented known limitation; storing `state_reason` is a follow-up with no owner issue yet.
 - **The push payload is a diff.** The `PATCH` carries only the fields whose current local value differs from the base snapshot (after the conflict rules drop the fields GitHub wins). A push with an empty diff makes no call and clears the marker (E8).
 - **Values are verbatim (normalization invariant).** Inbound values are stored exactly as GitHub returns them, except a blank body, which is stored as `NULL`. Comparisons (local vs base, base vs remote) treat `NULL` and `''` as equal and apply no other normalization (no CRLF or whitespace rewriting), so what Kerghan stores matches GitHub byte for byte. One function produces the stored values, the base snapshot and the operands of every "values differ" test.
@@ -57,6 +57,31 @@ Every sync job runs the same **reconcile** of one link. An inbound refresh is a 
 - **Ping-pong (E11).** A pull never creates a marker, and the base takes the pushed values together with the `PATCH`'s `updated_at`, so GitHub's own bump after our push is not seen as a remote change.
 - **ETag from `GET` only.** The `etag` is stored from each `200` `GET` and set to `NULL` after a `PATCH`, so the read after a push is a full `GET`. No assumption is made that a `PATCH` response's ETag matches a later `GET`.
 
+## Labels
+
+Labels join the [reconcile](#reconcile): no separate job, trigger or marker table. They are read from the issue `GET` the reconcile already makes.
+
+- **Merge per label** against the base snapshot (`base_labels`), comparing by [`labelKey`](data-model.md#issues_labels). For each name in the local set (L), the base (B) or GitHub's set (G), the value compared is "present or not":
+
+  | L vs B | G vs B | Outcome |
+  |---|---|---|
+  | equal | equal | Nothing. |
+  | equal | differs | Pull: local and base take G. |
+  | differs | equal | Push L. |
+  | differs | differs | L equals G (presence has two values): base takes it, no push. |
+
+  A label therefore never conflicts, and the E7 timestamp rule does not apply to labels. A pull takes GitHub's spelling.
+- A local label edit of a `linked` or `sync_failed` link bumps the pending marker in the same transaction and enqueues one reconcile after the commit (T1). A `gone` link's edits are local only.
+- When the marker revision moved during the job, pulled labels are skipped with the other pulled fields and the job is enqueued again.
+- **Writes** are per label, built from the diff only, after the field `PATCH`; a `labels` field is never sent on the `PATCH`, since a full replace could overwrite a concurrent GitHub change. Removals go first (to stay under GitHub's per-issue maximum), one `DELETE` per name, then one `POST` with every added name. A `404` on a removal means the label is already off. The first failure stops the writes; what GitHub took is committed to the base, and the rest stays pending. Retries are safe, since both calls are idempotent.
+- `etag` is set to `NULL` after any label write; `github_updated_at` comes from the `PATCH` or the `GET`.
+- **Unknown labels.** Adding a label the repository does not have relies on GitHub creating it (undocumented by GitHub). Kerghan never creates, edits or deletes repository labels by itself.
+- **Refusals.** Every added name must appear in the labels the `POST` returns: a silently dropped one, or a `403`, ends the link `sync_failed` with `forbidden`. A `422` (rejected name, archived label, too many labels) ends it `sync_failed` with `validation_failed`, with no retry; the local labels and the marker are kept, and the user removes the label and retries the sync. Other failures follow [Retries and `sync_failed`](#retries-and-sync_failed). A `301` on a label write is not followed (transient); a repository rename is picked up by the preceding `GET`.
+- A rename or delete of a label on GitHub needs no special handling: it is a removal, plus an addition for a rename.
+- **Accepted limitation:** a label edit moves the marker's `updated_at`, and a GitHub label change moves the issue's, so either can tip the E7 rule for title, body or state.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
+
 ## Dependencies
 
 The same reconcile job syncs "blocked by" edges with GitHub when both issues are linked ([spec](../../specs/issue-dependencies/sync.md)). No new job, marker table or trigger.
@@ -71,14 +96,20 @@ The same reconcile job syncs "blocked by" edges with GitHub when both issues are
 
 ## Parent and sub-issues
 
-The same reconcile job syncs an issue's parent with GitHub when both issues are linked ([spec](../../specs/next-workable-issue/sub-issues.md#github-sync)). No new job, marker table or trigger.
+The same reconcile job syncs an issue's [parent](data-model.md#issues_sub_issues) with GitHub when both issues are linked. No separate job, marker table or trigger.
 
 - It runs after the dependency sync, with the integration that served the field sync. A rate limit on an earlier step stops it.
 - Set and remove bump the sub-issue's pending marker, and the second side getting linked does so for a relationship waiting on it. The marker is kept while a push is still owed.
 - Queued removals go first, then the pending create (which waits while a removal is owed), then the pull. Writes are addressed to the parent's repository and number.
-- Only a pair that is linked on both sides, not `gone`, with available repositories of the same owner is written. A refused create GitHub already satisfies counts as synced; a different GitHub parent ends `validation_failed`. The link's status is never changed.
+- Only a pair that is linked on both sides, not `gone`, with available repositories of the same owner is written. GitHub allows sub-issues across repositories of one owner only, so a linked pair whose owners differ (compared case-insensitively) is local-only: never pushed, never removed by a pull, and reported with `syncState` `local`.
+- Outcomes: success sets `synced_at`. A refused create GitHub already satisfies counts as synced. A `403` gives `forbidden`, other refusals `validation_failed`, transient failures `retries_exhausted`, within the module's retry budget. These are the relationship's own `sync_failed_reason`; the link's status is never changed and no other synced field is paused.
+- A different GitHub parent than a pending local one ends `validation_failed`: `replace_parent` is never sent and nothing on GitHub is overwritten. The user removes the local parent, and the next pull brings GitHub's.
+- A `404` on a removal is success. A queued removal is discarded when the pair is set again or either side is unlinked.
+- "Get parent" is called whatever the ETag says, since GitHub does not document whether a parent change alters it; this costs one extra call per reconcile. A moved sub-issue has its old row deleted before the new one is created.
 - The pull asks for the parent on every reconcile, also after a `304`, and only when the issue `GET` succeeded. It maps the parent to the owner's linked issues, ignores the depth and count limits but never creates a cycle or a queued-removal pair, keeps a pending, failed or local-only row, and removes a synced row only when the pair is writable.
 - **Known limit:** as for dependencies, queued removals are kept in memory and can be lost on a restart.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## Triggers
 
@@ -88,17 +119,20 @@ Every trigger in this table enqueues the same reconcile job with a link id. No t
 |---|---|---|
 | T1 | A local edit that changes a synced field of a linked issue | The marker upsert (same transaction as the edit), then one reconcile, enqueued **after the commit** so the job never reads uncommitted rows. A crash between commit and enqueue is covered by T5. Enqueued through the mandatory per-link dedupe ([below](#queued-jobs-are-deduplicated-per-link)); duplicates across instances are harmless by E13 (a later job finds no marker and costs at most a `304` `GET`). A [bulk state change](../../backend/routes/issues/issues.md#bulk-close-and-reopen) is a set of such edits: each changed `linked`/`sync_failed` link gets its marker in the call's transaction and one T1 after the commit, through the same dedupe; `gone` links stay local. No new trigger. |
 | T2 | The user's manual refresh of one issue | One reconcile, with or without a marker. |
-| T3 | The user's manual refresh of a project | One reconcile per non-`gone` link of the project's issues, oldest `last_synced_at` first (never-synced first). The burst is governed by the rate-limit rules. Then a [bulk import](#bulk-import-job) is started, unless the project is full or one succeeded under 60 seconds ago; a project with no links is imported too. A listing failure never affects the reconciles. |
+| T3 | The user's manual refresh of a project | One reconcile per non-`gone` link of the project's issues, oldest `last_synced_at` first (never-synced first). The burst is governed by the rate-limit rules. Then a [bulk import](#bulk-import-job) is started (see below). |
 | T4 | The user's manual "retry sync" on a link | One reconcile (state transitions are in [Retries and `sync_failed`](#retries-and-sync_failed)). |
 | T5 | Boot | One reconcile per marker, oldest `marked_at` first. |
 | T6 | A reconcile whose compare-and-clear deletes no row (the revision changed) | The same reconcile again. |
 
-- **After a bulk import,** one reconcile is enqueued for each **newly created** link whose listing entry hints at a relationship: a `parent_issue_url`, or a `blocked_by` or `total_blocked_by` above zero in `issue_dependencies_summary` (also when the blocker summary is absent, since nothing can then be told). They are enqueued after the run ends, however it ends, so both sides can be linked, through the per-link dedupe and the pause. The reconcile stays the source of parents and blockers.
+- **Project refresh and import.** T3 starts no import when the project is full or one succeeded under 60 seconds ago; a project with no links is imported too. A listing failure never affects the reconciles. The explicit `import-open.json` has no cooldown.
+- **After a bulk import,** one reconcile is enqueued for each **newly created** link whose listing entry hints at a relationship: a `parent_issue_url`, or a `blocked_by` or `total_blocked_by` above zero in `issue_dependencies_summary` (also when the blocker summary is absent, since nothing can then be told). They are enqueued after the run ends, however it ends, so both sides can be linked, through the per-link dedupe and the pause. The reconcile stays the source of parents and blockers. Until those reconciles finish, [`next.json`](../../backend/routes/issues/next-issue.md) may treat such an issue as not blocked (an accepted window).
 
 - <a id="queued-jobs-are-deduplicated-per-link"></a>**Mandatory per-link dedupe.** While a reconcile for a link is queued and not yet started, enqueuing the same link again is a no-op. The link leaves the queued set when its job starts, so an edit during a running job still enqueues the next one (T6 is unaffected). Every trigger (T1 to T6) and the rate-limit timer go through it, so the in-memory queue holds at most one waiting job per link. Per process, lost on restart; correctness never depends on it (E13). Decided in [security.md](security.md#queued-jobs-are-deduplicated-per-link).
 - **No approval trigger (E24).** `denied` is final in [user-approval](../auth/user-approval.md) (approve only moves `pending` to `approved`; there is no un-deny), and `authorization-request.approved` is login authorization, not account approval. So no listener re-enqueues a user's markers: they stay until the user is deleted, and boot or retry jobs stop at the approval guard with no call. A future un-deny feature must re-enqueue the user's markers itself.
 - **No trigger** for link creation or attach (the request already reads GitHub, E61), unlinking, `gone`, a repository change, or fixing or adding an integration (E19: fixing the integration does not push by itself; the user retries).
 - Routes and payloads for T2 to T4 are decided in [routes/issues.md](../../backend/routes/issues/github-link.md#trigger-routes); wording and placement are in [frontend.md](frontend/linking-and-sync.md#link-and-sync-states).
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## Job
 
@@ -133,6 +167,8 @@ Every trigger in this table enqueues the same reconcile job with a link id. No t
 - **Walk.** Pages are read one at a time with no lock held, then each is written in one transaction under the project row lock. A page is not written when the project is gone, a newer run took over, or the repository changed (`repository_changed`, E62). What was written stays.
 - **Listing answers:** `401`, `403` or an unusable integration try the next candidate (`credential_unusable` when none is left); a rate limit pauses the integration and ends `rate_limited` with `retryAt`, with no auto-resume; `404`, `410` or `301` is `repository_unavailable`; anything else is `github_unavailable`. An internal error ends the run `interrupted`.
 
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
+
 ## Rate limits
 
 - **Source of the delay.** The Integrations client answers `rate_limited` with `resetAt` (from `retry-after`, else `x-ratelimit-reset`; HTTP responses expose it as `retryAfterSeconds`). When it is `null` (typically a secondary limit) the pause is **60 seconds**, GitHub's recommended minimum.
@@ -153,7 +189,8 @@ Every trigger in this table enqueues the same reconcile job with a link id. No t
   | `retries_exhausted` | The last transient attempt fails (E18). |
   | `no_credential` | No integration resolves at all, or only a GitHub handle (E20). No call is made. |
   | `credential_invalid` | A `401` on any call (the Integrations module marks the integration `invalid`, E19), or the only candidates are integrations already not usable. |
-  | `forbidden` | A non-rate-limit `403` on any call (E5, E21; reached in one attempt, no retry), or a `404` whose issues probe fails with `403` or `404` (access lost, E22). A probe failing with `401` is `credential_invalid`. |
+  | `forbidden` | A non-rate-limit `403` on any call (E5, E21; reached in one attempt, no retry), a label GitHub silently drops, or a `404` whose issues probe fails with `403` or `404` (access lost, E22). A probe failing with `401` is `credential_invalid`. |
+  | `validation_failed` | A `422` on a [label write](#labels); no retry. |
 
 - **Left** (back to `linked`, reason `NULL`) by:
   - a push whose compare-and-clear deletes the marker;
@@ -161,7 +198,7 @@ Every trigger in this table enqueues the same reconcile job with a link id. No t
   - the **retry sync** action, which resets the status to `linked` at once and enqueues T4; the UI then shows the derived *pending* state, and the job sets the failure again if it still fails. Exception: while the repository is Unavailable (or dangling) the retry is refused with `409 PROJECT_REPOSITORY_UNAVAILABLE` before the reset, because the reset would clear the failure reason and the job would stop at the repository guard without setting a new one ([routes/issues.md](../../backend/routes/issues/github-link.md#trigger-routes));
   - `gone`, which replaces it.
 - An edit never writes a status; it only creates the marker and enqueues T1. `sync_failed` never blocks a job: every trigger still runs, and credential reasons stop at the guards with no call where they can.
-- The reason set stays at the four values of [data-model.md](data-model.md#issues_github_links); no `access_lost` reason is added.
+- The reason set is the five values of [data-model.md](data-model.md#issues_github_links); no `access_lost` reason is added.
 
 ## Staleness
 
@@ -193,7 +230,7 @@ Complements the marker rules of [data-model.md](data-model.md#issues_pending_wri
 
 ## GitHub issue client operations
 
-`getIssue` and `probeIssues` are added to `IntegrationsGithubService`, which stays `GET`-only; `updateIssue` lives on the separate exported `IntegrationsGithubIssueWriter`, injected only by the issues sync service ([security.md](security.md#the-integrations-boundary)). Both follow the existing service shape (`(userId, integrationId, …)`, `kind` unions sharing `RepoFailure` = `invalid_credentials | rate_limited{resetAt} | unavailable{reason} | integration_unusable{reason}`). `repo` is `{ githubId, owner, name }` from the repository row (the rename check compares the repository id); `issue` is `{ id, number, title, body, state, updatedAt, isPullRequest }`.
+`getIssue` and `probeIssues` are added to `IntegrationsGithubService`, which stays `GET`-only; `updateIssue` lives on the separate exported `IntegrationsGithubIssueWriter`, injected only by the issues sync service ([security.md](security.md#the-integrations-boundary)). Both follow the existing service shape (`(userId, integrationId, …)`, `kind` unions sharing `RepoFailure` = `invalid_credentials | rate_limited{resetAt} | unavailable{reason} | integration_unusable{reason}`). `repo` is `{ githubId, owner, name }` from the repository row (the rename check compares the repository id); `issue` is `{ id, number, title, body, state, labels, updatedAt, isPullRequest }`.
 
 | Operation | Success kinds | Issue-specific kinds (plus `RepoFailure`) |
 |---|---|---|
@@ -207,7 +244,7 @@ Complements the marker rules of [data-model.md](data-model.md#issues_pending_wri
 - **Redirect host check.** No client follows a redirect automatically. A rename is followed once only when the `Location` is `https://api.github.com/` in the rename form; any other scheme, host, port or path shape is unclassifiable: not followed, no credential sent; the client answers `unavailable{reason:'redirect'}`, which the sync treats as `transient` (E65). This applies to `updateIssue` too.
 - `renamed` stays adapter-internal: the client retries once at the `Location` and returns the result with a `renamedTo: { owner, name }` hint, which the caller hands to Repositories (E65).
 - **`forbidden` is its own kind** (a non-rate-limit `403`) for issue operations, rather than `unavailable{reason:'forbidden'}`, so the sync tells E5 and E21 apart from transient failures without inspecting reasons.
-- Listing for import is not part of this spec (link creation is in [github-link.md](github-link.md) and [routes/issues.md](../../backend/routes/issues.md)).
+- The bulk import's listing (`listOpenIssues`) and the label writes (`addLabels`, `removeLabel`) are listed there too.
 
 ## Configuration
 

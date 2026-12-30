@@ -6,7 +6,7 @@ Part of the [Issues and Projects module](../issues.md).
 ## Overview and module layout
 
 - One `issues` module owns projects and issues, so the single access check, the soft-delete cascade and the sync live together (no separate `projects` module).
-- Six tables, named as Repositories does (main table named after the module, the others prefixed): `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes`, `issues_dependencies`, `issues_sub_issues`.
+- Ten tables, named as Repositories does (main table named after the module, the others prefixed): `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes`, `issues_dependencies`, `issues_labels`, `issues_sub_issues`, `issues_imports`, `issues_import_skips`, `issues_claims`.
 - Conventions: `int` auto-increment `id`; plain `int` `user_id` (logical FK to `auth_users.id`); explicit `varchar` lengths; `datetime` columns; index names `idx_<table>_<cols>`; timestamps from the injected `Clock` (never `NOW()` in SQL). All foreign keys are logical (no physical constraints), as in Repositories.
 - A project's repository is `repository_id`, a logical FK to `repositories.id`; the summary is read through Repositories' exported service, never a join.
 - Ownership is by user; issues derive access from their project ([security.md](security.md)).
@@ -47,7 +47,7 @@ Part of the [Issues and Projects module](../issues.md).
 - **No `user_id` on issues.** Access and cleanup go through the project (issues derive access from their project and carry no authorization owner).
 - No per-project issue number in v1 (the `uuid` is the reference), and no `created_by` (the actor is the owner in v1).
 - Deleting a single issue is a hard delete, offered only for an unlinked issue (`409 ISSUE_LINKED` while a link exists, [routes/issues.md](../../backend/routes/issues/issues.md#issue-delete)); GitHub is never touched.
-- **Labels are not in v1.** Only title, body and state are stored, so the sync ([sync.md](sync.md#fields-and-ownership)) only handles those three fields. Adding another field (labels, assignees, milestone, comments, reactions) means adding its column or table to this file in the same PR. Labels are a follow-up with their own table and sync rules.
+- The synced fields are title, body, state and [labels](#issues_labels) ([sync.md](sync.md#fields-and-ownership)). Adding another field (assignees, milestone, comments, reactions) means adding its column or table to this file in the same PR.
 
 ## `issues_github_links`
 
@@ -59,15 +59,18 @@ Part of the [Issues and Projects module](../issues.md).
 | `github_issue_id` | `bigint` | GitHub's global issue id, the stable key; unique with `user_id`. Mapped to a JS number with a `from: Number` transformer, as Repositories does for `github_id`. |
 | `github_number` | `int` | The number inside the repository, for display and API calls (owner and name come from the project's repository row). |
 | `status` | `varchar(32)` | The stored link state: `linked`, `gone` or `sync_failed`, with the reason in `status_reason` ([github-link.md](github-link.md#link-states)). Other states (pending, rate limited, repository unavailable) are derived at read time and never stored. |
-| `status_reason` | `varchar(32) NULL` | `NULL` for `linked`; `deleted` or `moved` for `gone`; the `sync_failed` reasons are final and owned by [sync.md](sync.md#retries-and-sync_failed): `retries_exhausted`, `no_credential`, `credential_invalid`, `forbidden`. |
+| `status_reason` | `varchar(32) NULL` | `NULL` for `linked`; `deleted` or `moved` for `gone`; the `sync_failed` reasons are final and owned by [sync.md](sync.md#retries-and-sync_failed): `retries_exhausted`, `no_credential`, `credential_invalid`, `forbidden`, `validation_failed`. |
 | `base_title`, `base_body`, `base_state` | `varchar(256)`, `mediumtext NULL`, `varchar(16)` | The values as last synced (the **base snapshot**), so the sync can tell which side changed which field ([sync.md](sync.md#reconcile)); it is kept, not dropped for last-write-wins. |
 | `github_updated_at`, `last_synced_at` | `datetime NULL` | `github_updated_at`: GitHub's `updated_at` from the `PATCH` response, or from the `GET` when nothing was pushed. `last_synced_at`: set by every successful reconcile and on link creation ([sync.md](sync.md#staleness)). |
-| `etag` | `varchar(255) NULL` | For conditional requests: stored from each `200` `GET`, set to `NULL` after a `PATCH` ([sync.md](sync.md#reconcile)). |
+| `etag` | `varchar(255) NULL` | For conditional requests: stored from each `200` `GET`, set to `NULL` after a `PATCH` or a label write ([sync.md](sync.md#reconcile)). |
+| `base_labels` | JSON, `NULL` | The label names as last synced, part of the base snapshot; `NULL` is the empty set. |
 | `created_at`, `updated_at` | `datetime` | |
 
 - No `repository_id` on the link: a project's repository can change only while it has zero links, under the project-row lock, and the repository check happens when the link is created ([github-link.md](github-link.md#same-repository-rule-and-repository-changes)).
 - The link is for issues only; GitHub's issues endpoint also returns pull requests, which are refused or skipped ([github-link.md](github-link.md#gone-transferred-and-repository-unreachable), E3). A transferred issue makes the link `gone` with reason `moved`; Kerghan never follows it.
 - Any column the sync needs is added to this file in the same PR; [sync.md](sync.md) needs none beyond those above.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## `issues_pending_writes` (the pending marker)
 
@@ -105,9 +108,29 @@ See [the "blocked by" spec](../../specs/issue-dependencies/model.md) for the ful
 - Both issues must resolve to the caller's own project(s), not necessarily the same one.
 - No new field on `issues` or `issues_github_links`: purely additive, with `blockedByCount`/`blockingCount` computed from this table on every issue response.
 
+## `issues_labels`
+
+The labels of an issue, linked or not. Only names are stored: no color, description, GitHub label id or per-repository catalogue.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `int` auto-increment | Internal; never exposed. |
+| `issue_id` | `int` | Logical FK to `issues.id`. |
+| `name` | `varchar(255)` | The display spelling; a pull takes GitHub's. |
+| `name_key` | `varchar`, `utf8mb4_0900_bin` | `labelKey(name)`; the binary collation makes the database agree with the code. |
+| `created_at` | `datetime` | From the injected `Clock`. |
+
+- **Name comparison.** One function, `labelKey(name)` (`core/label-key.ts`), is NFC normalisation plus lower case: names are compared case-insensitively and accent-sensitively. The merge, duplicate rejection, unchanged-set detection, attach differences and the [next-issue](../../backend/routes/issues/next-issue.md) filters all use it. A local edit that only changes case is no change.
+- Unique on (`issue_id`, `name_key`).
+- Label rows are written under the issue lock and deleted with their issue, project or user, in the same transaction. They carry no owner.
+- Unlinking keeps the issue's labels; `base_labels` goes with the link.
+- The migration that added `base_labels` set `etag` to `NULL` on every link, so that existing links pull their labels on the next reconcile instead of answering `304`.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
+
 ## `issues_sub_issues`
 
-See [the sub-issues spec](../../specs/next-workable-issue/sub-issues.md) for the full rules; summary:
+A directed "sub-issue of" relationship, mirroring GitHub's native sub-issues. Its [routes](../../backend/routes/issues/sub-issues.md) and [sync](sync.md#parent-and-sub-issues) are described on their own pages.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -118,7 +141,14 @@ See [the sub-issues spec](../../specs/next-workable-issue/sub-issues.md) for the
 | `synced_at` | `datetime NULL` | Set once GitHub confirmed the relationship; `NULL` while local-only or pending push. |
 | `sync_failed_reason` | `varchar(32) NULL` | `retries_exhausted`, `forbidden` or `validation_failed`; never changes the link's `status`. |
 
-Both issues are the same user's, from any project. Unlinking a side resets `synced_at` and `sync_failed_reason`; deleting an issue, project or user deletes the rows on either side.
+- One parent per issue. Both issues are the same user's, from any project; an issue cannot be its own parent.
+- A hierarchy is a tree: a cycle is refused (dependency cycles, by contrast, are accepted).
+- Limits mirror GitHub's, as fixed constants: 100 direct sub-issues per parent and 8 nested levels (an issue has at most 8 ancestors, counting the whole subtree being attached). A pull applies GitHub's relationships even past them; the cycle rule still applies.
+- A user's set or remove locks the caller's live project rows in ascending id order, so two concurrent requests cannot make a cycle or pass a limit. A pull that creates a row checks for cycles.
+- A parent's state changes nothing on its sub-issues, and the reverse. No workflow is enforced, and no sub-issue order is stored.
+- Unlinking a side resets `synced_at` and `sync_failed_reason`. Deleting an issue, project or user deletes the rows on either side; the sub-issues of a deleted parent are kept and have no parent.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## `issues_imports`
 
@@ -149,6 +179,22 @@ The GitHub issues a project's bulk imports leave out because the user [unlinked]
 
 A single import or attach of that GitHub issue into the project removes the record. Deleting the kept Kerghan issue does not.
 
+## `issues_claims`
+
+The optional lease on an issue, taken by [`next.json`](../../backend/routes/issues/next-issue.md#claims).
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `int` auto-increment | Internal; never exposed. |
+| `uuid` | `char(36)` | The public claim id; unique. |
+| `issue_id` | `int` | Logical FK to `issues.id`; unique, so one claim per issue. |
+| `expires_at`, `created_at` | `datetime` | From the injected `Clock`. |
+
+- An expired row counts as no claim and is replaced by the next claim, with a new id.
+- Claim rows are written under the issue lock and follow the module's [lock order](#cleanup). They are deleted on release, when the issue is closed (by edit, bulk close or sync pull, in the same transaction), and with the issue, project or user.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
+
 ## Indexes
 
 | Table | Index | Serves |
@@ -164,12 +210,16 @@ A single import or attach of that GitHub issue into the project removes the reco
 | `issues_dependencies` | unique (`blocked_issue_id`, `blocking_issue_id`) (`idx_issues_dependencies_blocked_blocking`) | Duplicate-edge refusal; pair lookup for add/remove. |
 | `issues_sub_issues` | unique (`child_issue_id`) (`idx_issues_sub_issues_child`) | At most one parent; lookup by sub-issue. |
 | `issues_sub_issues` | (`parent_issue_id`) | Sub-issue listing and counts. |
+| `issues_labels` | unique (`issue_id`, `name_key`) | No duplicate label; label loading and filtering by issue. |
+| `issues_claims` | unique (`issue_id`), unique (`uuid`) | One claim per issue; the public claim id. |
 | `issues_imports` | unique (`project_id`) (`idx_issues_imports_project_id`) | One import state per project. |
 | `issues_import_skips` | unique (`project_id`, `github_issue_id`) (`idx_issues_import_skips_project_id_github_issue_id`) | One record per skip; lookup of a listing page's ids. |
 
 - The "live project" predicate is `deleted_token = 0` (not `deleted_at IS NULL`), so reads use the unique indexes.
 - Not added on purpose: a separate index on `issues_projects.user_id` (the unique indexes cover it), any index on the marker table (it holds only unsent changes), and one for "links by status" (the status is read per link, so none is needed). The issues listing sort is decided in [routes/issues.md](../../backend/routes/issues/issues.md#issues-listing).
 - The longest index name is 55 characters (the new `uuid` and listing indexes are shorter), under MySQL's 64.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## Cleanup
 
@@ -195,7 +245,6 @@ The persistence statement is a narrow carve-out. Fetched GitHub issue data stays
 | Link as nullable columns on `issues` | Widens `issues`; unlinking and project deletion become updates, and link states and cached data crowd the table. |
 | Generated columns or a functional unique index for uniqueness | Raw SQL and TypeORM workarounds, no precedent; an application-only check cannot decide simultaneous creations. |
 | Denormalised `user_id` on issues | A second copy of ownership, against the single-access-check guardrail. |
-| Labels now | Forces a two-way label sync design first. |
 | Repository plus number as the GitHub key | Breaks if the number changes. |
 | Timestamps only for conflicts | One whole edit overwrites the other; the base snapshot allows per-field decisions. |
 | Marker as columns on the link | Edits and inbound sync would write one row. |
@@ -230,13 +279,13 @@ Each row is also a required test. The cross-file matrix is [edge-cases.md](edge-
 
 ## Scope boundaries
 
-- **In scope:** the four tables, constraints and indexes; the logical FKs and ownership; the marker and its compare-and-clear rule; the stored GitHub data and the persistence statement; the cleanup contracts and lock order; the required tests.
+- **In scope:** the tables, constraints and indexes; the logical FKs and ownership; the marker and its compare-and-clear rule; the stored GitHub data and the persistence statement; the cleanup contracts and lock order; the required tests.
 - **Owned elsewhere:** routes, payloads and the issues listing sort are decided in [routes/issues.md](../../backend/routes/issues.md); link states, unlinking and transfers are decided in [github-link.md](github-link.md); encryption at rest, retention of deleted projects, quotas and logs are decided in [security.md](security.md); UI in [frontend.md](frontend.md).
-- **Not stored in v1:** labels, assignees, milestones, comments and reactions; a per-project issue number; `created_by`; an audit of edits; any schema for sharing, members or roles.
+- **Not stored in v1:** assignees, milestones, comments and reactions; a per-project issue number; `created_by`; an audit of edits; any schema for sharing, members or roles.
 
 ## Backward compatibility
 
-- All four tables are new; no existing table changes and no data is migrated or backfilled (existing users start with no projects; adding a repository never creates one).
+- The first four tables are new, with no existing table changed and no data migrated or backfilled (existing users start with no projects; adding a repository never creates one).
 - Migrations are named `<timestamp>-issues-<action>.ts`, create the tables in the order above, and `down` drops them in reverse.
 - No existing endpoint changes. Rolling back means dropping the tables (the feature is not released yet).
 

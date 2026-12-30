@@ -50,7 +50,7 @@ A rename `301` is followed once inside the adapter and is not a failure (E65). G
 
 ## Bulk import
 
-Imports the open GitHub issues of the project's repository ([rules](../../../modules/issues/github-link.md#bulk-import), [spec](../../../specs/next-workable-issue/import.md)). Neither route takes a body.
+Imports the open GitHub issues of the project's repository ([rules](../../../modules/issues/github-link.md#bulk-import)). Neither route takes a body: the repository is always the project's.
 
 | Route | Success |
 |---|---|
@@ -84,6 +84,9 @@ Imports the open GitHub issues of the project's repository ([rules](../../../mod
 - **Order of checks** (start): path validation (`400`), the link rate limit (`429 ISSUE_LINK_RATE_LIMITED`, one call counts once), the single access check (`404`), the issue cap (`409 ISSUES_LIMIT_REACHED`), then `409 PROJECT_HAS_NO_REPOSITORY` or `409 PROJECT_REPOSITORY_UNAVAILABLE`. None calls GitHub.
 - The run is claimed under the project row lock (one per project) and its job enqueued after the commit. GitHub failures and counts are only on the status route.
 - The status route has no rate limit; it answers `404` for another user's or a deleted project.
+- The explicit start has no cooldown. A `running` row whose heartbeat is older than the lease reads as `failed` `interrupted` and can be started again.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## How sync is exposed
 
@@ -133,3 +136,5 @@ The `link` field of an issue (`null` when unlinked):
 - **Refusals,** before any reset or enqueue and with no GitHub call: no link, `409 ISSUE_NOT_LINKED`; a `gone` link (T2, T4), `409 ISSUE_LINK_GONE`; no repository (T3), `409 PROJECT_HAS_NO_REPOSITORY`; repository Unavailable or dangling (T2, T3, T4), `409 PROJECT_REPOSITORY_UNAVAILABLE`.
 - **Retry while Unavailable is refused, not reset.** Otherwise the reset would clear the failure reason and the job would stop at the repository guard without setting a new one ([sync.md](../../../modules/issues/sync.md#retries-and-sync_failed)).
 - No trigger route has a cooldown or `429`: the 60-second fresh skip and the per-integration rate-limit pause bound the GitHub calls ([sync.md](../../../modules/issues/sync.md#staleness)).
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
