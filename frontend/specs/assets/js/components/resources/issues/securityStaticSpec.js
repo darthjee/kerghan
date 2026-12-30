@@ -54,6 +54,7 @@ describe('Issues security (static)', () => {
     expect(relative.some((file) => file.startsWith('dependencies/'))).toBe(true);
     expect(relative.some((file) => file.startsWith('picker/'))).toBe(true);
     expect(relative.some((file) => file.startsWith('labels/'))).toBe(true);
+    expect(relative.some((file) => file.startsWith('parent/'))).toBe(true);
     expect(issueFiles.length).toBeGreaterThan(20);
     expect(checkedFiles.length).toBe(issueFiles.length + 2);
   });
