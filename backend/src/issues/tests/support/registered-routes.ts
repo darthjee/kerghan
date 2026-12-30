@@ -48,7 +48,7 @@ function routesOf(controller: Type): string[] {
     });
 }
 
-export type Service = 'projects' | 'issues' | 'links' | 'dependencies' | 'subIssues' | 'search' | 'imports';
+export type Service = 'projects' | 'issues' | 'links' | 'dependencies' | 'subIssues' | 'search' | 'imports' | 'next' | 'claims';
 
 /** One row of the route table: every route of the Issues module (`docs/agents/modules/issues/testing.md#security-verification`). */
 export interface RouteRow {
@@ -113,5 +113,8 @@ export const ROUTE_ROWS: RouteRow[] = [
   },
   { service: 'subIssues', path: issue('parent/remove.json'), body: {}, invalidBody: null, success: 200, method: 'remove' },
   { service: 'search', path: '/issues/search.json', body: {}, invalidBody: { page: 'x' }, success: 200, method: 'search', allowProjectId: true },
+  { service: 'next', path: '/issues/next.json', body: { repository: 'octo/repo' }, invalidBody: { repository: 5 }, success: 200, method: 'next' },
+  { service: 'claims', path: issue('release.json'), body: {}, invalidBody: { claimId: 'not-a-uuid' }, success: 200, method: 'release' },
+  { service: 'claims', path: issue('claim/renew.json'), body: { claimId: ISSUE_ID }, invalidBody: { claimId: 'not-a-uuid' }, success: 200, method: 'renew' },
 ];
 

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import { IssueClaimStore } from './issue-claim-store.js';
 import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueImportSkipStore } from './issue-import-skip-store.js';
 import { IssueImportStore } from './issue-import-store.js';
@@ -10,7 +11,7 @@ const PROJECT_ISSUE_IDS = 'SELECT id FROM issues WHERE project_id = ?';
 const PROJECT_LINK_IDS = `SELECT id FROM issues_github_links WHERE issue_id IN (${PROJECT_ISSUE_IDS})`;
 
 /**
- * The queries over a project's issues, links, markers, dependency edges, sub-issue rows and labels that its repository
+ * The queries over a project's issues, links, markers, dependency edges, sub-issue rows, labels and claims that its repository
  * change and its deletion need (`docs/agents/modules/issues/data-model.md#cleanup`). Every one is
  * scoped by the project's internal id and runs inside the caller's transaction, after the caller
  * took the project row lock (the lock order: projects, issues, dependencies, sub-issues, links, markers).
@@ -23,6 +24,7 @@ export class ProjectLinks {
    * @param {IssueSubIssueStore} subIssues - The parent/sub-issue cascade of a project's issues.
    * @param {IssueImportStore} imports - The project's import state.
    * @param {IssueImportSkipStore} skips - The project's import skip records.
+   * @param {IssueClaimStore} claims - The claim cascade of a project's issues.
    */
   constructor(
     private readonly dependencies: IssueDependencyStore,
@@ -30,6 +32,7 @@ export class ProjectLinks {
     private readonly subIssues: IssueSubIssueStore,
     private readonly imports: IssueImportStore,
     private readonly skips: IssueImportSkipStore,
+    private readonly claims: IssueClaimStore,
   ) {}
 
   /**
@@ -69,6 +72,7 @@ export class ProjectLinks {
     await this.dependencies.deleteForProjectIssues(manager, projectId);
     await this.subIssues.deleteForProjectIssues(manager, projectId);
     await this.labels.deleteForProjectIssues(manager, projectId);
+    await this.claims.deleteForProjectIssues(manager, projectId);
     await manager.query('DELETE FROM issues WHERE project_id = ?', [projectId]);
     await this.imports.deleteForProject(manager, projectId);
     await this.skips.deleteForProject(manager, projectId);

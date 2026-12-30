@@ -4,6 +4,7 @@ import { DataSource, type EntityManager } from 'typeorm';
 import type { Issue } from './entities/issue.entity.js';
 import { IssueBulkState } from './issue-bulk-state.js';
 import { changesOf } from './issue-changes.js';
+import { IssueClaimStore } from './issue-claim-store.js';
 import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueEditRateLimiter } from './issue-edit-rate-limiter.js';
 import { issueEditRateLimited, issueLinked, issuesLimitReached } from './issue-http-errors.js';
@@ -61,6 +62,7 @@ export class IssuesService {
    * @param {IssueDependencyStore} dependencies - The issue-delete cascade of `issues_dependencies`.
    * @param {IssueLabelStore} labels - The issue's labels.
    * @param {IssueSubIssueStore} subIssues - The issue-delete cascade of `issues_sub_issues`.
+   * @param {IssueClaimStore} claims - The issue-delete cascade of `issues_claims`.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -77,6 +79,7 @@ export class IssuesService {
     private readonly dependencies: IssueDependencyStore,
     private readonly labels: IssueLabelStore,
     private readonly subIssues: IssueSubIssueStore,
+    private readonly claims: IssueClaimStore,
   ) {}
 
   /**
@@ -217,6 +220,7 @@ export class IssuesService {
       await this.subIssues.lockForIssue(manager, issue.id);
       await this.subIssues.deleteForIssue(manager, issue.id);
       await this.labels.deleteForIssue(manager, issue.id);
+      await this.claims.deleteForIssues(manager, [issue.id]);
       await this.store.delete(manager, issue.id);
     });
 

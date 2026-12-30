@@ -16,6 +16,13 @@ const ISSUE_FILES = [
   'issue-link-presenter.ts',
   'issue-sync-trigger.ts',
   'issue-edit-rate-limiter.ts',
+  'issue-claim-store.ts',
+  'issue-claims.controller.ts',
+  'issue-claims.service.ts',
+  'issue-next.controller.ts',
+  'issue-next.service.ts',
+  'issue-next-query.ts',
+  'issue-next-rate-limiter.ts',
 ];
 // The only Issues sources that may import Integrations (through `integrations-github.public`).
 const LINK_FILES = [

@@ -3,6 +3,9 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ISSUES_ENTITIES } from './entities/index.js';
 import { IssueBulkState } from './issue-bulk-state.js';
 import { IssueCandidates } from './issue-candidates.js';
+import { IssueClaimStore } from './issue-claim-store.js';
+import { IssueClaimsController } from './issue-claims.controller.js';
+import { IssueClaimsService } from './issue-claims.service.js';
 import { IssueDependenciesController } from './issue-dependencies.controller.js';
 import { IssueDependenciesService } from './issue-dependencies.service.js';
 import { IssueDependencyCounts } from './issue-dependency-counts.js';
@@ -30,6 +33,10 @@ import { IssueLinkWriter } from './issue-link-writer.js';
 import { IssueLinksController } from './issue-links.controller.js';
 import { IssueLinksService } from './issue-links.service.js';
 import { IssueMarkers } from './issue-markers.js';
+import { IssueNextQuery } from './issue-next-query.js';
+import { IssueNextRateLimiter } from './issue-next-rate-limiter.js';
+import { IssueNextController } from './issue-next.controller.js';
+import { IssueNextService } from './issue-next.service.js';
 import { IssueParentPairs } from './issue-parent-pairs.js';
 import { IssueParentPull } from './issue-parent-pull.js';
 import { IssueParentRemovalQueue } from './issue-parent-removal-queue.js';
@@ -102,6 +109,11 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueParentSync,
   IssueSubIssueSyncStore,
   IssueCandidates,
+  IssueClaimStore,
+  IssueClaimsService,
+  IssueNextQuery,
+  IssueNextRateLimiter,
+  IssueNextService,
   IssueDependenciesService,
   IssueDependencyCounts,
   IssueDependencyPresenter,
@@ -156,14 +168,15 @@ export const ISSUES_PROVIDERS: Provider[] = [
  * listener exists at boot): projects and the Kerghan issues that belong to them, each issue
  * optionally linked to one GitHub issue (see `docs/agents/modules/issues.md`). Owns tables
  * `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes`,
- * `issues_dependencies`, `issues_labels`, `issues_sub_issues`, `issues_imports` and
- * `issues_import_skips`; every `*_id` is a logical FK only. Its controllers are
+ * `issues_dependencies`, `issues_labels`, `issues_sub_issues`, `issues_imports`,
+ * `issues_import_skips` and `issues_claims`; every `*_id` is a logical FK only. Its controllers are
  * `ProjectsController` (the Projects API), `IssuesController` (the Issues API),
  * `IssueLinksController` (the GitHub link and sync-trigger routes),
  * `IssueImportsController` (the bulk import routes),
  * `IssueDependenciesController` (the "blocked by" dependency routes), `IssueSubIssuesController`
- * (the parent/sub-issue routes) and `IssueSearchController`
- * (the cross-project title search). It reads Auth through
+ * (the parent/sub-issue routes), `IssueSearchController`
+ * (the cross-project title search), `IssueNextController` (the next workable issue) and
+ * `IssueClaimsController` (claim release and renewal). It reads Auth through
  * `AccountHandleService` and Repositories through the exported `RepositoriesService`.
  * The only Issues code that calls GitHub is the link creation read (`IssueLinksController`, through
  * the exported, `GET`-only `IntegrationsGithubService`) and the two-way sync (`IssuesSyncService`,
@@ -190,6 +203,8 @@ export const ISSUES_PROVIDERS: Provider[] = [
     IssueDependenciesController,
     IssueSubIssuesController,
     IssueSearchController,
+    IssueNextController,
+    IssueClaimsController,
   ],
   exports: [IssuesAccess],
 })
