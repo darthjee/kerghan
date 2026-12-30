@@ -26,6 +26,15 @@ setup() {
   cd "$REPO"
 }
 
+# assert_unchanged [file to ignore] - every other edited file is as in the source.
+assert_unchanged() {
+  local file
+
+  for file in $EDITED_FILES; do
+    [ "$file" = "${1:-}" ] || cmp "$file" "$SOURCE_ROOT/$file"
+  done
+}
+
 # assert_bumped <version> <next release>
 assert_bumped() {
   local v=$1
@@ -49,17 +58,65 @@ assert_bumped() {
   assert_bumped 7.8.9 7.8.10
 }
 
-@test "without an argument bumps to the README Next Release" {
-  local next
-  next=$(sed -n 's/.*\*\*Next Release:\*\* \[\([0-9.]*\)\].*/\1/p' README.md)
-
+@test "without an argument prints the usage and changes nothing" {
   run bash scripts/bump_version.sh
 
   [ "$status" -eq 0 ]
-  assert_bumped "$next" "${next%.*}.$((${next##*.} + 1))"
+  [[ "$output" == *"Usage:"* ]]
+  assert_unchanged
 }
 
-@test "can run twice" {
+@test "a file lacking its expected line stops the bump before any write" {
+  local file
+
+  for file in $EDITED_FILES; do
+    echo "no version here" >"$file"
+
+    run bash scripts/bump_version.sh 7.8.9
+
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"$file has no line matching"* ]]
+    assert_unchanged "$file"
+    cp "$SOURCE_ROOT/$file" "$file"
+  done
+}
+
+@test "a README lacking only the Next Release line changes nothing" {
+  grep -vF '**Next Release:**' "$SOURCE_ROOT/README.md" >README.md
+
+  run bash scripts/bump_version.sh 7.8.9
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Next Release"* ]]
+  assert_unchanged README.md
+}
+
+@test "skips the optional files when they are absent" {
+  rm standalone/bin/kerghan standalone/install.sh dockerfiles/production_kerghan/Dockerfile
+
+  run bash scripts/bump_version.sh 7.8.9
+
+  [ "$status" -eq 0 ]
+  grep -qF '"version": "7.8.9"' backend/package.json
+}
+
+@test "running twice with the same version leaves the same result" {
+  local file
+
+  bash scripts/bump_version.sh 7.8.9
+  for file in $EDITED_FILES; do
+    cp "$file" "$TEST_ROOT/$(echo "$file" | tr / _)"
+  done
+
+  run bash scripts/bump_version.sh 7.8.9
+
+  [ "$status" -eq 0 ]
+  for file in $EDITED_FILES; do
+    cmp "$file" "$TEST_ROOT/$(echo "$file" | tr / _)"
+  done
+}
+
+@test "can bump again to a later version" {
   bash scripts/bump_version.sh 7.8.9
   bash scripts/bump_version.sh 8.0.0
 
@@ -76,5 +133,5 @@ assert_bumped() {
   run bash scripts/bump_version.sh v7.8
 
   [ "$status" -eq 1 ]
-  cmp README.md "$SOURCE_ROOT/README.md"
+  assert_unchanged
 }

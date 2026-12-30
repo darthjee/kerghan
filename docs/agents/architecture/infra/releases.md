@@ -5,8 +5,12 @@ Release jobs, deploys and image base selection. Part of the [infra architecture 
 ## `scripts/release.sh` — cutting a release
 
 ```
-scripts/release.sh [X.Y.Z] [--yes] [--dry-run] [--help]
+scripts/release.sh X.Y.Z [--yes] [--dry-run]
+scripts/release.sh --yes|--dry-run
+scripts/release.sh [--help]
 ```
+
+With no arguments it only prints the usage and exits `0`, calling neither `git` nor `gh`.
 
 It runs on the host and needs only a shell (bash 3.2 or newer), `git` and an authenticated `gh`,
 using the user's own authentication: no token is read or stored. It never deploys or publishes by
@@ -14,7 +18,7 @@ itself: it pushes the tag, and CircleCI does the rest.
 
 | Argument | Meaning |
 |----------|---------|
-| `X.Y.Z` | Version to release, higher than the latest tag. Default: the README "Next Release" on `origin/main` |
+| `X.Y.Z` | Version to release, higher than the latest tag. When omitted and `--yes` or `--dry-run` is given: the README "Next Release" on `origin/main` |
 | `--yes` | Skips both confirmations, **including the tag, which deploys and publishes** |
 | `--dry-run` | Stops after the local commit: no push, PR, merge, tag or release. The `release/X.Y.Z` branch stays; delete it (`git branch -D release/X.Y.Z`) before the next run |
 | `--help` | Prints the usage |
@@ -54,9 +58,24 @@ original checkout is restored. The script does not wait for the tag pipeline.
 The parts live in `scripts/release/`: `args.sh`, `preflight.sh`, `branch.sh`, `pr.sh`,
 `checks.sh` (pure, no `gh` call), `merge.sh`, `main_ci.sh`, `tags.sh` and `github_release.sh`.
 
+### `scripts/bump_version.sh` — writing the version
+
+```
+scripts/bump_version.sh X.Y.Z
+```
+
+The version is required: with no arguments it only prints the usage and changes nothing. It writes
+`X.Y.Z` into the README (Current Version, and `X.Y.Z+1` as Next Release), both `package.json`
+files, and, when they exist, `standalone/bin/kerghan`, `standalone/install.sh` and
+`dockerfiles/production_kerghan/Dockerfile`. Before writing anything it checks that every one of
+those files holds each line it rewrites; otherwise it names them, exits `1` and changes nothing.
+Running it twice with the same version leaves the same result as running it once.
+
 ### When a run stops halfway
 
-The script does not resume: running it again stops on the leftover branch or open PR. On failure
+There is deliberately no resume step: running the script again never continues a stopped release,
+and never duplicates one (it stops on the leftover branch or open PR, or on a version not higher
+than the latest tag). On failure
 it prints the reason, the PR URL and the manual steps left. Either finish by hand from the step it
 stopped at (below), or start over while nothing is merged: close the PR, then delete the branch
 (`git branch -D release/X.Y.Z` and `git push origin --delete release/X.Y.Z`).
