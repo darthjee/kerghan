@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Issue } from './entities/issue.entity.js';
+import { IssueClaimStore } from './issue-claim-store.js';
 import { IssueDependencyCounts } from './issue-dependency-counts.js';
 import { IssueLabelStore } from './issue-label-store.js';
 import { IssueLinkPresenter } from './issue-link-presenter.js';
@@ -15,7 +16,7 @@ import { IssueSubIssuePresenter } from './issue-sub-issue-presenter.js';
 
 /**
  * The one path from stored issues to the wire: it loads what an issue object adds to its row (the
- * link, the dependency counts, the labels, the parent and the sub-issue count), each in a batch per call, never one per issue.
+ * link, the dependency counts, the labels, the parent, the sub-issue count and the claim), each in a batch per call, never one per issue.
  */
 @Injectable()
 export class IssuePresenter {
@@ -24,12 +25,14 @@ export class IssuePresenter {
    * @param {IssueDependencyCounts} dependencyCounts - `blockedByCount`/`blockingCount`.
    * @param {IssueLabelStore} labels - The `labels` member.
    * @param {IssueSubIssuePresenter} subIssues - The `parent` and `subIssueCount` members.
+   * @param {IssueClaimStore} claims - The `claim` member.
    */
   constructor(
     private readonly links: IssueLinkPresenter,
     private readonly dependencyCounts: IssueDependencyCounts,
     private readonly labels: IssueLabelStore,
     private readonly subIssues: IssueSubIssuePresenter,
+    private readonly claims: IssueClaimStore,
   ) {}
 
   /**
@@ -38,18 +41,19 @@ export class IssuePresenter {
    * @returns {Promise<IssueResponse>} The wire shape.
    */
   async present(issue: Issue): Promise<IssueResponse> {
-    const [links, counts, labels, parents, subIssueCounts] = await Promise.all([
+    const [links, counts, labels, parents, subIssueCounts, claims] = await Promise.all([
       this.links.forIssues([issue.id]),
       this.dependencyCounts.forIssue(issue.id),
       this.labels.forIssue(issue.id),
       this.subIssues.parents([issue.id]),
       this.subIssues.counts([issue.id]),
+      this.claims.activeForIssues([issue.id]),
     ]);
 
     return issueResponse(issue, links.get(issue.id), counts, labels, {
       parent: parents.get(issue.id) ?? null,
       subIssueCount: subIssueCounts.get(issue.id) ?? 0,
-    });
+    }, claims.get(issue.id)?.expiresAt);
   }
 
   /**
@@ -60,14 +64,17 @@ export class IssuePresenter {
    */
   async listing(issues: IssueListRecord[], pagination: IssuesPagination): Promise<IssueListingResponse> {
     const issueIds = issues.map((issue) => issue.id);
-    const [links, counts, labels, parents, subIssueCounts] = await Promise.all([
+    const [links, counts, labels, parents, subIssueCounts, claims] = await Promise.all([
       this.links.forIssues(issueIds),
       this.dependencyCounts.forIssues(issueIds),
       this.labels.forIssues(issueIds),
       this.subIssues.parents(issueIds),
       this.subIssues.counts(issueIds),
+      this.claims.activeForIssues(issueIds),
     ]);
 
-    return issueListingResponse(issues, { links, counts, labels, parents, subIssueCounts }, pagination);
+    const expiries = new Map([...claims].map(([issueId, claim]) => [issueId, claim.expiresAt]));
+
+    return issueListingResponse(issues, { links, counts, labels, parents, subIssueCounts, claims: expiries }, pagination);
   }
 }

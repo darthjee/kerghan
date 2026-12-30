@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { getMetadataArgsStorage } from 'typeorm';
+import { IssueClaim } from '../entities/issue-claim.entity.js';
 import { IssueDependency } from '../entities/issue-dependency.entity.js';
 import { IssueGithubLink } from '../entities/issue-github-link.entity.js';
 import { IssueImportSkip } from '../entities/issue-import-skip.entity.js';
@@ -30,6 +31,7 @@ const ALLOWLIST: Array<[string, new () => object, string[]]> = [
     'heartbeat_at', 'claimed_at',
   ]],
   ['issues_import_skips', IssueImportSkip, ['id', 'project_id', 'github_issue_id']],
+  ['issues_claims', IssueClaim, ['id', 'uuid', 'issue_id', 'expires_at', 'created_at']],
 ];
 
 /**

@@ -45,9 +45,11 @@ import { RepositoriesService } from '../../../repositories/repositories.service.
 import { FakeWorkersService } from '../../../workers/tests/support/fake-workers.service.js';
 import { WorkersService } from '../../../workers/workers.service.js';
 import { ISSUES_ENTITIES } from '../../entities/index.js';
+import { IssueClaimsController } from '../../issue-claims.controller.js';
 import { IssueDependenciesController } from '../../issue-dependencies.controller.js';
 import { IssueImportsController } from '../../issue-imports.controller.js';
 import { IssueLinksController } from '../../issue-links.controller.js';
+import { IssueNextController } from '../../issue-next.controller.js';
 import { IssueSearchController } from '../../issue-search.controller.js';
 import { IssueSubIssuesController } from '../../issue-sub-issues.controller.js';
 import { IssuesController } from '../../issues.controller.js';
@@ -133,7 +135,7 @@ export async function buildIssuesCanaryHarness(env: Record<string, string> = {})
     controllers: [
       ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController,
       IssueSubIssuesController, IssueSearchController,
-      IssueImportsController,
+      IssueImportsController, IssueNextController, IssueClaimsController,
     ],
     providers: [
       ...ISSUES_PROVIDERS,

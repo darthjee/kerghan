@@ -105,26 +105,24 @@ export class IssueSubIssueStore {
   }
 
   /**
+   * Every sub-issue below an issue, at any level, read level by level. It never repeats an issue
+   * and never includes the given one, so it always ends.
+   * @param {EntityManager} manager - The manager to read through.
+   * @param {number} issueId - The issue's internal id.
+   * @returns {Promise<number[]>} The descendants' internal ids.
+   */
+  async descendantIds(manager: EntityManager, issueId: number): Promise<number[]> {
+    return (await this.#levelsBelow(manager, issueId)).flat();
+  }
+
+  /**
    * How many levels of sub-issues hang below an issue (`0` without any), read level by level.
    * @param {EntityManager} manager - The manager to read through.
    * @param {number} issueId - The issue's internal id.
    * @returns {Promise<number>} The height of its subtree.
    */
   async subtreeHeight(manager: EntityManager, issueId: number): Promise<number> {
-    const seen = new Set<number>([issueId]);
-    let level = [issueId];
-    let height = -1;
-
-    while (level.length > 0) {
-      height += 1;
-
-      const rows = await manager.getRepository(IssueSubIssue).find({ where: { parentIssueId: In(level) } });
-
-      level = rows.map((row) => row.childIssueId).filter((id) => !seen.has(id));
-      level.forEach((id) => seen.add(id));
-    }
-
-    return height;
+    return (await this.#levelsBelow(manager, issueId)).length;
   }
 
   /**
@@ -228,5 +226,26 @@ export class IssueSubIssueStore {
       `DELETE FROM issues_sub_issues WHERE parent_issue_id IN (${USER_ISSUE_IDS}) OR child_issue_id IN (${USER_ISSUE_IDS})`,
       [userId, userId],
     );
+  }
+
+  /**
+   * @param {EntityManager} manager - The manager to read through.
+   * @param {number} issueId - The issue's internal id.
+   * @returns {Promise<number[][]>} The issue's descendants, one non-empty list per level.
+   */
+  async #levelsBelow(manager: EntityManager, issueId: number): Promise<number[][]> {
+    const seen = new Set<number>([issueId]);
+    const levels: number[][] = [];
+    let level = [issueId];
+
+    while (level.length > 0) {
+      const rows = await manager.getRepository(IssueSubIssue).find({ where: { parentIssueId: In(level) } });
+
+      level = rows.map((row) => row.childIssueId).filter((id) => !seen.has(id));
+      level.forEach((id) => seen.add(id));
+      if (level.length > 0) levels.push(level);
+    }
+
+    return levels;
   }
 }

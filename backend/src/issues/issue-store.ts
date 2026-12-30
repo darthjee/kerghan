@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Repository } from 'typeorm';
 import { escapeLike } from '../core/escape-like.js';
 import { Issue, type IssueState } from './entities/issue.entity.js';
+import { IssueClaimStore } from './issue-claim-store.js';
 import type { ListIssuesInput } from './types/issues-api.types.js';
 
 /** The values of a new issue row. */
@@ -30,14 +31,19 @@ export type IssueListRecord = Omit<Issue, 'body'>;
  * The TypeORM reads and writes of `issues` that the issues service shares. Every read is scoped
  * by the internal id of the project that `IssuesAccess` resolved; there is never a `user_id`
  * filter, since issues carry no owner. Methods take an optional `EntityManager` where they run
- * inside a transaction.
+ * inside a transaction. Every write that closes an issue also deletes its claim, in the same
+ * transaction.
  */
 @Injectable()
 export class IssueStore {
   /**
    * @param {Repository<Issue>} issues - The default-connection issue repository.
+   * @param {IssueClaimStore} claims - The claims a close ends.
    */
-  constructor(@InjectRepository(Issue) private readonly issues: Repository<Issue>) {}
+  constructor(
+    @InjectRepository(Issue) private readonly issues: Repository<Issue>,
+    private readonly claims: IssueClaimStore,
+  ) {}
 
   /**
    * One page of the project's issues, newest first (`created_at DESC, id DESC`), and the total
@@ -94,7 +100,7 @@ export class IssueStore {
   }
 
   /**
-   * Writes an edit: only the changed fields, plus `updated_at`.
+   * Writes an edit: only the changed fields, plus `updated_at`. Closing ends the issue's claim.
    * @param {EntityManager} manager - The editing transaction's manager.
    * @param {number} issueId - The issue's internal id.
    * @param {IssueChanges} changes - The fields to write.
@@ -103,6 +109,18 @@ export class IssueStore {
    */
   async update(manager: EntityManager, issueId: number, changes: IssueChanges, updatedAt: Date): Promise<void> {
     await manager.getRepository(Issue).update({ id: issueId }, { ...changes, updatedAt });
+
+    if (changes.state === 'closed') await this.claims.deleteForIssues(manager, [issueId]);
+  }
+
+  /**
+   * An issue by its internal id, without a lock.
+   * @param {EntityManager} manager - The transaction's manager.
+   * @param {number} issueId - The issue's internal id.
+   * @returns {Promise<Issue | null>} The issue, or `null` when it is gone.
+   */
+  findById(manager: EntityManager, issueId: number): Promise<Issue | null> {
+    return manager.getRepository(Issue).findOneBy({ id: issueId });
   }
 
   /**
@@ -135,7 +153,8 @@ export class IssueStore {
   }
 
   /**
-   * Writes one `state` (and `updated_at`) on many issues in a single statement.
+   * Writes one `state` (and `updated_at`) on many issues in a single statement. Closing ends their
+   * claims.
    * @param {EntityManager} manager - The bulk transaction's manager.
    * @param {number[]} issueIds - The internal ids of the issues to flip.
    * @param {IssueState} state - The target state.
@@ -146,6 +165,8 @@ export class IssueStore {
     if (issueIds.length === 0) return;
 
     await manager.getRepository(Issue).update({ id: In(issueIds) }, { state, updatedAt });
+
+    if (state === 'closed') await this.claims.deleteForIssues(manager, issueIds);
   }
 
   /**

@@ -26,26 +26,28 @@ function isLabelName(name: unknown): name is string {
 }
 
 /**
- * Whether a value is a valid label set: a list of at most 100 valid names with no duplicate by
+ * Whether a value is a valid label set: a list of at most `max` valid names with no duplicate by
  * `labelKey`.
  * @param {unknown} value - The trimmed value.
+ * @param {number} max - The most names the list may hold.
  * @returns {boolean} `true` for a valid set.
  */
-function isLabelSet(value: unknown): boolean {
-  return Array.isArray(value) && value.length <= MAX_LABELS && value.every(isLabelName)
+function isLabelSet(value: unknown, max: number): boolean {
+  return Array.isArray(value) && value.length <= max && value.every(isLabelName)
     && labelsByKey(value).size === value.length;
 }
 
 /**
  * Fails unless the value is a valid label set. The message never echoes a value.
+ * @param {number} [max] - The most names the list may hold (default 100).
  * @returns {PropertyDecorator} The decorator.
  */
-export function IsLabelSet(): PropertyDecorator {
+export function IsLabelSet(max: number = MAX_LABELS): PropertyDecorator {
   return ValidateBy({
     name: 'isLabelSet',
     validator: {
-      validate: isLabelSet,
-      defaultMessage: (): string => `$property must be a list of at most ${MAX_LABELS} distinct names, `
+      validate: (value: unknown): boolean => isLabelSet(value, max),
+      defaultMessage: (): string => `$property must be a list of at most ${max} distinct names, `
         + `each of 1 to ${MAX_LABEL_CODE_POINTS} characters and other than "." or ".."`,
     },
   });
