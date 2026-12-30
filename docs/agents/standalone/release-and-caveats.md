@@ -26,7 +26,7 @@ root `images` file; `darthjee/kerghan` is pinned too, but by the release, see be
 | `darthjee/vault` (base) | `0.4.0` | multi-arch manifest |
 | `mysql` (inner) | `mysql:8.4.11` (`mysql`) | multi-arch manifest |
 | `mysql-legacy` (inner, migration only) | `mysql:9.3.0` (`mysql-legacy`) | multi-arch manifest |
-| `darthjee/tent` (inner) | `darthjee/tent:1.5.0` (`tent`) | multi-arch manifest |
+| `darthjee/tent` (inner) | `darthjee/tent:2.0.0` (`tent`) | multi-arch manifest |
 | `docker` (inner, log collector) | `docker:27.5.1-cli` (`docker-cli`) | multi-arch manifest |
 | `phpmyadmin` (inner, optional, online variant only) | `phpmyadmin:5.2.3` (`phpmyadmin`) | multi-arch manifest |
 

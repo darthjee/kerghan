@@ -273,7 +273,7 @@ jobs:
 
   proxy_extension_tests:
     docker:
-      - image: darthjee/tent-test:1.5.0@sha256:c48fd4265137b65401f9872d7ccd30ef7d594fb30eb3d181a48db0091d2cd066
+      - image: darthjee/tent-test:2.0.0@sha256:926f5f954644745c0a2b8de8e4cb93a119d801a256c845fdb95e13d9d27cb64f
     working_directory: /home/app/app
     steps:
       - checkout:
@@ -498,7 +498,7 @@ jobs:
   # temp dir — staged, not yet swapped live (see the `release` job below).
   upload_proxy_files:
     docker:
-      - image: darthjee/tent:1.5.0@sha256:950c80de62804156a1299fb2aa52256143c77b78b9e4926c38d0dadb518119bc
+      - image: darthjee/tent:2.0.0@sha256:0f1dce1da8f93b84a56cf4c94189fa647d14c8aa36d44acf44615249882a52de
     working_directory: /home/app/app
     steps:
       - checkout
@@ -514,7 +514,7 @@ jobs:
   # end) so the atomic swap doesn't wipe them.
   copy_proxy_configuration:
     docker:
-      - image: darthjee/tent:1.5.0@sha256:950c80de62804156a1299fb2aa52256143c77b78b9e4926c38d0dadb518119bc
+      - image: darthjee/tent:2.0.0@sha256:0f1dce1da8f93b84a56cf4c94189fa647d14c8aa36d44acf44615249882a52de
     working_directory: /home/app/app
     steps:
       - checkout
@@ -534,7 +534,7 @@ jobs:
   # Uploads the Tent proxy extension, stripped of its test suite (not needed at runtime).
   upload_extension:
     docker:
-      - image: darthjee/tent:1.5.0@sha256:950c80de62804156a1299fb2aa52256143c77b78b9e4926c38d0dadb518119bc
+      - image: darthjee/tent:2.0.0@sha256:0f1dce1da8f93b84a56cf4c94189fa647d14c8aa36d44acf44615249882a52de
     working_directory: /home/app/app
     steps:
       - checkout

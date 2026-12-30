@@ -9,7 +9,8 @@ use Tent\Tests\Support\RuleLoader;
  * Guards the repository layout that keeps a single copy of each shared rule
  * file, in proxy/prod_configuration/rules/ (issue #630): no copy may come
  * back in another configuration tree, and the wiring that makes dev and the
- * standalone image use the canonical files may not be dropped.
+ * standalone image use the canonical files may not be dropped. It also guards
+ * the files that keep Tent's first-run setup wizard closed (issue #784).
  *
  * The files are read under `$KERGHAN_REPO_ROOT` (default `/kerghan`). The
  * checks are deliberately text matches: docker-compose.yml and the Dockerfile
@@ -52,6 +53,58 @@ class SharedRulesLayoutTest extends TestCase
                 "restore proxy/prod_configuration/rules/$rule: it is the single source of the rule"
             );
         }
+    }
+
+    /**
+     * Each tree ships its configure.php: without it (and configuration.json
+     * and .configured), Tent opens its unauthenticated setup wizard.
+     *
+     * @dataProvider configurationTreeProvider
+     */
+    public function testConfigurationTreeHasItsConfigureFile(string $tree): void
+    {
+        $this->assertFileExists(
+            $this->path("$tree/configure.php"),
+            "restore $tree/configure.php: without it Tent may open its setup wizard"
+        );
+    }
+
+    /**
+     * @return array<string, array{0: string}> `[configuration tree path]`.
+     */
+    public static function configurationTreeProvider(): array
+    {
+        return [
+            'dev' => ['proxy/dev_configuration'],
+            'prod' => ['proxy/prod_configuration'],
+            'standalone' => [self::STANDALONE_CONFIGURATION],
+        ];
+    }
+
+    /**
+     * Prod and standalone commit the setup marker, so the wizard stays closed
+     * even if configure.php goes missing. Dev's marker is written by Tent at
+     * runtime and is git-ignored, so it is not checked.
+     *
+     * @dataProvider committedMarkerProvider
+     */
+    public function testConfigurationTreeHasTheCommittedSetupMarker(string $tree): void
+    {
+        $this->assertFileExists(
+            $this->path("$tree/.configured"),
+            "restore $tree/.configured: it keeps Tent's setup wizard closed"
+        );
+    }
+
+    /**
+     * @return array<string, array{0: string}> `[configuration tree path]`.
+     */
+    public static function committedMarkerProvider(): array
+    {
+        return [
+            'prod' => ['proxy/prod_configuration'],
+            'standalone' => [self::STANDALONE_CONFIGURATION],
+        ];
     }
 
     /**
