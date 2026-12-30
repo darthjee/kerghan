@@ -131,7 +131,7 @@ services:
     env_file: .env
 
   kerghan_proxy:
-    image: darthjee/tent:1.5.0@sha256:950c80de62804156a1299fb2aa52256143c77b78b9e4926c38d0dadb518119bc
+    image: darthjee/tent:2.0.0@sha256:0f1dce1da8f93b84a56cf4c94189fa647d14c8aa36d44acf44615249882a52de
     container_name: kerghan_proxy
     env_file: .env
     volumes:
@@ -153,7 +153,7 @@ services:
       - 0.0.0.0:3000:80
 
   proxy_tests:
-    image: darthjee/tent-test:1.5.0@sha256:c48fd4265137b65401f9872d7ccd30ef7d594fb30eb3d181a48db0091d2cd066
+    image: darthjee/tent-test:2.0.0@sha256:926f5f954644745c0a2b8de8e4cb93a119d801a256c845fdb95e13d9d27cb64f
     volumes:
       - ./proxy/extension:/var/www/html/extension
       # the tests load the canonical rules from proxy/prod_configuration/rules/, and
@@ -208,7 +208,7 @@ services:
 
   # PSR-12 PHPCS check for proxy/ (ruleset: root phpcs.xml; the same file Codacy reads)
   proxy_lint:
-    image: darthjee/tent-test:1.5.0@sha256:c48fd4265137b65401f9872d7ccd30ef7d594fb30eb3d181a48db0091d2cd066
+    image: darthjee/tent-test:2.0.0@sha256:926f5f954644745c0a2b8de8e4cb93a119d801a256c845fdb95e13d9d27cb64f
     volumes:
       - ./phpcs.xml:/repo/phpcs.xml:ro
       - ./proxy:/repo/proxy:ro

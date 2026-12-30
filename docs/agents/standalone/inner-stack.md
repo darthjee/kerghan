@@ -16,7 +16,7 @@ The inner compose file is `standalone/vault/docker-compose.yml`, copied to `/vau
 | `mysql` | `${MYSQL_IMAGE}` (`mysql:8.4.11`) | Internal only, never published. Healthcheck (`mysqladmin ping`). Data in the inner `mysql84-data` volume. |
 | `mysql-legacy` | `${MYSQL_LEGACY_IMAGE}` (`mysql:9.3.0`) | Profile `migrate-mysql-9`: never started by `compose up`. Only used to migrate data from the old `mysql-data` volume (written by releases before 0.9.0; see [MySQL 9.3 to 8.4.11 migration](#mysql-93-to-8411-migration)). No restart policy. Removed in a later release. |
 | `kerghan` | `${KERGHAN_IMAGE}` (`darthjee/kerghan:<v>`) | Runs migrations on boot. Waits for `mysql` to be healthy. Receives only the allowlisted environment (see [environment-variables/standalone.md](../environment-variables/standalone.md)). |
-| `tent` | `${TENT_IMAGE}` (stock `darthjee/tent:1.5.0`) | Published on Vault port 80. Serves the frontend and proxies `*.json` to `http://kerghan:3000/`. |
+| `tent` | `${TENT_IMAGE}` (stock `darthjee/tent:2.0.0`) | Published on Vault port 80. Serves the frontend and proxies `*.json` to `http://kerghan:3000/`. |
 | `phpmyadmin` | `${PHPMYADMIN_IMAGE}` (`phpmyadmin:5.2.3`) | Optional, online variant only. Profile `phpmyadmin`, turned on by the client with `COMPOSE_PROFILES`: never started by a plain `compose up`. `restart: "no"`, waits for `mysql` to be healthy, publishes `8081:80` inside Vault, no `PMA_USER` (login page), `root` refused by `./phpmyadmin/kerghan.php`. Nothing depends on it. See [phpmyadmin.md](phpmyadmin.md). |
 | `logs` | `${LOGS_IMAGE}` (`docker:27.5.1-cli`) | The log collector (see [Log files](#log-files)). `init: true`, `restart: unless-stopped`, mounts the inner Docker socket (it is the only service that does), `./logs` at `/logs` and `./logs-collector` at `/collector` (read-only). Env: `KERGHAN_FILE_LOGS`, `KERGHAN_HOST_UID`, `KERGHAN_HOST_GID`. Nothing depends on it. |
 
@@ -204,7 +204,7 @@ The build writes `/vault/.env`, which `docker compose` reads automatically. It h
 these keys and no secrets (the online image shown):
 
 ```
-TENT_IMAGE=darthjee/tent:1.5.0@sha256:<digest>       # the tent key of images
+TENT_IMAGE=darthjee/tent:2.0.0@sha256:<digest>       # the tent key of images
 KERGHAN_IMAGE=darthjee/kerghan:<v>@sha256:<digest>   # the digest the release pushed (not in images)
 LOGS_IMAGE=docker:27.5.1-cli@sha256:<digest>         # the docker-cli key: the log collector
 MYSQL_IMAGE=mysql:8.4.11@sha256:<digest>             # the mysql key
@@ -276,7 +276,7 @@ excludes env files.
 ### Online and offline variants
 
 - **Online** (`darthjee/kerghan-standalone:<v>`): small image; the first start pulls
-  `darthjee/kerghan:<v>`, `mysql:8.4.11`, `darthjee/tent:1.5.0` and `docker:27.5.1-cli`
+  `darthjee/kerghan:<v>`, `mysql:8.4.11`, `darthjee/tent:2.0.0` and `docker:27.5.1-cli`
   (the log collector) by their pinned digests (a local unpinned build pulls `darthjee/kerghan:<v>`
   by tag). `mysql:9.3.0` is pulled only when a migration needs it, and `phpmyadmin:5.2.3` only
   when [phpMyAdmin](phpmyadmin.md) is turned on.
