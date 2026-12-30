@@ -80,6 +80,48 @@ export function buildIssue(overrides = {}) {
     createdAt: '2026-11-07T10:00:00.000Z',
     updatedAt: '2026-11-07T11:00:00.000Z',
     link: null,
+    labels: [],
+    parent: null,
+    subIssueCount: 0,
+    claim: null,
+    ...overrides,
+  };
+}
+
+/**
+ * Build a parent or sub-issue entry, defaulting to an open, synced issue of the same project.
+ *
+ * @param {object} [overrides] - Fields replacing the defaults.
+ * @returns {object} The entry.
+ */
+export function buildRelative(overrides = {}) {
+  return {
+    id: '33333333-3333-4333-8333-333333333333',
+    title: 'Rework the authentication',
+    state: 'open',
+    projectId: PROJECT_ID,
+    syncState: 'synced',
+    syncFailedReason: null,
+    ...overrides,
+  };
+}
+
+/**
+ * Build a bulk import run, defaulting to a finished one.
+ *
+ * @param {object} [overrides] - Fields replacing the defaults.
+ * @returns {object} The run.
+ */
+export function buildImport(overrides = {}) {
+  return {
+    state: 'done',
+    imported: 3,
+    skipped: 1,
+    capReached: false,
+    failureReason: null,
+    retryAt: null,
+    startedAt: '2026-11-07T10:00:00.000Z',
+    finishedAt: '2026-11-07T10:01:00.000Z',
     ...overrides,
   };
 }

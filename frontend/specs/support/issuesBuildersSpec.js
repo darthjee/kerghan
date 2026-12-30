@@ -1,6 +1,7 @@
 import {
-  buildErrorBody, buildFailure, buildIssue, buildIssueListing, buildLink, buildPagination,
-  buildProject, buildProjectListing, buildProjectRepository, ISSUE_ID, PROJECT_ID,
+  buildErrorBody, buildFailure, buildImport, buildIssue, buildIssueListing, buildLink,
+  buildPagination, buildProject, buildProjectListing, buildProjectRepository, buildRelative,
+  ISSUE_ID, PROJECT_ID,
 } from './issuesBuilders.js';
 import { isUuid } from '../../assets/js/utils/ids/uuid.js';
 
@@ -54,6 +55,35 @@ describe('issuesBuilders support', () => {
 
     it('applies overrides', () => {
       expect(buildIssue({ link: buildLink() }).link.number).toBe(12);
+    });
+  });
+
+  it('gives issues no labels, parent, sub-issues or claim by default', () => {
+    expect(buildIssue()).toEqual(jasmine.objectContaining({
+      labels: [], parent: null, subIssueCount: 0, claim: null,
+    }));
+  });
+
+  describe('buildRelative', () => {
+    it('defaults to a synced open issue', () => {
+      expect(buildRelative()).toEqual(jasmine.objectContaining({
+        state: 'open', projectId: PROJECT_ID, syncState: 'synced', syncFailedReason: null,
+      }));
+      expect(isUuid(buildRelative().id)).toBe(true);
+    });
+
+    it('applies overrides', () => {
+      expect(buildRelative({ syncState: 'local' }).syncState).toBe('local');
+    });
+  });
+
+  describe('buildImport', () => {
+    it('defaults to a finished run', () => {
+      expect(buildImport()).toEqual(jasmine.objectContaining({ state: 'done', capReached: false }));
+    });
+
+    it('applies overrides', () => {
+      expect(buildImport({ state: 'running' }).state).toBe('running');
     });
   });
 
