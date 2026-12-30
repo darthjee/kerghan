@@ -47,6 +47,9 @@ class StubUpstreamServer
             throw new RuntimeException('Could not start the stub upstream server');
         }
 
+        // The router never reads stdin, so the write end is closed right away.
+        fclose($pipes[0]);
+
         $this->waitUntilListening();
     }
 

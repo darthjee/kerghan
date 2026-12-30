@@ -178,7 +178,7 @@ class BackendSetCookieForwardingTest extends TestCase
             function (string $line, bool $replace): void {
                 $this->emitted[] = [$line, $replace];
             },
-            function (int $code): void {
+            function (): void {
                 // Status is irrelevant here; http_response_code() would fail
                 // once PHPUnit has produced output.
             },
