@@ -54,3 +54,6 @@ release/
 
 # Tent setup marker, written at runtime by the dev proxy (prod and standalone ones are committed)
 proxy/dev_configuration/.configured
+
+# graphify knowledge graph output (local only)
+graphify-out/
