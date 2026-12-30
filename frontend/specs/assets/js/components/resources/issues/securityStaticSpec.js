@@ -53,6 +53,7 @@ describe('Issues security (static)', () => {
     expect(relative.some((file) => file.startsWith('sync/'))).toBe(true);
     expect(relative.some((file) => file.startsWith('dependencies/'))).toBe(true);
     expect(relative.some((file) => file.startsWith('picker/'))).toBe(true);
+    expect(relative.some((file) => file.startsWith('labels/'))).toBe(true);
     expect(issueFiles.length).toBeGreaterThan(20);
     expect(checkedFiles.length).toBe(issueFiles.length + 2);
   });
@@ -86,6 +87,21 @@ describe('Issues security (static)', () => {
 
         expect(output.contains('<b>')).toBe(false);
         expect(output.contains('&lt;b&gt;x&lt;/b&gt;')).toBe(true);
+      });
+
+      it('shows as escaped text when it is a label name, in the list and on the page', () => {
+        const selection = { selected: [], onToggle: () => undefined, onToggleAll: () => undefined };
+        const issue = buildIssue({ labels: [title] });
+
+        [
+          IssuesTableHelper.render(PROJECT_ID, [issue], selection),
+          IssueHeaderHelper.render(buildProject(), issue),
+        ].forEach((element) => {
+          const output = renderedOutput(React.createElement('div', null, element));
+
+          expect(output.contains('<b>')).toBe(false);
+          expect(output.contains('&lt;b&gt;x&lt;/b&gt;')).toBe(true);
+        });
       });
 
       it('shows as an escaped value in the forms', () => {

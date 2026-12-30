@@ -112,6 +112,15 @@ describe('LinkStatePresenter', () => {
       });
     });
 
+    it('sync_failed validation_failed: the rejected label message, Retry sync and Unlink', () => {
+      const view = present({ state: 'sync_failed', states: ['sync_failed'], reason: 'validation_failed' });
+
+      expect(view.state).toBe('sync_failed');
+      expect(view.message.text).toContain('GitHub rejected a label on this issue. Remove it and retry the sync.');
+      expect(view.message.link).toBeUndefined();
+      expect(view.actions).toEqual(['retrySync', 'unlink']);
+    });
+
     it('sync_failed with an unknown reason: the generic message', () => {
       expect(present({ state: 'sync_failed', states: ['sync_failed'], reason: 'other' }).message.text)
         .toBe('Sync failed after several attempts.');

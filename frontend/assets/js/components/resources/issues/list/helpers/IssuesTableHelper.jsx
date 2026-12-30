@@ -1,13 +1,14 @@
 import Table from 'react-bootstrap/cjs/Table.js';
 import IssueStateBadge from '../../IssueStateBadge.jsx';
+import IssueLabels from '../../labels/IssueLabels.jsx';
 import ProjectPaths from '../../../projects/paths.js';
 import IssueLinkCellHelper from './IssueLinkCellHelper.jsx';
 
 const TITLE_STYLE = { overflowWrap: 'anywhere', maxWidth: '32rem' };
 
 /**
- * Render one issue row: the title as a link to the issue, its state, creation date and GitHub
- * link.
+ * Render one issue row: the title as a link to the issue with its labels, its state, creation
+ * date and GitHub link.
  *
  * @description The title is one truncated line with the full text in `title` (U8), rendered as
  * React text (S1).
@@ -39,6 +40,7 @@ function renderRow(projectId, issue, selection) {
         >
           {issue.title}
         </a>
+        <IssueLabels labels={issue.labels} />
       </td>
       <td><IssueStateBadge state={issue.state} /></td>
       <td>{new Date(issue.createdAt).toLocaleDateString()}</td>

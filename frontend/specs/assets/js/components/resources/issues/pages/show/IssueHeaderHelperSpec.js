@@ -29,6 +29,10 @@ describe('IssueHeaderHelper', () => {
     expect(outputOf(buildProject(), buildIssue({ state: 'closed' })).containsElement('span', 'Closed')).toBe(true);
   });
 
+  it('shows the labels', () => {
+    expect(outputOf(buildProject(), buildIssue({ labels: ['bug'] })).containsElement('span', 'bug')).toBe(true);
+  });
+
   it('shows the created and updated dates', () => {
     const issue = buildIssue();
     const output = outputOf(buildProject(), issue);

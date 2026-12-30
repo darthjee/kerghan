@@ -8,6 +8,7 @@ const FIELD_NAMES = new Map([
   ['title', 'title'],
   ['body', 'body'],
   ['state', 'state'],
+  ['labels', 'labels'],
 ]);
 
 /**
@@ -34,7 +35,7 @@ const AttachWarning = {
    * @description Built from a fixed field-name table; an unknown entry is dropped, so nothing
    * from GitHub is ever echoed.
    * @param {Array<string>|undefined} differences - The differing fields (`title`, `body`,
-   *   `state`).
+   *   `state`, `labels`).
    * @returns {string} For example "GitHub's title and body will replace this issue's title and
    *   body."
    */
