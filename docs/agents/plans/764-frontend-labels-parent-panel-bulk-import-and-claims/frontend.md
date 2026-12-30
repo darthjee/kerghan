@@ -10,7 +10,7 @@ rely on it and not on each other, apart from sharing files (`IssuePageHelper.jsx
 
 ## Context
 
-Spec: [Next workable issue](../../specs/next-workable-issue/specs.md)
+Spec: [Next workable issue](docs/agents/specs/next-workable-issue/specs.md)
 Spec revision: `sha256:afb4d8df3e8d30575a221522e88bd7d38b104e5c01398d96a70a298277b9ab9c`
 The spec wins on technical detail; the issue on scope.
 
