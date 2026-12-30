@@ -170,7 +170,7 @@ class CallbackLandingRuleTest extends TestCase
             function (string $line) use (&$emitted): void {
                 $emitted[] = $line;
             },
-            function (int $code): void {
+            function (): void {
             },
             fn (): array => [false, '', 0]
         );
