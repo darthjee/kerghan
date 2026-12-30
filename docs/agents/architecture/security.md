@@ -64,7 +64,7 @@ Edge cases, decided in the implementation (`isCrossSiteRequestAllowed` in the sa
 The frontend and the API share one origin through Tent (`*.json` goes to the backend), so the
 app's own requests are always `same-origin`. Tent's `default_proxy` handler forwards incoming
 request headers (`getallheaders()` straight into its curl executor, verified in the
-`darthjee/tent:1.4.0` image's `ProxyRequestHandler`; one of the
+`darthjee/tent:2.0.0` image's `ProxyRequestHandler`; one of the
 [five Tent behaviours](#tent-behaviours-the-security-model-relies-on) to recheck on a Tent
 upgrade), so `Origin` and `Sec-Fetch-Site` reach the backend intact. `Host` does **not**:
 `default_proxy`'s built-in middlewares move the client's `Host` to `X-Forwarded-Host` and set
@@ -149,7 +149,7 @@ attack.
 
 ## Tent behaviours the security model relies on
 
-Verified in `darthjee/tent:1.4.0`. **Recheck all five on a Tent upgrade** (code review plus a
+Verified in `darthjee/tent:2.0.0`. **Recheck all five on a Tent upgrade** (code review plus a
 live check against the dev stack), then move the version in this file by hand:
 `scripts/bump_tent.sh` and `scripts/bump_image.sh` leave it alone on purpose. A change of the
 `tent` digest under the same tag (a refresh after drift) is an upgrade too: recheck all five.
@@ -160,7 +160,7 @@ live check against the dev stack), then move the version in this file by hand:
    `Host` to the upstream host. This keeps the upstream `Host` out of the client's hands, and keeps
    `OriginGuard`'s `Origin`-equals-`Host` fallback fail-closed. `X-Forwarded-Host` holds a
    client-chosen value: never trust it.
-   - **Tent defect**: the rename matches the header name case-sensitively (still in 1.4.0). On its
+   - **Tent defect**: the rename matches the header name case-sensitively (still in 2.0.0). On its
      own, a hand-crafted lower-case or mixed-case `host` header reaches the upstream as the
      client's own `Host`, in place of Tent's.
    - **Why it matters**: CSRF isn't exposed (browsers send `Host`, pages can't set it, and a
@@ -203,6 +203,20 @@ live check against the dev stack), then move the version in this file by hand:
    stripped from what the cache stores, refreshes included (one of Tent's default excluded
    headers, which no Kerghan rule overrides), so session cookies are never replayed to another
    caller.
+
+## Tent setup wizard
+
+Tent 2.0.0 adds a first-run setup wizard (UI at `/`, `GET /api/setup/status`,
+`POST /api/setup/configure`) that is **unauthenticated**: whoever reaches it first configures the
+proxy. It opens only when `configure.php`, `configuration.json` and `.configured` are all absent
+from the Tent configuration folder.
+
+Every Kerghan configuration ships `configure.php`. Production
+(`proxy/prod_configuration/`) and standalone (`standalone/vault/tent/configuration/`) also commit a
+`.configured` marker, so a missing `configure.php` answers `404` instead of opening the wizard.
+**Never remove those markers.** In standalone the marker also keeps Tent from logging a failed
+write to the read-only mount on every request. The dev marker is written by Tent and is
+git-ignored. `proxy/extension/tests/proxy/SharedRulesLayoutTest.php` checks the files.
 
 ## GitHub credentials stay in the backend
 
