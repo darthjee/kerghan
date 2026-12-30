@@ -145,7 +145,7 @@ No new route. The existing issue routes gain one field.
   pushed and follows the `validation_failed` rule.
 - No new error code.
 
-## Access, credentials, rate limits and logging
+## Access and logging
 
 - **Access:** the module's single access check (project, then issue). Label rows carry no owner.
 - **Credentials:** every GitHub call uses the project owner's integration, inside the Integrations

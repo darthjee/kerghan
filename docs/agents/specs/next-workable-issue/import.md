@@ -133,7 +133,7 @@ above.
 
 There is no project-level "unlink all": it is outside #746.
 
-## Access, credentials, rate limits and logging
+## Access and logging
 
 - **Access:** the module's single access check on both routes; imported issues belong to the path's
   project.
