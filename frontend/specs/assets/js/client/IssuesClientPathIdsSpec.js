@@ -28,6 +28,10 @@ describe('IssuesClient', () => {
       unlink: (p, i) => IssuesClient.unlink(p, i),
       refresh: (p, i) => IssuesClient.refresh(p, i),
       retrySync: (p, i) => IssuesClient.retrySync(p, i),
+      blockedBy: (p, i) => IssuesClient.blockedBy(p, i),
+      blocking: (p, i) => IssuesClient.blocking(p, i),
+      addBlockedBy: (p, i) => IssuesClient.addBlockedBy(p, i, { blockingIssueId: ISSUE_ID }),
+      removeBlockedBy: (p, i) => IssuesClient.removeBlockedBy(p, i, { blockingIssueId: ISSUE_ID }),
     };
 
     Object.entries(projectCalls).forEach(([name, call]) => {

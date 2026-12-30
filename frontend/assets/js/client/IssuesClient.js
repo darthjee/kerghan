@@ -169,6 +169,66 @@ const IssuesClient = {
   async bulkState(projectId, { issueIds, state }) {
     return ApiClient.postJson(collectionPath(projectId, '/bulk-state'), { issueIds, state });
   },
+
+  /**
+   * List the issues that block an issue.
+   *
+   * @param {string} projectId - The project's uuid.
+   * @param {string} issueId - The blocked issue's uuid.
+   * @returns {Promise<{blockedBy: Array<object>}>} The dependency entries.
+   */
+  async blockedBy(projectId, issueId) {
+    return ApiClient.postJson(issuePath(projectId, issueId, 'blocked-by'), {});
+  },
+
+  /**
+   * List the issues an issue blocks (read-only direction).
+   *
+   * @param {string} projectId - The project's uuid.
+   * @param {string} issueId - The blocking issue's uuid.
+   * @returns {Promise<{blocking: Array<object>}>} The dependency entries.
+   */
+  async blocking(projectId, issueId) {
+    return ApiClient.postJson(issuePath(projectId, issueId, 'blocking'), {});
+  },
+
+  /**
+   * Declare that an issue is blocked by another one.
+   *
+   * @param {string} projectId - The project's uuid.
+   * @param {string} issueId - The blocked issue's uuid.
+   * @param {{blockingIssueId: string}} fields - The blocking issue's uuid.
+   * @returns {Promise<{blockedBy: Array<object>, blockedByCount: number}>} The refreshed list.
+   */
+  async addBlockedBy(projectId, issueId, { blockingIssueId }) {
+    return ApiClient.postJson(issuePath(projectId, issueId, 'blocked-by/add'), { blockingIssueId });
+  },
+
+  /**
+   * Remove a "blocked by" dependency.
+   *
+   * @param {string} projectId - The project's uuid.
+   * @param {string} issueId - The blocked issue's uuid.
+   * @param {{blockingIssueId: string}} fields - The blocking issue's uuid.
+   * @returns {Promise<{blockedBy: Array<object>, blockedByCount: number}>} The refreshed list.
+   */
+  async removeBlockedBy(projectId, issueId, { blockingIssueId }) {
+    return ApiClient.postJson(issuePath(projectId, issueId, 'blocked-by/remove'), { blockingIssueId });
+  },
+
+  /**
+   * Search the user's issues by title, across every project.
+   *
+   * @param {{search?: string, page?: number, perPage?: number}} [options] - Filter and paging;
+   *   omitted (or empty search) fields are not sent.
+   * @returns {Promise<{issues: Array<{id: string, title: string, state: string,
+   *   projectId: string, projectName: string}>, pagination: object}>} The page of matches.
+   */
+  async search({ search, page, perPage } = {}) {
+    return ApiClient.postJson('/issues/search.json', pickDefined({
+      search: search === '' ? undefined : search, page, perPage,
+    }));
+  },
 };
 
 export default IssuesClient;
