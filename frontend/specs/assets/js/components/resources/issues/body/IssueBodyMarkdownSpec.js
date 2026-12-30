@@ -120,6 +120,7 @@ describe('IssueBodyMarkdown', () => {
     expect(rendered.containsTag('input')).toBeTrue();
     expect(rendered.containsAttribute('type', 'checkbox')).toBeTrue();
     expect(rendered.contains('disabled=""')).toBeTrue();
+    expect(rendered.contains('node=')).toBeFalse();
   });
 
   it('keeps @mention, #123 and SHAs as plain text', () => {
