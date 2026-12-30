@@ -11,7 +11,7 @@ Copied from [`routes/repositories.md`](repositories.md#every-route) unless state
 - **Every route is `POST` and ends in `.json`, reads included.** Tent's cache key ignores the method, so a user-scoped `GET` risks being cached for everyone. No Issues route answers `GET`.
 - **Actions are verb suffixes**, single reads included (`…/show.json`, `…/edit.json`, `…/delete.json`, `…/unlink.json`), as Auth, Sessions and Admin already do. There is no `PATCH`/`DELETE`, so the unlink confirmation never travels in a `DELETE` body. A bare `/:id.json` read is avoided because it would collide with `/projects/mine.json`.
 - **Ids in the path.** Projects and issues are named by their public uuid in the path (no dot clash, unlike repository names); see [Exposed identifiers](#exposed-identifiers). The body carries only the payload.
-- **Issue routes are fully nested under their project:** `/projects/:projectId/issues/:issueId/...`. The service looks the issue up **within** the path's project through the single access check. An issue of another project, or of another user's or a deleted project, answers the same `404` as a missing one. The [cross-project title search](issues/issues.md#cross-project-title-search), `/issues/search.json`, is the one issue route not nested under a project, since it spans all of the caller's live projects; it is scoped by the same single access check.
+- **Issue routes are fully nested under their project:** `/projects/:projectId/issues/:issueId/...`. The service looks the issue up **within** the path's project through the single access check. An issue of another project, or of another user's or a deleted project, answers the same `404` as a missing one. The [cross-project title search](issues/issues.md#cross-project-title-search), `/issues/search.json`, and [`/issues/next.json`](issues/next-issue.md) are the issue routes not nested under a project: the search spans all of the caller's live projects, and the next issue names its repository in the body. The search it is scoped by the same single access check.
 - **Malformed path ids** (not a uuid, checked with `ParseUUIDPipe` as Sessions does) answer `400 VALIDATION_FAILED`. Well-formed ids that do not resolve answer `404`.
 - **Auth, CSRF and cache:** global `JwtGuard` (no `@Public()`, no `@AdminOnly()`), the caller from `req.user.sub`; `OriginGuard` covers every route; cache class `user-scoped` (`@CachePolicy(CacheClass.UserScoped)`), so every response that passes the guards (successes and handler errors) sends `X-Skip-Cache: true` and `Cache-Control: no-store`. Navi warms nothing.
 - **Bodies** go through the global `ValidationPipe({ whitelist: true, transform: true })`: unknown properties are stripped and ignored.
@@ -49,9 +49,14 @@ POST /projects/:projectId/issues/:issueId/sub-issues.json
 POST /projects/:projectId/issues/:issueId/parent/set.json
 POST /projects/:projectId/issues/:issueId/parent/remove.json
 POST /issues/search.json
+POST /issues/next.json
+POST /projects/:projectId/issues/:issueId/release.json
+POST /projects/:projectId/issues/:issueId/claim/renew.json
 ```
 
-That is the complete list: 29 routes.
+That is the complete list: 32 routes. The three last ones are on [Next issue and claims](issues/next-issue.md).
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## Exposed identifiers
 
@@ -71,7 +76,7 @@ None. The wording, screens and polling cadence are in [frontend.md](../../module
 
 Default tier: e2e with fakes ([testing.md](../../modules/issues/testing.md#default-tier-by-category)); races are `(db)`.
 
-- **Route access matrix** ([testing.md](../../modules/issues/testing.md#security-verification)): the single spec `issues-routes.access-matrix.e2e-spec.ts` (it replaced the three per-controller access specs), complete against the routes of every controller the Issues module registers (read from its module metadata; 29 routes, `bulk-state`, the bulk import, the dependency and sub-issue routes and the search included). Every route answers `401` without a session, runs `OriginGuard`, sends `X-Skip-Cache: true` and `Cache-Control: no-store` on success and on handler errors, declares `user-scoped`, and answers no `GET`. Another user's or a deleted project, and an issue of another project, answer `404`; malformed uuids answer `400`.
+- **Route access matrix** ([testing.md](../../modules/issues/testing.md#security-verification)): the single spec `issues-routes.access-matrix.e2e-spec.ts` (it replaced the three per-controller access specs), complete against the routes of every controller the Issues module registers (read from its module metadata; 32 routes, `bulk-state`, the bulk import, the dependency and sub-issue routes and the search included). Every route answers `401` without a session, runs `OriginGuard`, sends `X-Skip-Cache: true` and `Cache-Control: no-store` on success and on handler errors, declares `user-scoped`, and answers no `GET`. Another user's or a deleted project, and an issue of another project, answer `404`; malformed uuids answer `400`.
 - No response contains an internal id, `user_id`, an integration field or credential material; `error.meta` carries only uuids, counts, field names, timestamps or reasons.
 - Every project, issue, link and trigger outcome and every code of the catalogue, including the project creation paths (`200`/`201`/`409`), the creation and repository-change races `(db)`, repository change or detach answering `409 PROJECT_HAS_LINKS` with the link count only while links exist and succeeding at zero, the attach stale confirmation within the same second (`datetime(3)`), a repeat unlink answering `ISSUE_NOT_LINKED`, delete refused while linked and the attach/delete race `(db)` (E61 to E64 of [edge-cases.md](../../modules/issues/edge-cases.md)).
 - Listing defaults, bounds, sort, filters, literal search and totals; issue rows without `body`.
@@ -90,4 +95,5 @@ Default tier: e2e with fakes ([testing.md](../../modules/issues/testing.md#defau
 - [GitHub link](issues/github-link.md): read when changing import, bulk import, attach, unlink or the trigger routes, or how link and sync state is exposed (link object).
 - [Dependencies](issues/dependencies.md): read when changing the "blocked by" routes, the dependency object or the dependency counts.
 - [Sub-issues](issues/sub-issues.md): read when changing the parent and sub-issue routes, the relative object or `parent`/`subIssueCount`.
+- [Next issue and claims](issues/next-issue.md): read when changing `next.json`, its filters and ordering, or the claim, release and renewal routes.
 - [Errors and validation](issues/errors-and-validation.md): read for the error catalogue (codes, messages, `meta`) and the input validation rules.

@@ -11,7 +11,7 @@ export interface IssueRepository {
 
 /**
  * Which repository owner is behind each issue: GitHub allows sub-issues only across repositories of
- * the same owner (`docs/agents/specs/next-workable-issue/sub-issues.md#across-repositories-and-owners`).
+ * the same owner (`docs/agents/modules/issues/sync.md#parent-and-sub-issues`).
  * The names are read through the Repositories service, never joined.
  */
 @Injectable()

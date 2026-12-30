@@ -7,7 +7,10 @@ issue to a GitHub issue, kept in sync both ways by background workers. The produ
 
 Kerghan has **projects** (optionally connected to one repository) and **issues** that belong to a
 project and may be linked one to one to a GitHub issue. The two sides are kept in sync both ways by
-background workers (in-process). A project may be about code or anything else.
+background workers (in-process). A project may be about code or anything else. Issues carry labels
+and may have a parent issue, a repository's open issues can be imported in bulk, and
+[`next.json`](../backend/routes/issues/next-issue.md) returns a repository's next workable issue,
+optionally claiming it.
 
 The feature persists Kerghan's own projects, issues, links and markers and, for a linked issue only,
 a snapshot of its GitHub data. That is a narrow carve-out from
@@ -29,11 +32,11 @@ a snapshot of its GitHub data. That is a narrow carve-out from
 - **In scope:** the definition of the feature (model, projects, link, sync, API, security, UI, edge
   cases, testing).
 - **Out of scope:** sharing, members and roles for projects (the design must not make them
-  impossible later).
+  impossible later), a stored priority ranking, saved queues, workflow enforcement, periodic sync,
+  webhooks and API tokens.
 
 ### Not built
 
-- Labels on Kerghan issues (a follow-up).
 - Sharing, members and roles for projects.
 - A per-project issue number.
 - Opt-in persistence of fetched issues for history and trends. It stays deferred and distinct from
@@ -62,7 +65,7 @@ a snapshot of its GitHub data. That is a narrow carve-out from
 - A Kerghan issue links one to one to a GitHub issue, per user (unique on user and GitHub issue);
   the link is optional, created from a GitHub issue or by attaching one to an existing Kerghan
   issue; the GitHub issue must belong to the project's linked repository. Link creation is a synchronous read where GitHub's values win after confirmation; the link states are `linked`, `gone` and `sync_failed` plus derived ones; unlinking is explicit; a project's repository can change only while it has no links ([GitHub link](issues/github-link.md)).
-- One `issues` module and four tables (`issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes`); the link is its own table; project soft delete uses a `deleted_token`; a base snapshot supports conflict rules; outbound writes use a coalesced marker ([data model](issues/data-model.md)).
+- One `issues` module and its `issues_*` tables; the link is its own table; project soft delete uses a `deleted_token`; a base snapshot supports conflict rules; outbound writes use a coalesced marker ([data model](issues/data-model.md)).
 - Sync is two-way; fields, conflict rules and states are decided in [Sync](issues/sync.md).
 - Workers: on-demand triggers only; outbound writes use a durable pending marker in the database
   re-enqueued at boot; rate limits reuse `retryAfterSeconds` with retry and cooldown, exhausted
@@ -73,7 +76,7 @@ a snapshot of its GitHub data. That is a narrow carve-out from
 
 | Doc | Read this when |
 |---|---|
-| [Data model](issues/data-model.md) | You need the four tables, constraints, ownership, the marker and its compare-and-clear rule, the stored GitHub data, cleanup contracts and lock order, or the persistence statement |
+| [Data model](issues/data-model.md) | You need the tables, constraints, ownership, the marker and its compare-and-clear rule, the stored GitHub data, cleanup contracts and lock order, or the persistence statement |
 | [Projects](issues/projects.md) | You build or change projects: creation, the repository link, soft delete, the shortcut from an added repository |
 | [GitHub link](issues/github-link.md) | You build or change linking: creating a link, attaching, the link states, unlinking, changing a project's repository |
 | [Sync](issues/sync.md) | You build or change the workers: triggers, the marker lifecycle, conflict rules, integration selection, rate limits, retries, restart recovery |

@@ -24,7 +24,7 @@ interface LabelRequest<T> {
 }
 
 /**
- * The two fixed label writes of an issue (`docs/agents/specs/next-workable-issue/labels.md#writes`).
+ * The two fixed label writes of an issue (`docs/agents/modules/integrations/github-service/issues.md#operations`).
  * Internal to the Integrations module (never exported): only `IntegrationsGithubIssueWriter` calls
  * it. Repository labels are never created, edited or deleted. No redirect is ever followed: a
  * `3xx` answers `unavailable{redirect}`.

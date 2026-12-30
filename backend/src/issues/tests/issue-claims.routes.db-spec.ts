@@ -5,7 +5,7 @@ import { buildIssuesHttpDbHarness, type IssuesHttpDbHarness, post } from './supp
 import { seedIssue, type SeededIssue } from './support/issues-seeds.js';
 import { buildLinkWorld, type LinkWorld, rowCount, seedSecondProject } from './support/link-fixture.js';
 
-// Claim release and renewal (`docs/agents/specs/next-workable-issue/next-issue.md#release`).
+// Claim release and renewal (`docs/agents/backend/routes/issues/next-issue.md#release`).
 describe('Issue claim routes (real MySQL)', () => {
   let harness: IssuesHttpDbHarness;
   let world: LinkWorld;

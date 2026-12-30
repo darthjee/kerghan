@@ -5,7 +5,7 @@ import type { IssueImportRunner } from '../issue-import-runner.js';
 export const ISSUES_IMPORT_JOB = 'issues.import';
 
 /**
- * The bulk import job (`docs/agents/specs/next-workable-issue/import.md#execution`). Its params are
+ * The bulk import job (`docs/agents/modules/issues/sync.md#bulk-import-job`). Its params are
  * `{ projectId }` only; the runner arrives as an injected attribute. It has no automatic retry (one
  * attempt, and it never fails): a repeat of the import is the retry.
  */

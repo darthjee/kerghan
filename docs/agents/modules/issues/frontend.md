@@ -23,8 +23,14 @@ Frontend tier ([testing.md](testing.md#frontend-tests)), in the three layers (cl
 - **Empty, loading and error states.** Each loading text, the Retry alert, "not found" for `404` and malformed ids (U1), each empty-state row, each override of the error map (including the "Try again in N s" countdown for the three rate-limit codes), client-side validation limits, and `ApiError.meta` (`undefined` when absent).
 - **`ConfirmModal`.** Initial focus on Cancel, the confirm button on the right and named for the action, the typed confirmation, the in-flight state, and the error inside the modal.
 - **UI edge cases.** U1 to U11 each have a spec; for U10 the focus re-read and banner, and for U11 the dirty-form prompt (`ConfirmModal`, restored hash, `beforeunload`).
+- **Labels.** Shown on the issue page and list; add, remove, unchanged save (no `labels` sent) and input validation in the forms; names with markup render as text; the `sync_failed` / `validation_failed` panel message and its actions.
+- **Parent panel.** Set, remove, picker rules, each error, the `failed` badge and the empty state; `ISSUE_PARENT_NOT_SET` as done.
+- **Bulk import.** Button visibility, running state, status polling, counts, cap, failures and request errors, also after a project refresh.
+- **Claims.** Badge and time, release without a `claimId`, `ISSUE_NOT_CLAIMED` as done.
 - **Security.** S1 as a static spec (no `dangerouslySetInnerHTML` in the Issues components; titles, names and descriptions rendered as text) with the unit specs of [security.md](security.md#required-tests); S2 (the `https://github.com/` check, `rel` and `target`); S3 as a unit check (non-uuid ids show "not found" with no call, path segments encoded, a crafted hash such as `#/projects/..%2Fadmin` cannot change the path); S4 (no `localStorage` or `sessionStorage` writes of drafts); S5 (no integration or credential data on screen). P5: `IssueBody` is lazy-loaded with the `<pre>` fallback.
 - **Counts and bulk.** The open-issue count on project rows (`openIssueCount`, rows only), the bulk selection (page-limited, cleared on page, filter or search change), "Close selected" and "Reopen selected" sending `{ issueIds, state }`, the summary notice built from `changed`, `unchanged` and `notFound`, the single re-read after the call, and the "Try again in N s" countdown on the bulk bar for `ISSUE_EDIT_RATE_LIMITED` with the selection kept.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## Pages
 

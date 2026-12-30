@@ -27,7 +27,7 @@ export interface ParentGithub {
 type ParentSubject = DependencySubject;
 
 /**
- * The parent sync of one sub-issue (`docs/agents/specs/next-workable-issue/sub-issues.md#github-sync`):
+ * The parent sync of one sub-issue (`docs/agents/modules/issues/sync.md#parent-and-sub-issues`):
  * the removal drain, the push of a pending create and the pull. A failure here is scoped to the
  * relationship and never changes the link's own status.
  */

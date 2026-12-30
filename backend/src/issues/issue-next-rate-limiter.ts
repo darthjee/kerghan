@@ -5,7 +5,7 @@ import { Clock } from '../core/clock.js';
 
 /**
  * The per-user rate limit of `next.json`
- * (`docs/agents/specs/next-workable-issue/next-issue.md#access-credentials-rate-limits-and-logging`):
+ * (`docs/agents/backend/routes/issues/next-issue.md#rate-limits-and-logging`):
  * a `FixedWindowRateLimiter` of `nextMaxPerWindow` calls per `nextWindowMs`, its own window.
  */
 @Injectable()

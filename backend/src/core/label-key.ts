@@ -1,4 +1,4 @@
-// The pure label name rules, shared by the Issues and Integrations modules, of `docs/agents/specs/next-workable-issue/labels.md#name-comparison`.
+// The pure label name rules, shared by the Issues and Integrations modules, of `docs/agents/modules/issues/data-model.md#issues_labels`.
 
 /** The column widths of `issues_labels`, in code points. */
 const MAX_NAME_COLUMN = 255;

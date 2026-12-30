@@ -25,7 +25,7 @@ export const ISSUES_IMPORTS_INDEXES: TableIndex[] = [
 
 /**
  * Creates `issues_imports`: the state of a project's bulk import of open GitHub issues, one row per
- * project (see `docs/agents/specs/next-workable-issue/import.md#execution`). `project_id` is a
+ * project (see `docs/agents/modules/issues/sync.md#bulk-import-job`). `project_id` is a
  * logical FK only. `down` drops the table.
  */
 export class IssuesCreateIssuesImports20261227120035 implements MigrationInterface {

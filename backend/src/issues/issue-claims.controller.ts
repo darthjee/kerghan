@@ -11,7 +11,7 @@ import type { IssueResponse } from './issue-response.js';
 import type { RenewClaimResponse } from './types/issues-api.types.js';
 
 /**
- * The claim release and renewal routes (`docs/agents/specs/next-workable-issue/next-issue.md#claims`)
+ * The claim release and renewal routes (`docs/agents/backend/routes/issues/next-issue.md#claims`)
  * — thin: each validates, makes one `IssueClaimsService` call and answers with its result. Every
  * route is `POST`, behind the global `JwtGuard` and `OriginGuard`, scoped to the caller from
  * `@CurrentUser()`, cache class `user-scoped`, and never warmed by Navi.

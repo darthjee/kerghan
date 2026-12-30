@@ -28,7 +28,7 @@ export const DEFAULT_NEXT_WINDOW_MS = 60_000;
 /**
  * The Issues values, read once from the `KERGHAN_ISSUES_*` env vars of
  * `docs/agents/modules/issues/sync.md#configuration` and
- * `docs/agents/specs/next-workable-issue/next-issue.md`. Each is a positive integer; any other
+ * `docs/agents/backend/routes/issues/next-issue.md`. Each is a positive integer; any other
  * value (unset, non-numeric, `0`, negative, fractional) falls back to its default.
  */
 @Injectable()

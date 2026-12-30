@@ -1,6 +1,6 @@
 /**
  * How a listing answer that is not a page ends an import
- * (`docs/agents/specs/next-workable-issue/import.md#execution`).
+ * (`docs/agents/modules/issues/sync.md#bulk-import-job`).
  */
 import type { ImportFailureReason } from './issue-import-view.js';
 import type { OpenIssuePageResult } from '../integrations/integrations-github.public.js';

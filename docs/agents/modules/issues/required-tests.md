@@ -29,7 +29,7 @@ Every Required test is implemented on its tier, and no gap needs a product decis
 | GitHub link: gone, moved, E22, E1, E44, `sync_failed` exits | `issues-sync.service.github-answers.db-spec.ts`, `issues-sync.service.commit.db-spec.ts`, `issues-sync.service.sync-failed.db-spec.ts`, `issues-sync.race.db-spec.ts` | db, race |
 | GitHub link: rename and E65 redirect cases | Int. `github-issue-client.service.spec.ts`, `github-issue-redirect.spec.ts`, `github-issue-redirect.contract.spec.ts` | unit, contract |
 | GitHub link: link object and `stale` | `issue-link-presenter.spec.ts`, `issue-link-presenter.db-spec.ts` | unit, db |
-| [Bulk import](../../specs/next-workable-issue/import.md#required-tests): routes, refusals, `202`/`200`, one run under concurrency, rate-limit window, project refresh | `issues-import.routes.db-spec.ts` | db |
+| [Bulk import](#next-workable-issue): routes, refusals, `202`/`200`, one run under concurrency, rate-limit window, project refresh | `issues-import.routes.db-spec.ts` | db |
 | Bulk import: skips, cap, values, duplicate race, reconcile hints | `issues-import.run.db-spec.ts` | db |
 | Bulk import: job, guards, failure reasons, lease | `issues-import.job.spec.ts`, `issues-import.failures.db-spec.ts`, `issue-import-failures.spec.ts`, `issue-import-view.spec.ts` | unit, db |
 | Bulk import: unlink records and cascades | `issue-import-skips.db-spec.ts` | db |
@@ -88,6 +88,52 @@ Every Required test is implemented on its tier, and no gap needs a product decis
 
 **Tier note.** [Edge cases](edge-cases.md#required-tests) lists E1 to E3, E5, E11, E17 to E24, E27, E28 and E57 to E61 as unit rows. Their service-level tests run in the DB-backed tier with the fake GitHub client, which is the stricter tier. Unit specs cover the pieces under them: the merge, the candidates, the pauses, the job and the Integrations client classification. No duplicate unit test was added.
 
+## Next workable issue
+
+The rules of labels, sub-issues, the bulk import, the next-issue route and claims, each with the spec that covers it. The bulk import's rows are in the table above.
+
+### Labels
+
+- Every row of the [merge table](sync.md#labels), including the same change on both sides; `NULL` `base_labels` equals the empty set, and after the migration an existing link pulls its labels.
+- A label edit of a linked issue bumps the marker in the same transaction; an unchanged set writes nothing; a `gone` link gets no marker; a marker revision change during the job skips pulled labels and re-enqueues `(race)`.
+- Import and attach store GitHub's labels; attach with differing sets requires confirmation.
+- The writer sends only the allowlisted changes; a contract spec covers the two label writes, with live-mode recording of auto-creation, case handling, `DELETE` of a label not on the issue and the ETag after a rename or delete.
+- A silently dropped label and a `403` end `forbidden`; a `422` ends `validation_failed` with no retry, keeping labels and marker; a partial failure commits only what was pushed.
+- `.` and `..` are rejected on input; accent variants are distinct and case variants are one `(db)`; `edit.json` replace, clear, omit and validation; duplicates answer `400`.
+- Cascades on issue delete, project delete and `user.deleted` `(db)`; two-user baseline, access matrix, no label name in logs.
+
+Covered by `issue-label-merge.spec.ts`, `issues-sync.service.labels.db-spec.ts`, `issues.service.labels.db-spec.ts`, `issue-labels.storage.db-spec.ts`, `issue-links.labels.db-spec.ts` and Int. `integrations-github.contract.labels.spec.ts`.
+
+### Parent and sub-issues
+
+- Unique index and self-parent refusal `(db)`; every error code in its check order; cycle (direct and indirect), depth and count refusals, concurrent sets `(db)`.
+- Push only when both sides are linked, backfilled when the second links; a cross-owner pair is never pushed or removed and reports `local`; a conflicting GitHub parent ends `validation_failed` with no `replace_parent`.
+- Pull creates, ignores and removes rows as stated, also past the limits; a pending row is left alone; a failed issue `GET` removes nothing; `sync_failed_reason` never changes the link's `status`.
+- `parent` and `subIssueCount` after set, remove and delete; cascades `(db)`; access matrix, two-user baseline, no internal or GitHub id in any response.
+- Contract specs for the GitHub operations, with an opt-in live mode; only the issues sync service injects the writer.
+
+Covered by `issue-sub-issues.model.db-spec.ts`, `issue-sub-issues.routes.db-spec.ts`, `issue-parent-sync.push.db-spec.ts`, `issue-parent-sync.pull.db-spec.ts`, `issue-parent-sync.pull-race.db-spec.ts` and Int. `integrations-github.contract.sub-issues.spec.ts`, `integrations-github.service.sub-issues.spec.ts`.
+
+### Bulk import
+
+- Pull requests, closed, already linked and unlinked issues are skipped and counted; a second run imports only new ones; the cap keeps the oldest and is never overshot `(db)`; a concurrent single import of the same issue yields one link `(race)`.
+- Values, labels and base snapshot are GitHub's, with no marker and no GitHub write; each refusal, with no GitHub call for a full project, no repository or an Unavailable one.
+- `202` on start, `200` while running, one run per project `(db)`; job params `{ projectId }` only with no retry; each guard and failure reason; a stale heartbeat reads `interrupted`; nothing runs at boot.
+- The status route; reconciles enqueued after the run only for new links with a relationship hint (all when the fields are absent); unlinking records the skip and a single import removes it; the refresh starts the import with its 60-second cooldown; rows deleted with their project and user `(db)`.
+- Pagination never leaves `api.github.com`; contract spec of the listing; access matrix, link rate window, no content in logs.
+
+### Next issue and claiming
+
+- Each filter alone and combined; arrays over 20 and duplicates answer `400`; `epic` includes nested descendants, also through another project, and not itself.
+- Blocked by an open blocker (same project, another, unsynced) and not by a closed one; a cycle is never workable; ordering with and without `priorityLabels`, with the tie-breaks.
+- Empty answer with both counts; a blocked and claimed candidate counts only as blocked.
+- Lease default, bounds and expiry (fake clock); the claim id only from the claiming call; release and renewal errors; closing by any path deletes the claim and a label change keeps it; concurrent claims never return one issue `(db)`.
+- `404` cases; rate limits and defaults; access matrix; no GitHub call; content canary.
+
+Covered by `issue-next.routes.db-spec.ts`, `issue-next-rate-limiter.spec.ts`, `issue-claims.routes.db-spec.ts`, `issue-claims.lifecycle.db-spec.ts`, `issue-claims.sync-pull.db-spec.ts` and `races/issue-claim.race.db-spec.ts`.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
+
 ## Frontend
 
 | Section | Covered by |
@@ -105,5 +151,8 @@ Every Required test is implemented on its tier, and no gap needs a product decis
 | Frontend: U1 to U11 | U1 `IssueLoadControllerSpec`, `ProjectLoadControllerSpec`; U3 `AttachIssueControllerSpec`; U5 `IssuesControllerNavigationSpec`, `ProjectsControllerSpec`; U6 `IssuesControllerSpec`, `ProjectsControllerHashSpec`, `listQuerySpec`; U7 `linkStatePresenterSpec`; U9 `ConfirmModalControllerSpec`, `ProjectDangerHelperSpec`; U10 `IssueFormControllerSpec`, `IssueChangedBannerSpec`, `FocusRereadThrottleSpec`; U11 `components/common/forms/controllers/DirtyFormGuardControllerSpec.js`, `issues/pages/form/useIssueFormSpec.js` |
 | Frontend: security S1 to S5, P5 | `issues/securityStaticSpec.js`, `projects/securityStaticSpec.js`, `issues/link/GithubLinkSpec.js`, `LinkPanelHelperSpec.js`, `client/IssuesClientPathIdsSpec.js`, `projects/pathsSpec.js`, `utils/ids/uuidSpec.js`, `issues/body/IssueBodySpec.js` |
 | Frontend: counts and bulk | `projects/pages/list/helpers/ProjectsTableHelperSpec.js`, `issues/list/controllers/BulkSelectionControllerSpec.js`, `issues/list/helpers/IssuesBulkBarHelperSpec.js`, `IssuesControllerSpec.js`, `client/IssuesClientBulkSpec.js` |
+| Frontend: labels, parent panel, bulk import, claims | `issues/labels/IssueLabelsSpec.js`, `issues/pages/form/IssueLabelsFieldHelperSpec.js`, `IssueFormControllerLabelsSpec.js`, `issues/parent/ParentPanelSpec.js`, `ParentPanelControllerSpec.js`, `ParentPanelHelperSpec.js`, `projects/pages/show/ProjectImportControllerSpec.js`, `ProjectImportStatusSpec.js`, `importFailureMessagesSpec.js`, `issues/claim/ClaimPanelSpec.js`, `ClaimPanelControllerSpec.js`, `ClaimedBadgeSpec.js`, `isClaimedSpec.js` |
 | [Security](security.md#required-tests), frontend rows: the `IssueBody` rendering table | `issues/body/IssueBodyMarkdownSpec.js`, `IssueBodyPlainSpec.js`, `IssueBodySpec.js` |
 | Security, frontend rows: static checks and the link `url` check | `issues/securityStaticSpec.js`, `projects/securityStaticSpec.js`, `issues/link/GithubLinkSpec.js`, `LinkPanelHelperSpec.js`, `linkStatePresenterSpec.js` |
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.

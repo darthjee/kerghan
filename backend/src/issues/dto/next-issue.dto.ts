@@ -18,7 +18,7 @@ const given = (_dto: NextIssueDto, value: unknown): boolean => value !== undefin
 
 /**
  * Request body for `POST /issues/next.json`
- * (`docs/agents/specs/next-workable-issue/next-issue.md#route`). Every field but `repository` is
+ * (`docs/agents/backend/routes/issues/next-issue.md#route`). Every field but `repository` is
  * optional and `null` is rejected.
  */
 export class NextIssueDto {

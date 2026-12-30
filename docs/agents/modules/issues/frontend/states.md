@@ -31,10 +31,14 @@ Empty, loading and error states, confirmations, the scope of v1 and the UI edge 
 | `PROJECT_REPOSITORY_CHANGED` | "The project's repository changed; try again.", input kept |
 | `GITHUB_UNAVAILABLE` | "GitHub is unavailable right now; try again." |
 | `VALIDATION_FAILED` | `details` listed under the form |
-| `ISSUE_NOT_LINKED` (unlink), `404` on delete | Treated as done, no error (see the flows) |
+| `ISSUE_NOT_LINKED` (unlink), `ISSUE_NOT_CLAIMED` (release), `ISSUE_PARENT_NOT_SET` (remove parent), `404` on delete | Treated as done, no error (see the flows) |
 
 - **Client-side validation** mirrors the API limits (required fields, trimmed lengths counted in code points, issue-number range) through `utils/validation`, as the account forms do; the server stays authoritative.
 - `ApiError` today exposes `retryAfterSeconds` but not `error.meta`; the implementation adds a `meta` property (`undefined` when absent).
+
+**Security:** the module's static rules apply to the label, parent, claim and import screens too ([security](../security.md#github-and-user-content), [S1 to S5](decisions.md#performance-and-security)): label names and titles render as text, no `dangerouslySetInnerHTML`, no credential or internal id on screen, ids from the hash checked as uuids.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## Confirmations
 

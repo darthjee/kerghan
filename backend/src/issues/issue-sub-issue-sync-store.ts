@@ -13,7 +13,7 @@ export interface LinkedSide {
 
 /**
  * The `issues_sub_issues` queries specific to the reconcile's push and pull
- * (`docs/agents/specs/next-workable-issue/sub-issues.md#github-sync`), kept apart from
+ * (`docs/agents/modules/issues/sync.md#parent-and-sub-issues`), kept apart from
  * `IssueSubIssueStore`'s CRUD/cascade queries.
  */
 @Injectable()

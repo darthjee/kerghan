@@ -13,7 +13,7 @@ const INPUT: NextIssueInput = {
   repository: 'darthjee/kerghan', labels: [], excludeLabels: [], epic: null, priorityLabels: [], claim: { leaseSeconds: 60 },
 };
 
-// Claiming against concurrent writers (`docs/agents/specs/next-workable-issue/next-issue.md#claims`):
+// Claiming against concurrent writers (`docs/agents/backend/routes/issues/next-issue.md#claims`):
 // the project lock serializes claimers, and the candidate is checked again under its own lock.
 describe('Issue claim races (real MySQL)', () => {
   let harness: IssuesHttpDbHarness;

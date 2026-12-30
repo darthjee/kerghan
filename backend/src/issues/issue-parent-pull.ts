@@ -16,7 +16,7 @@ export interface PulledChild {
 }
 
 /**
- * The pull of one sub-issue's parent (`docs/agents/specs/next-workable-issue/sub-issues.md#pull`):
+ * The pull of one sub-issue's parent (`docs/agents/modules/issues/sync.md#parent-and-sub-issues`):
  * a row pending, failed or local-only always wins; a synced row follows GitHub while its pair is
  * syncable. It runs under the owner's project locks, checks cycles and ignores the limits. A side
  * deleted or unlinked during the GitHub call is re-checked under the locks and never written.

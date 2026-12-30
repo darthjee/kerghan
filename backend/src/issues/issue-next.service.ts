@@ -28,7 +28,7 @@ interface Selection {
 }
 
 /**
- * `POST /issues/next.json` (`docs/agents/specs/next-workable-issue/next-issue.md`): the next
+ * `POST /issues/next.json` (`docs/agents/backend/routes/issues/next-issue.md`): the next
  * workable issue of one of the caller's repositories, optionally claimed. It answers from the
  * stored rows only and never calls GitHub.
  */

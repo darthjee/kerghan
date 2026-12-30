@@ -7,9 +7,9 @@ The issue routes: object, listing, cross-project title search, create and edit, 
 | Action | Route | Body | Success |
 |---|---|---|---|
 | Listing | `POST /projects/:projectId/issues.json` | `{ page, perPage, state, search }` | `200` `{ issues, pagination }` |
-| Create | `POST /projects/:projectId/issues/create.json` | `{ title, body?, state? }` | `201` issue |
+| Create | `POST /projects/:projectId/issues/create.json` | `{ title, body?, state?, labels? }` | `201` issue |
 | Show | `POST /projects/:projectId/issues/:issueId/show.json` | none | `200` issue |
-| Edit | `POST /projects/:projectId/issues/:issueId/edit.json` | `{ title?, body?, state? }` | `200` issue |
+| Edit | `POST /projects/:projectId/issues/:issueId/edit.json` | `{ title?, body?, state?, labels? }` | `200` issue |
 | Bulk state | `POST /projects/:projectId/issues/bulk-state.json` | `{ issueIds, state }` | `200` `{ state, changed, unchanged, notFound }` |
 | Delete | `POST /projects/:projectId/issues/:issueId/delete.json` | none | `200` `{}` |
 | Title search | `POST /issues/search.json` | `{ search?, page?, perPage? }` | `200` `{ issues, pagination }` |
@@ -29,16 +29,22 @@ Field rules are in [Input validation](errors-and-validation.md#input-validation)
   "link": null,
   "blockedByCount": 0,
   "blockingCount": 0,
+  "labels": ["bug", "ready"],
   "parent": null,
-  "subIssueCount": 0
+  "subIssueCount": 0,
+  "claim": null
 }
 ```
 
 - `link` is `null` for an unlinked issue, otherwise the link object defined in [Link object](github-link.md#link-object).
 - `blockedByCount` and `blockingCount` are the issue's [dependency](dependencies.md) counts, present on every response that returns an issue.
 - `parent` and `subIssueCount` are the issue's [parent and direct sub-issue count](sub-issues.md), present on every response that returns an issue.
+- `labels` is the array of label names, ordered by [`labelKey`](../../../modules/issues/data-model.md#issues_labels), on every response that returns an issue, listing rows included. A listing loads them with one query per page.
+- `claim` is `{ expiresAt }` for an unexpired [claim](next-issue.md#claims), otherwise `null`; never its id.
 - `updatedAt` is the value the attach confirmation echoes back (E61); it carries milliseconds.
 - Listing rows are the same object **without `body`** (up to 65536 characters each); show, create and edit return it with `body`.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ### Issues listing
 
@@ -70,9 +76,11 @@ Field rules are in [Input validation](errors-and-validation.md#input-validation)
 
 ### Issue create and edit
 
-- Create makes an unlinked issue (`state` defaults to `open`); it never calls GitHub and enqueues nothing. It answers `409 ISSUES_LIMIT_REACHED` when the project is full (checked under the project row lock). Linking is a separate step (import creates an issue from GitHub directly).
-- Edit: the edit rate limit applies first (`429 ISSUE_EDIT_RATE_LIMITED`, after DTO validation and before the access check, [security.md](../../../modules/issues/security.md#request-rate-limits)). An omitted field is unchanged; `body: null` or `''` clears it. Values equal to the stored ones make no write, no marker and no revision bump (E12).
+- Create makes an unlinked issue (`state` defaults to `open`, `labels` to none); it never calls GitHub and enqueues nothing. It answers `409 ISSUES_LIMIT_REACHED` when the project is full (checked under the project row lock). Linking is a separate step (import creates an issue from GitHub directly).
+- Edit: the edit rate limit applies first (`429 ISSUE_EDIT_RATE_LIMITED`, after DTO validation and before the access check, [security.md](../../../modules/issues/security.md#request-rate-limits)). An omitted field is unchanged; `body: null` or `''` clears it. `labels` replaces the whole set; `[]` removes every label and `null` is rejected. Values equal to the stored ones (label sets compared by `labelKey`, so a change of case only is none) make no write, no marker and no revision bump (E12). A change of labels updates `updatedAt`.
 - Editing a synced field of a `linked` or `sync_failed` link upserts the marker in the same transaction and enqueues T1 after the commit; a `gone` link's edits are local only ([sync.md](../../../modules/issues/sync.md#triggers)). The response's link object reflects the derived *pending* state.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ### Bulk close and reopen
 

@@ -9,7 +9,7 @@ import { Clock } from '../core/clock.js';
 import { LoggerService } from '../core/logger.service.js';
 
 /**
- * One run of a project's bulk import (`docs/agents/specs/next-workable-issue/import.md#execution`):
+ * One run of a project's bulk import (`docs/agents/modules/issues/sync.md#bulk-import-job`):
  * it claims the run, walks the listing, writes how it ended and then enqueues the reconciles of the
  * new links that hint at a parent or blockers. Nothing is retried. Logs carry the project id, the
  * outcome and counts only.

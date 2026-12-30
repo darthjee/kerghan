@@ -2,6 +2,22 @@
 
 Screens, navigation, the creation flows, project management, the two lists, and the issue page and forms. Back to the [Issues and Projects UI](../frontend.md) hub.
 
+## Labels
+
+Labels are shown as plain text badges, on the issue page and in the project issue list; only names are stored, so there are no GitHub colors.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
+
+## Parent and sub-issues
+
+The issue page has a panel with the parent (title link, state, sync badge, Remove) and the sub-issues (read-only rows).
+
+- "Set parent" uses the `POST /issues/search.json` picker, with the pattern of the "blocked by" panel: the caller's own issues, debounced, out-of-order answers ignored, the issue itself excluded.
+- `ISSUE_PARENT_NOT_SET` on Remove counts as done. Other refusals show inline, including `ISSUE_PARENT_CYCLE`, `ISSUE_PARENT_DEPTH_EXCEEDED` and `ISSUE_SUB_ISSUES_LIMIT_REACHED`, and the rate limit shows the existing countdown.
+- The sync badge shows the `failed` state of the relationship.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
+
 ## Screens and navigation
 
 Hash routes, registered in `HashRouteResolver` like the existing pages (the router already supports `:id` params):
@@ -72,19 +88,22 @@ Both lists follow the Repositories page: a react-bootstrap `Table` and the same 
 
 **Project page (`#/projects/:projectId`):**
 
-- Header: name, description (plain text), and the repository's `owner/name` with its status badge (or "No repository"). Actions: "New issue"; "Import from GitHub" and "Refresh project" (only when the project has a repository); "Edit".
+- Header: name, description (plain text), and the repository's `owner/name` with its status badge (or "No repository"). Actions: "New issue"; "Import from GitHub", "Import open issues" ([bulk import](linking-and-sync.md#bulk-import)) and "Refresh project" (only when the project has a repository); "Edit".
 - Toolbar: a state select (Open by default, Closed, All), a title search box. Pagination below.
-- Rows: the title (a link to the issue page), an Open/Closed badge, the created date, and the link column:
+- Rows: the title (a link to the issue page, with a "Claimed" badge and the labels), an Open/Closed badge, the created date, and the link column:
   - unlinked: "—";
   - linked: `#N` as an external link to the link's `url` (only when it starts with `https://github.com/`), plus one badge for the primary state (`state`, i.e. `states[0]`) when it is not plain `linked`, plus a muted "stale" hint when `stale` is true.
 - The full set of states, the reason and the actions live on the issue page only.
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## Issue page and forms
 
 **Issue page (`#/projects/:projectId/issues/:issueId`):**
 
 - A "Back to <project name>" link to the project page; the browser's Back restores the list query.
-- The title (as text), an Open/Closed badge, the created and updated dates.
+- The title (as text), an Open/Closed badge, the labels, the created and updated dates.
+- **Claim:** an issue with an unexpired claim shows "Claimed until <time>" with "Release", which calls `release.json` without a `claimId`; `ISSUE_NOT_CLAIMED` is treated as done. A claim disables no other action.
 - The link panel (see [Link and sync states](linking-and-sync.md#link-and-sync-states)).
 - The body through the shared `IssueBody` component; an empty body shows a muted "No description."
 - Actions:
@@ -95,9 +114,11 @@ Both lists follow the Repositories page: a react-bootstrap `Table` and the same 
 **New issue (`…/issues/new`) and edit (`…/issues/:issueId/edit`) forms:**
 
 - Title: required, 1 to 256 characters.
+- Labels: type a name and add it (button or Enter), remove a badge. The input enforces the [label rules](../../../backend/routes/issues/errors-and-validation.md#label-rules) (50 code points per name, 100 labels, no `.` or `..`, no duplicate by `labelKey`). Save sends `labels` as the full set, only when it changed. The linked-issue note below covers labels.
 - Body: Markdown with **Write / Preview** tabs. Write is a plain textarea (up to 65536 characters, never trimmed). Preview renders through the same `IssueBody`, so the user sees the restricted-Markdown result (escaped HTML, images as links) before saving.
 - The edit form also has a State select (Open, Closed); new issues are always created open.
 - On a linked issue the edit form notes "Changes are sent to GitHub issue #N"; on a `gone` link, "The GitHub issue is gone; changes stay in Kerghan."
 - Save navigates to the issue page; Cancel goes back without a call. Create navigates to the new issue's page.
 - `ISSUES_LIMIT_REACHED` (create) and `ISSUE_EDIT_RATE_LIMITED` (edit, with its wait) show as form-level errors that keep the typed values. Wording is in the error-message map.
 
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.

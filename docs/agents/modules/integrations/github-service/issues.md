@@ -13,6 +13,8 @@ in [sync.md](../../issues/sync.md#github-issue-client-operations) and
 | `getIssue(userId, integrationId, repo, number, etag?)` | `IntegrationsGithubService` | `GET /repos/{owner}/{name}/issues/{number}` | `ok{issue, etag, renamedTo?}`, `not_modified` | `not_found`, `gone` (`410`), `moved`, `forbidden` |
 | `probeIssues(userId, integrationId, repo)` | `IntegrationsGithubService` | `GET /repos/{owner}/{name}/issues?per_page=1` | `ok` | `not_found`, `forbidden` |
 | `updateIssue(userId, integrationId, repo, number, changes)` | `IntegrationsGithubIssueWriter` | `PATCH /repos/{owner}/{name}/issues/{number}` | `ok{issue, renamedTo?}` | `not_found`, `gone`, `moved`, `forbidden` |
+| `addLabels(userId, integrationId, repo, number, names)` | `IntegrationsGithubIssueWriter` | `POST .../issues/{number}/labels` body `{ labels }` | `ok{labels}` | see `github-dependency-response.ts`, `gone` (`410`) |
+| `removeLabel(userId, integrationId, repo, number, name)` | `IntegrationsGithubIssueWriter` | `DELETE .../issues/{number}/labels/{name}` | `ok` | `not_found` (already removed), `gone`, `unprocessable` |
 | `getBlockedBy(userId, integrationId, repo, number)` | `IntegrationsGithubService` | `GET /repos/{owner}/{name}/issues/{number}/dependencies/blocked_by?per_page=100` | `ok{blockingIds}` | see `github-dependency-response.ts` |
 | `addBlockedBy(userId, integrationId, repo, number, blockingGithubIssueId)` | `IntegrationsGithubIssueWriter` | `POST .../dependencies/blocked_by` body `{ issue_id }` | `ok` | see `github-dependency-response.ts` |
 | `removeBlockedBy(userId, integrationId, repo, number, blockingGithubIssueId)` | `IntegrationsGithubIssueWriter` | `DELETE .../dependencies/blocked_by/{issue_id}` | `ok` | see `github-dependency-response.ts` |
@@ -22,7 +24,7 @@ in [sync.md](../../issues/sync.md#github-issue-client-operations) and
 
 - `replace_parent` is never sent.
 - `repo` is `{ githubId, owner, name }` (from the repository row); `issue` is
-  `{ id, number, title, body, state, updatedAt, isPullRequest }`; `renamedTo` is `{ owner, name }`.
+  `{ id, number, title, body, state, labels, updatedAt, isPullRequest }`; `renamedTo` is `{ owner, name }`.
   The types are in `github-issue-results.ts` and re-exported from `integrations-github.public.ts`.
 - The shared failures are `invalid_credentials`, `rate_limited{resetAt}`, `unavailable{reason}` and
   `integration_unusable{reason}`. `forbidden` (a `403` that is not a rate limit) is its own kind.
@@ -43,12 +45,15 @@ in [sync.md](../../issues/sync.md#github-issue-client-operations) and
 - The page URL is built from `page`; of the `Link` header only `rel="next"` is read (`hasNext`), so no address from GitHub is followed. A `301` answers `moved`.
 - The body cap is 100 maximum-size issues (50 MiB). The GitHub App token is `{ issues: read, metadata: read }`. It is logged as the `issue_list` operation.
 
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
+
 ## The writer
 
 `IntegrationsGithubIssueWriter` (`integrations-github-issue-writer.service.ts`) is exported from
 `IntegrationsModule` and `integrations-github.public.ts`. It is the **only** service that sends a
 non-`GET` request to GitHub with a user's credential; `IntegrationsGithubService` stays `GET`-only.
 
+- Labels are written only through `addLabels` and `removeLabel`, never on the `PATCH`. Both assert non-empty names, and `removeLabel` answers `unprocessable` for `.` and `..` with no call. They are injected only by the issues sync service, like the rest of the writer. A `301` on a label write is not followed.
 - `changes` holds only `title?`, `body?` and `state?` (`open` / `closed`). `assertIssueChanges`
   throws a `TypeError` for any other field (including `state_reason`) before the integration is
   loaded or GitHub is called. The body sent is the diff it was given, never a full `PATCH`.
@@ -58,19 +63,23 @@ non-`GET` request to GitHub with a user's credential; `IntegrationsGithubService
   alone), and `integrations-github-get-only.spec.ts` asserts that
   `IntegrationsGithubService` makes no non-`GET` call.
 
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
+
 ## GitHub App token permissions
 
 | Operation | Permission set |
 |---|---|
 | Repository listings | `{ metadata: read }` |
 | `listOpenIssues`, `getIssue`, `probeIssues`, `getBlockedBy`, `getParentIssue` | `{ issues: read, metadata: read }` |
-| `updateIssue`, `addBlockedBy`, `removeBlockedBy`, `addSubIssue`, `removeSubIssue` | `{ issues: write }` |
+| `updateIssue`, `addBlockedBy`, `removeBlockedBy`, `addLabels`, `removeLabel`, `addSubIssue`, `removeSubIssue` | `{ issues: write }` |
 
 The sets are in `github-installation-permissions.ts`. `GithubInstallationTokenCache` is keyed by
 `integrationId` and the permission set, so a token is never reused across sets; single-flight and
 the replace guard work per entry, and `evict(integrationId)` drops every set of that integration.
 An installation still on `issues: read` is accepted, and its pushes answer `forbidden`
 ([GitHub App credentials](../github-app/credentials.md#required-permissions)).
+
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
 ## Redirects
 
@@ -90,7 +99,7 @@ No call follows a redirect automatically (`redirect: 'manual'`); classification 
 
 ## Tests
 
-- **Fake and builders:** `FakeIntegrationsGithubService` answers the three operations (`asWriter()`
+- **Fake and builders:** `FakeIntegrationsGithubService` answers the issue operations (`asWriter()`
   gives the writer view); the builders are in `tests/support/github-issue-builders.ts`
   ([Repositories testing](../../repositories/testing.md#repositories-typed-fake)).
 - **Fidelity contract spec:** `integrations-github.contract.issues.spec.ts` runs every builder case of each

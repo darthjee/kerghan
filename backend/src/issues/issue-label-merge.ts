@@ -83,7 +83,7 @@ function adopt(sides: Sides, merge: LabelMerge): void {
 }
 
 /**
- * The table of `docs/agents/specs/next-workable-issue/labels.md#github-sync` for one name, where the
+ * The table of `docs/agents/modules/issues/sync.md#labels` for one name, where the
  * compared value is "present or not": a label therefore never conflicts.
  * @param {Sides} sides - The name in the three sets.
  * @param {LabelMerge} merge - The plan being built.

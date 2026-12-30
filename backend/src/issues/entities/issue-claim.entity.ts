@@ -2,7 +2,7 @@ import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 /**
  * The claim of a Kerghan issue. Owns table `issues_claims`
- * (`docs/agents/specs/next-workable-issue/next-issue.md#claims`). `uuid` is the public claim id;
+ * (`docs/agents/modules/issues/data-model.md#issues_claims`). `uuid` is the public claim id;
  * `issueId` is a logical FK to `issues.id` only. A row whose `expiresAt` passed counts as no claim.
  */
 @Entity('issues_claims')

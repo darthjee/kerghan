@@ -22,7 +22,7 @@ export type ParentPair =
 
 /**
  * Reads whether a pair may be pushed to, or removed from, GitHub
- * (`docs/agents/specs/next-workable-issue/sub-issues.md#across-repositories-and-owners`).
+ * (`docs/agents/modules/issues/sync.md#parent-and-sub-issues`).
  */
 @Injectable()
 export class IssueParentPairs {

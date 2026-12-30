@@ -1,6 +1,6 @@
 /**
  * The fidelity contract of the open-issue listing
- * (`docs/agents/specs/next-workable-issue/import.md#listing`): the exact URL, the page size cap, the
+ * (`docs/agents/modules/integrations/github-service/issues.md#listing`): the exact URL, the page size cap, the
  * relationship hint fields (`parent_issue_url`, `issue_dependencies_summary`), the status mapping
  * and that neither `Link` addresses nor redirects are followed.
  */

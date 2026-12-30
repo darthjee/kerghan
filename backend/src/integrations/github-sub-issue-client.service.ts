@@ -26,7 +26,7 @@ interface SubIssueRequest<T> {
 }
 
 /**
- * The fixed sub-issue operations (`docs/agents/specs/next-workable-issue/sub-issues.md#operations`):
+ * The fixed sub-issue operations (`docs/agents/modules/integrations/github-service/issues.md#operations`):
  * one `GET` of an issue's parent and two writes addressed to the parent. The answers classify as the
  * dependency ones do. Internal to the Integrations module (never exported). No redirect is ever
  * followed: a `3xx` answers `unavailable{redirect}`.

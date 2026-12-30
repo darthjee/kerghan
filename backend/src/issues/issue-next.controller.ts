@@ -8,7 +8,7 @@ import { IssueNextService } from './issue-next.service.js';
 import type { NextIssueResponse } from './types/issues-api.types.js';
 
 /**
- * The next workable issue route (`docs/agents/specs/next-workable-issue/next-issue.md#route`) — thin:
+ * The next workable issue route (`docs/agents/backend/routes/issues/next-issue.md#route`) — thin:
  * it validates, makes one `IssueNextService` call and answers with its result. It is `POST`, behind
  * the global `JwtGuard` and `OriginGuard`, scoped to the caller from `@CurrentUser()`, cache class
  * `user-scoped`, and never warmed by Navi.

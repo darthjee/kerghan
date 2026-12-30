@@ -98,3 +98,4 @@ the four numeric `KERGHAN_INTEGRATIONS_*` tuning variables (`MAX_PER_USER`,
 `KERGHAN_INTEGRATIONS_KEY` is set in the sample, because it has no default (alongside an empty
 `KERGHAN_PREVIOUS_INTEGRATIONS_KEYS`, which only matters during a rotation).
 
+> Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.

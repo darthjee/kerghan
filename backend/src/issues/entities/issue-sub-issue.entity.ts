@@ -2,7 +2,7 @@ import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 /**
  * "`childIssueId` is a sub-issue of `parentIssueId`". Owns table `issues_sub_issues` (see
- * `docs/agents/specs/next-workable-issue/sub-issues.md#relationship`). Both ids are logical FKs to
+ * `docs/agents/modules/issues/data-model.md#issues_sub_issues`). Both ids are logical FKs to
  * `issues.id` only, and `childIssueId` is unique: one parent per issue. `syncedAt` is set once the
  * relationship is confirmed on GitHub; `syncFailedReason` is scoped to this row only and never
  * touches the issue's link `status`.

@@ -16,10 +16,15 @@ listRepositories(userId, integrationId, page, etag?): Promise<RepoPageResult>
 listHandleRepositories(userId, integrationId | null, handle, page, etag?): Promise<RepoPageResult>
 getRepository(userId, integrationId | null, githubId): Promise<RepoResult>
 
-// Issues (see issues.md): reads only; the write is on IntegrationsGithubIssueWriter
-getIssue(userId, integrationId, repo, number, etag?): Promise<IssueGetResult>
+// Issues (see issues.md): reads only; the writes are on IntegrationsGithubIssueWriter
+listOpenIssues(userId, integrationId, repo, page): Promise<OpenIssuePageResult>
+getIssue(userId, integrationId, repo, number, etag?): Promise<IssueResult>
 probeIssues(userId, integrationId, repo): Promise<IssueProbeResult>
+getBlockedBy(userId, integrationId, repo, number): Promise<BlockedByResult>
+getParentIssue(userId, integrationId, repo, number): Promise<ParentIssueResult>
 ```
+
+The writes are on the separate exported **`IntegrationsGithubIssueWriter`**: `updateIssue` (a `PATCH` of `title`, `body` and `state`), `addBlockedBy`, `removeBlockedBy`, `addLabels`, `removeLabel`, `addSubIssue` and `removeSubIssue`. Their requests are listed in [issues](issues.md#operations).
 
 - **Entry point:** other modules import from `integrations/integrations-github.public.ts` only. It
   re-exports `IntegrationsModule`, `IntegrationsGithubService`, its typed results, the
@@ -145,9 +150,9 @@ Integrations module**:
 - **Single-flight:** concurrent calls for one integration share one in-flight mint (the sync runs
   3 sources in parallel, and the handle may use the same integration).
 - **Least privilege, per operation:** the repository listings mint
-  `{"permissions": {"metadata": "read"}}`; `getIssue`, `probeIssues`,
+  `{"permissions": {"metadata": "read"}}`; `listOpenIssues`, `getIssue`, `probeIssues`,
   `getBlockedBy` and `getParentIssue` mint `{issues: read, metadata: read}`; `updateIssue`,
-  `addBlockedBy`, `removeBlockedBy`, `addSubIssue` and `removeSubIssue` mint `{issues: write}`
+  `addBlockedBy`, `removeBlockedBy`, `addLabels`, `removeLabel`, `addSubIssue` and `removeSubIssue` mint `{issues: write}`
   ([issues](issues.md#github-app-token-permissions)).
 - **Eviction:** on a `401` from a call made with it, on integration delete, on replace credential.
   `evict(integrationId)` drops every permission set of that integration.
