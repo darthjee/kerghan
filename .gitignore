@@ -56,4 +56,5 @@ release/
 proxy/dev_configuration/.configured
 
 # graphify knowledge graph output (local only)
-graphify-out/
+graphify-out/graph.html
+graphify-out/cache/
