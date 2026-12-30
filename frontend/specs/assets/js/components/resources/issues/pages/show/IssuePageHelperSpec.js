@@ -1,4 +1,5 @@
 import React from 'react';
+import DependencyPanel from '../../../../../../../../assets/js/components/resources/issues/dependencies/DependencyPanel.jsx';
 import IssueBody from '../../../../../../../../assets/js/components/resources/issues/body/IssueBody.jsx';
 import IssueLoadViewHelper from '../../../../../../../../assets/js/components/resources/issues/pages/common/IssueLoadViewHelper.jsx';
 import IssuePageHelper from '../../../../../../../../assets/js/components/resources/issues/pages/show/IssuePageHelper.jsx';
@@ -45,6 +46,18 @@ describe('IssuePageHelper', () => {
   it('shows the link panel between the header and the body', () => {
     expect(outputOf(buildIssue()).containsInOrder('Fix the login', 'Not linked to GitHub', 'Steps to reproduce')).toBe(true);
     expect(outputOf(buildIssue({ link: buildLink() })).containsInOrder('Synced', 'Steps to reproduce')).toBe(true);
+  });
+
+  it('shows the dependency panel after the link panel, keyed by the issue', () => {
+    const issue = buildIssue();
+    const tree = IssuePageHelper.render({
+      projectId: PROJECT_ID, project: buildProject(), issue, loadState: { loading: false, error: null, notFound: null },
+    }, handlers);
+    const [panel] = findElements(tree, (node) => node.type === DependencyPanel);
+
+    expect(panel.key).toBe(issue.id);
+    expect(panel.props).toEqual({ projectId: PROJECT_ID, issue, onNotFound: handlers.onNotFound });
+    expect(outputOf(issue).containsInOrder('Not linked to GitHub', 'Loading dependencies…', 'Steps to reproduce')).toBe(true);
   });
 
   it('delegates the load states to IssueLoadViewHelper', () => {
