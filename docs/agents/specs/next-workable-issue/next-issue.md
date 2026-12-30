@@ -132,7 +132,7 @@ the lease rules above.
   candidates and are reported also when an issue is returned. A candidate both blocked and claimed
   counts only as blocked.
 
-## Access, credentials, rate limits and logging
+## Access and logging
 
 - **Access:** every row is reached through the caller's own project. Another user's repository,
   project or issue is indistinguishable from a missing one. Admins have no extra access.
