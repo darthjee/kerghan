@@ -39,6 +39,9 @@ const MESSAGES = new Map([
   })],
   ['sync_failed', () => ({ text: 'Sync failed after several attempts.' })],
   ['sync_failed/retries_exhausted', () => ({ text: 'Sync failed after several attempts.' })],
+  ['sync_failed/validation_failed', () => ({
+    text: 'GitHub rejected a label on this issue. Remove it and retry the sync.',
+  })],
   ...FAILURE_MESSAGES,
   ['gone', () => ({ text: `The GitHub issue is no longer available. ${LOCAL_EDITS}` })],
   ['gone/deleted', () => ({ text: `The GitHub issue was deleted. ${LOCAL_EDITS}` })],

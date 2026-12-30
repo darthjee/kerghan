@@ -48,6 +48,26 @@ describe('useIssueForm', () => {
     }));
   });
 
+  it('starts with no labels on a new issue and the issue\'s own when editing', () => {
+    render(null);
+    expect(form.state.labels).toEqual([]);
+    expect(form.state.labelDraft).toBe('');
+
+    render(buildIssue({ labels: ['bug'] }));
+    expect(form.state.labels).toEqual(['bug']);
+  });
+
+  it('offers the label handlers, a draft change clearing the field error', () => {
+    spyOn(IssueFormController.prototype, 'fieldChanged');
+    render(buildIssue({ labels: ['bug'] }));
+
+    form.handlers.onLabelDraftChange({ target: { value: 'x' } });
+    form.handlers.onLabelRemove('bug');
+    form.handlers.onLabelAdd();
+
+    expect(IssueFormController.prototype.fieldChanged).toHaveBeenCalledWith('labels');
+  });
+
   it('creates on submit in creation mode, and saves in edit mode', () => {
     spyOn(IssueFormController.prototype, 'create').and.resolveTo();
     spyOn(IssueFormController.prototype, 'save').and.resolveTo();
@@ -60,7 +80,9 @@ describe('useIssueForm', () => {
 
     expect(event.preventDefault).toHaveBeenCalledTimes(2);
     expect(IssueFormController.prototype.create).toHaveBeenCalledOnceWith(PROJECT_ID, jasmine.any(Object), jasmine.any(Function));
-    expect(IssueFormController.prototype.save).toHaveBeenCalledOnceWith(PROJECT_ID, ISSUE_ID, jasmine.any(Object), jasmine.any(Function));
+    expect(IssueFormController.prototype.save).toHaveBeenCalledOnceWith(
+      PROJECT_ID, ISSUE_ID, jasmine.any(Object), jasmine.any(Function), jasmine.any(Object),
+    );
   });
 
   it('U11: Cancel of a clean creation form goes back to the project page, without asking', () => {

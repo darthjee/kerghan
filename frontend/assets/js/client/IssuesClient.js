@@ -1,29 +1,6 @@
 import ApiClient from './ApiClient.js';
-import pathId from './pathId.js';
+import { collectionPath, issuePath } from './issuePaths.js';
 import pickDefined from './pickDefined.js';
-
-/**
- * Build the path of a project-level issues route.
- *
- * @param {string} projectId - The project's uuid.
- * @param {string} action - The route's last segment (e.g. `create`).
- * @returns {string} The request path, with the id validated and encoded.
- */
-function collectionPath(projectId, action) {
-  return `/projects/${pathId(projectId)}/issues${action}.json`;
-}
-
-/**
- * Build the path of an issue route.
- *
- * @param {string} projectId - The project's uuid.
- * @param {string} issueId - The issue's uuid.
- * @param {string} action - The route's last segment (e.g. `show`).
- * @returns {string} The request path, with both ids validated and encoded.
- */
-function issuePath(projectId, issueId, action) {
-  return `/projects/${pathId(projectId)}/issues/${pathId(issueId)}/${action}.json`;
-}
 
 /**
  * HTTP client for a project's issues and their GitHub links
@@ -53,11 +30,12 @@ const IssuesClient = {
    * Create an issue (always open).
    *
    * @param {string} projectId - The project's uuid.
-   * @param {{title: string, body?: (string|null)}} fields - The issue's fields.
+   * @param {{title: string, body?: (string|null), labels?: Array<string>}} fields - The issue's
+   *   fields.
    * @returns {Promise<object>} The new issue.
    */
-  async create(projectId, { title, body }) {
-    return ApiClient.postJson(collectionPath(projectId, '/create'), pickDefined({ title, body }));
+  async create(projectId, { title, body, labels }) {
+    return ApiClient.postJson(collectionPath(projectId, '/create'), pickDefined({ title, body, labels }));
   },
 
   /**
@@ -76,12 +54,25 @@ const IssuesClient = {
    *
    * @param {string} projectId - The project's uuid.
    * @param {string} issueId - The issue's uuid.
-   * @param {{title?: string, body?: (string|null), state?: string}} fields - The fields to
-   *   change; omitted fields are not sent.
+   * @param {{title?: string, body?: (string|null), state?: string, labels?: Array<string>}}
+   *   fields - The fields to change; omitted fields are not sent. `labels` replaces the whole set.
    * @returns {Promise<object>} The updated issue.
    */
-  async edit(projectId, issueId, { title, body, state }) {
-    return ApiClient.postJson(issuePath(projectId, issueId, 'edit'), pickDefined({ title, body, state }));
+  async edit(projectId, issueId, { title, body, state, labels }) {
+    return ApiClient.postJson(issuePath(projectId, issueId, 'edit'), pickDefined({
+      title, body, state, labels,
+    }));
+  },
+
+  /**
+   * Release an issue's claim. No claim id is sent: any session of the owner may release.
+   *
+   * @param {string} projectId - The project's uuid.
+   * @param {string} issueId - The issue's uuid.
+   * @returns {Promise<object>} The issue.
+   */
+  async release(projectId, issueId) {
+    return ApiClient.postJson(issuePath(projectId, issueId, 'release'), {});
   },
 
   /**

@@ -15,6 +15,11 @@ describe('AttachWarning', () => {
         .toBe('GitHub\'s title, body and state will replace this issue\'s title, body and state.');
     });
 
+    it('names labels after the state', () => {
+      expect(AttachWarning.sentence(['labels', 'state']))
+        .toBe('GitHub\'s state and labels will replace this issue\'s state and labels.');
+    });
+
     it('drops anything that is not a known field name, so no GitHub content is echoed', () => {
       expect(AttachWarning.sentence(['title', '<script>alert(1)</script>'])).toBe('GitHub\'s title will replace this issue\'s title.');
     });

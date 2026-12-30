@@ -1,24 +1,31 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import useDirtyFormGuard from '../../../../common/forms/hooks/useDirtyFormGuard.js';
 import useRateLimitCountdown from '../../../../common/forms/hooks/useRateLimitCountdown.js';
+import { validateNewLabel } from '../../../../../utils/validation/labelValidators.js';
+import FormErrors from '../../../projects/pages/common/formErrors.js';
 import ProjectPaths from '../../../projects/paths.js';
 import useFocusReread from '../../sync/useFocusReread.js';
 import IssueFormController from './IssueFormController.js';
 
-const NEW_FIELDS = { title: '', body: '', state: 'open' };
+const NEW_FIELDS = {
+  title: '', body: '', state: 'open', labels: [],
+};
 
 /**
  * Start values of the form: empty for a new issue, the issue's own to edit one.
  *
  * @param {(object|null)} issue - The issue being edited, `null` when creating.
- * @returns {{title: string, body: string, state: string}} The start fields.
+ * @returns {{title: string, body: string, state: string, labels: Array<string>}} The start
+ *   fields.
  */
 function startFields(issue) {
   if (issue === null) {
     return NEW_FIELDS;
   }
 
-  return { title: issue.title, body: issue.body ?? '', state: issue.state };
+  return {
+    title: issue.title, body: issue.body ?? '', state: issue.state, labels: issue.labels ?? [],
+  };
 }
 
 /**
@@ -43,6 +50,7 @@ export default function useIssueForm({ project, issue, onNotFound }) {
   const loadedAt = useRef(issue?.updatedAt);
   const issueId = issue?.id;
   const [tab, setTab] = useState('write');
+  const [labelDraft, setLabelDraft] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -66,6 +74,7 @@ export default function useIssueForm({ project, issue, onNotFound }) {
     setFields(reloaded.fields);
     setLoaded(changedIssue);
     setChangedIssue(null);
+    setLabelDraft('');
     setFieldErrors({});
     setFormError(null);
     loadedAt.current = reloaded.updatedAt;
@@ -73,6 +82,18 @@ export default function useIssueForm({ project, issue, onNotFound }) {
   const change = (field, value) => {
     setFields((current) => ({ ...current, [field]: value }));
     controller.fieldChanged(field);
+  };
+
+  const addLabel = () => {
+    const errors = validateNewLabel(labelDraft, fields.labels);
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors((current) => ({ ...current, ...FormErrors.describeAll(errors) }));
+      return;
+    }
+
+    change('labels', [...fields.labels, labelDraft.trim()]);
+    setLabelDraft('');
   };
 
   useFocusReread(onFocusReread);
@@ -83,6 +104,7 @@ export default function useIssueForm({ project, issue, onNotFound }) {
       mode: issue === null ? 'new' : 'edit',
       ...fields,
       tab,
+      labelDraft,
       link: loaded?.link ?? null,
       changed: changedIssue !== null,
       fieldErrors,
@@ -95,12 +117,18 @@ export default function useIssueForm({ project, issue, onNotFound }) {
       onBodyChange: (event) => change('body', event.target.value),
       onStateChange: (event) => change('state', event.target.value),
       onTabChange: setTab,
+      onLabelDraftChange: (event) => {
+        setLabelDraft(event.target.value);
+        controller.fieldChanged('labels');
+      },
+      onLabelAdd: addLabel,
+      onLabelRemove: (name) => change('labels', fields.labels.filter((label) => label !== name)),
       onDiscardAndReload: discardAndReload,
       onSubmit: (event) => {
         event.preventDefault();
         return issue === null
           ? controller.create(project.id, fields, guard.forceLeave)
-          : controller.save(project.id, issue.id, fields, guard.forceLeave);
+          : controller.save(project.id, issue.id, fields, guard.forceLeave, initial);
       },
       onCancel: () => guard.leave(issue === null ? ProjectPaths.show(project.id) : ProjectPaths.issue(project.id, issue.id)),
     },

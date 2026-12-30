@@ -29,6 +29,17 @@ describe('IssuesTableHelper', () => {
     expect(anchor.props.style.overflowWrap).toBe('anywhere');
   });
 
+  it('shows each issue\'s labels in the title cell', () => {
+    expect(outputOf([buildIssue({ labels: ['bug'] })]).containsElement('span', 'bug')).toBe(true);
+  });
+
+  it('shows the Claimed badge for a claimed issue only', () => {
+    const claimed = buildIssue({ claim: { expiresAt: '2999-01-01T00:00:00.000Z' } });
+
+    expect(outputOf([claimed]).containsElement('span', 'Claimed')).toBe(true);
+    expect(outputOf([buildIssue()]).contains('Claimed')).toBe(false);
+  });
+
   it('encodes both ids in the link', () => {
     const [anchor] = findElements(
       IssuesTableHelper.render('a/b', [buildIssue({ id: '../x' })], noSelection()), (node) => node.type === 'a',

@@ -91,6 +91,16 @@ describe('LinkPanelHelper', () => {
       expect(handlers.onRetrySync).toHaveBeenCalled();
     });
 
+    it('shows the rejected label failure with Sync failed, Retry sync and Unlink', () => {
+      const tree = render(buildLink({ state: 'sync_failed', states: ['sync_failed'], reason: 'validation_failed' }));
+      const rendered = renderedOutput(tree);
+
+      expect(rendered.contains('Sync failed')).toBe(true);
+      expect(rendered.contains('GitHub rejected a label on this issue. Remove it and retry the sync.')).toBe(true);
+      expect(findButton(tree, 'Retry sync')).toBeDefined();
+      expect(findButton(tree, 'Unlink')).toBeDefined();
+    });
+
     it('shows secondary lines under the primary message', () => {
       const rendered = output(buildLink({ state: 'sync_failed', states: ['sync_failed', 'pending'], reason: 'retries_exhausted' }));
 
