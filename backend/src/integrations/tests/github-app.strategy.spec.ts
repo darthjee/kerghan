@@ -15,7 +15,7 @@ import { GithubAppRevocationService } from '../types/github-app/github-app-revoc
 import { GithubAppUserVerificationService } from '../types/github-app/github-app-user-verification.service.js';
 import { GithubAppStrategy } from '../types/github-app/github-app.strategy.js';
 import { IntegrationTypeRegistry } from '../types/integration-type-registry.js';
-import type { IntegrationView } from '../types/integration-type-strategy.js';
+import type { IntegrationTypeStrategy, IntegrationView } from '../types/integration-type-strategy.js';
 
 const METADATA = {
   installationId: 12345678,
@@ -79,8 +79,8 @@ describe('GithubAppStrategy', () => {
   });
 
   it.each([
-    ['parseCredential', (strategy: GithubAppStrategy) => Promise.resolve().then(() => strategy.parseCredential({}))],
-    ['validate', (strategy: GithubAppStrategy) => strategy.validate(new Secret({}))],
+    ['parseCredential', (strategy: IntegrationTypeStrategy) => Promise.resolve().then(() => strategy.parseCredential({}))],
+    ['validate', (strategy: IntegrationTypeStrategy) => strategy.validate(new Secret({}))],
   ])('rejects %s as INTEGRATION_FLOW_UNSUPPORTED', async (_label, call) => {
     const error = await call(build()).catch((caught: unknown) => caught) as HttpException;
 
@@ -178,7 +178,9 @@ describe('GithubAppStrategy', () => {
       ['an undecryptable row', null, enabledGithubAppConfig()],
       ['a row while disabled', new Secret({ installationId: 1 }), { enabled: false } as GithubAppConfig],
     ])('makes no GitHub call for %s', async (_label, secret, config) => {
-      await expect(build(config).onDelete(secret, view())).resolves.toBeUndefined();
+      const strategy: IntegrationTypeStrategy = build(config);
+
+      await expect(strategy.onDelete(secret, view())).resolves.toBeUndefined();
       expect(github.totalCallCount).toBe(0);
     });
   });

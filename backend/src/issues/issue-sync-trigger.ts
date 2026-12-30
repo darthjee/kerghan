@@ -21,10 +21,9 @@ export abstract class IssueSyncTrigger {
 @Injectable()
 export class NoopIssueSyncTrigger extends IssueSyncTrigger {
   /**
-   * @param {number[]} _linkIds - Ignored.
    * @returns {void}
    */
-  afterCommit(_linkIds: number[]): void {
+  afterCommit(): void {
     // Nothing is enqueued yet (see the class comment).
   }
 }

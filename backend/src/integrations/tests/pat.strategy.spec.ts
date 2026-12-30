@@ -12,6 +12,7 @@ import {
   view,
 } from './support/pat-strategy-harness.js';
 import type { PatStrategyHarness } from './support/pat-strategy-harness.js';
+import type { IntegrationTypeStrategy } from '../types/integration-type-strategy.js';
 import { parseScopes } from '../types/pat/pat-metadata.js';
 
 describe('PatStrategy', () => {
@@ -132,7 +133,9 @@ describe('PatStrategy', () => {
       ['a decryptable row', new Secret({ token: CLASSIC })],
       ['an undecryptable row', null],
     ])('makes no GitHub call for %s', async (_label, secret) => {
-      await expect(h.strategy.onDelete(secret, view())).resolves.toBeUndefined();
+      const strategy: IntegrationTypeStrategy = h.strategy;
+
+      await expect(strategy.onDelete(secret, view())).resolves.toBeUndefined();
       expect(h.github.callCount).toBe(0);
     });
   });

@@ -96,10 +96,11 @@ function BodyImage({ src, alt }) {
  * @returns {React.ReactElement} The disabled input.
  */
 function BodyInput(props) {
-  // eslint-disable-next-line no-unused-vars -- the tree node is not a DOM attribute
-  const { node, ...rest } = props;
+  const attributes = { ...props };
+  // The Markdown tree node is not a DOM attribute.
+  delete attributes.node;
 
-  return <input {...rest} disabled readOnly />;
+  return <input {...attributes} disabled readOnly />;
 }
 
 const COMPONENTS = { a: BodyLink, img: BodyImage, input: BodyInput };
