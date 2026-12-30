@@ -246,7 +246,10 @@ describe('IssueFormController', () => {
       const reloaded = IssueFormController.reloaded(fresh);
 
       expect(reloaded).toEqual({
-        fields: { title: 'Fresh', body: '', state: 'closed' }, updatedAt: '2026-11-07T12:00:00.000Z',
+        fields: {
+          title: 'Fresh', body: '', state: 'closed', labels: [],
+        },
+        updatedAt: '2026-11-07T12:00:00.000Z',
       });
       expect(IssueFormController.isDirty(reloaded.fields, reloaded.fields)).toBe(false);
     });

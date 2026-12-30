@@ -1,4 +1,5 @@
 import IssuesClient from '../../../../../client/IssuesClient.js';
+import { sameLabels } from '../../../../../utils/labels/labelKey.js';
 import { validateIssueBody, validateIssueTitle } from '../../../../../utils/validation/issueValidators.js';
 import ProjectErrorMessages from '../../../projects/errors/errorMessages.js';
 import FormErrors from '../../../projects/pages/common/formErrors.js';
@@ -52,13 +53,15 @@ export default class IssueFormController {
   /**
    * Tell whether the form has unsaved changes.
    *
-   * @param {{title: string, body: string, state: string}} fields - The current fields.
-   * @param {{title: string, body: string, state: string}} initial - The values the form
-   *   started with.
-   * @returns {boolean} `true` when the title, body or state differ.
+   * @param {{title: string, body: string, state: string, labels: Array<string>}} fields - The
+   *   current fields.
+   * @param {{title: string, body: string, state: string, labels: Array<string>}} initial - The
+   *   values the form started with.
+   * @returns {boolean} `true` when the title, body, state or set of labels differ.
    */
   static isDirty(fields, initial) {
-    return fields.title !== initial.title || fields.body !== initial.body || fields.state !== initial.state;
+    return fields.title !== initial.title || fields.body !== initial.body || fields.state !== initial.state
+      || !sameLabels(fields.labels, initial.labels);
   }
 
   /**
@@ -76,14 +79,16 @@ export default class IssueFormController {
    * The state of the form after "Discard my changes and reload" (U10): the fields and the
    * start values are the fresh issue's, so the form is clean and no leave prompt (U11) shows.
    *
-   * @param {{title: string, body: (string|null), state: string, updatedAt: string}} fresh - The
-   *   fresher issue.
-   * @returns {{fields: {title: string, body: string, state: string}, updatedAt: string}} The
-   *   fields to show (also the new baseline) and the `updatedAt` now loaded.
+   * @param {{title: string, body: (string|null), state: string, labels: Array<string>,
+   *   updatedAt: string}} fresh - The fresher issue.
+   * @returns {{fields: {title: string, body: string, state: string, labels: Array<string>},
+   *   updatedAt: string}} The fields to show (also the new baseline) and the `updatedAt` now loaded.
    */
   static reloaded(fresh) {
     return {
-      fields: { title: fresh.title, body: fresh.body ?? '', state: fresh.state },
+      fields: {
+        title: fresh.title, body: fresh.body ?? '', state: fresh.state, labels: fresh.labels ?? [],
+      },
       updatedAt: fresh.updatedAt,
     };
   }
@@ -116,7 +121,7 @@ export default class IssueFormController {
   /**
    * Forget the error of a field the user just edited.
    *
-   * @param {string} field - `title`, `body` or `state`.
+   * @param {string} field - `title`, `body`, `state` or `labels`.
    * @returns {void} Nothing.
    */
   fieldChanged(field) {
@@ -129,14 +134,19 @@ export default class IssueFormController {
    * Validate and create the issue; a `201` goes to the new issue's page.
    *
    * @param {string} projectId - The project's uuid.
-   * @param {{title: string, body: string}} fields - The typed values.
+   * @param {{title: string, body: string, labels: Array<string>}} fields - The typed values;
+   *   labels are sent only when there are some.
    * @param {Function} forceLeave - Navigates to a hash without the dirty-form prompt.
    * @returns {Promise<void>} Resolves once the call settled.
    */
   async create(projectId, fields, forceLeave) {
     return this.#run(
       fields,
-      () => this.#client.create(projectId, { title: fields.title.trim(), body: fields.body }),
+      () => this.#client.create(projectId, {
+        title: fields.title.trim(),
+        body: fields.body,
+        ...(fields.labels?.length ? { labels: fields.labels } : {}),
+      }),
       (created) => forceLeave(ProjectPaths.issue(projectId, created.id)),
     );
   }
@@ -147,14 +157,22 @@ export default class IssueFormController {
    *
    * @param {string} projectId - The project's uuid.
    * @param {string} issueId - The issue's uuid.
-   * @param {{title: string, body: string, state: string}} fields - The typed values.
+   * @param {{title: string, body: string, state: string, labels: Array<string>}} fields - The
+   *   typed values.
    * @param {Function} forceLeave - Navigates to a hash without the dirty-form prompt.
+   * @param {{labels: Array<string>}} [baseline] - The values the form loaded: `labels` is sent,
+   *   as the full set, only when it differs from theirs.
    * @returns {Promise<void>} Resolves once the call settled.
    */
-  async save(projectId, issueId, fields, forceLeave) {
+  async save(projectId, issueId, fields, forceLeave, baseline = fields) {
     return this.#run(
       fields,
-      () => this.#client.edit(projectId, issueId, { title: fields.title.trim(), body: fields.body, state: fields.state }),
+      () => this.#client.edit(projectId, issueId, {
+        title: fields.title.trim(),
+        body: fields.body,
+        state: fields.state,
+        ...(sameLabels(fields.labels, baseline.labels) ? {} : { labels: fields.labels }),
+      }),
       (updated) => {
         SavedIssueSignal.record(issueId, updated);
         forceLeave(ProjectPaths.issue(projectId, issueId));

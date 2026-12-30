@@ -20,6 +20,8 @@ describe('IssueFormHelper', () => {
     body: 'Steps',
     state: 'open',
     tab: 'write',
+    labels: [],
+    labelDraft: '',
     link: null,
     fieldErrors: {},
     formError: null,
@@ -29,7 +31,8 @@ describe('IssueFormHelper', () => {
   });
   const treeOf = (overrides) => IssueFormHelper.render(state(overrides), handlers);
   const outputOf = (overrides) => renderedOutput(treeOf(overrides));
-  const buttons = (tree) => findElements(tree, (node) => node.type === 'button' && node.props.type !== 'tab' && node.props.role !== 'tab');
+  const buttons = (tree) => findElements(tree, (node) => node.type === 'button' && node.props.role !== 'tab'
+    && node.props.children !== 'Add');
 
   it('renders the creation form: Title and Body, no State, "Create issue" and Cancel', () => {
     const output = outputOf({ mode: 'new' });
@@ -47,6 +50,12 @@ describe('IssueFormHelper', () => {
     expect(output.containsElement('h1', 'Edit issue')).toBe(true);
     expect(output.contains('issue-state')).toBe(true);
     expect(output.contains('Save')).toBe(true);
+  });
+
+  it('has the Labels field on both forms', () => {
+    ['new', 'edit'].forEach((mode) => {
+      expect(outputOf({ mode, labels: ['bug'] }).contains('Remove label bug')).toBe(true);
+    });
   });
 
   it('wires submit and Cancel', () => {

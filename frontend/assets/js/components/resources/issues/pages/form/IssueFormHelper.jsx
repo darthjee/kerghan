@@ -1,6 +1,7 @@
 import ProjectFieldsHelper from '../../../projects/pages/common/ProjectFieldsHelper.jsx';
 import IssueChangedBanner from './IssueChangedBanner.jsx';
 import IssueFieldsHelper from './IssueFieldsHelper.jsx';
+import IssueLabelsFieldHelper from './IssueLabelsFieldHelper.jsx';
 
 /**
  * Render what the edit form tells about the issue's GitHub link, when it has one.
@@ -55,13 +56,15 @@ const IssueFormHelper = {
    * Render the form. The submit button is disabled while a call is in flight (U2) or a rate
    * limit runs.
    *
-   * @param {{mode: string, title: string, body: string, state: string, tab: string,
+   * @param {{mode: string, title: string, body: string, state: string, labels: Array<string>,
+   *   labelDraft: string, tab: string,
    *   link: (object|null), changed: (boolean|undefined), fieldErrors: object,
    *   formError: (object|null), submitting: boolean, countdown: {active: boolean, label:
    *   (string|null)}}} state - Form state; `mode` is `new` or `edit`; `changed` shows the U10
    *   banner.
    * @param {{onTitleChange: Function, onBodyChange: Function, onStateChange: Function,
    *   onTabChange: Function, onSubmit: Function, onCancel: Function,
+   *   onLabelDraftChange: Function, onLabelAdd: Function, onLabelRemove: Function,
    *   onDiscardAndReload: Function}} handlers - Event handlers.
    * @returns {React.ReactElement} The form.
    */
@@ -77,6 +80,7 @@ const IssueFormHelper = {
           {ProjectFieldsHelper.renderFormError(state.formError)}
           {IssueFieldsHelper.renderTitle(state, handlers)}
           {IssueFieldsHelper.renderBody(state, handlers)}
+          {IssueLabelsFieldHelper.render(state, handlers)}
           {renderState(state, handlers)}
           <button type="submit" className="btn btn-primary me-2" disabled={state.submitting || state.countdown.active}>
             {state.submitting ? <span className="spinner-border spinner-border-sm me-1" role="status" aria-label="Saving" /> : null}
