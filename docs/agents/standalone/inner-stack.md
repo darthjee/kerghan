@@ -174,8 +174,12 @@ docker exec <vault> docker volume rm <project>_mysql-data
   `*.json` to the backend, static files otherwise, no Navi, no `/admin`). No `rules/` folder is
   committed under `standalone/vault/tent/configuration/`: the image build copies
   `proxy/prod_configuration/rules/` into `/vault/tent/configuration/rules/`, so change the rules
-  there. The repo tree keeps only `configure.php`, which requires them, and the standalone
-  `locals.php` (no secrets).
+  there. The repo tree keeps only `configure.php`, which requires them, the standalone
+  `locals.php` (no secrets) and the `.configured` setup marker.
+- `.configured` (`{"method":"committed"}`, never parsed by Tent) tells Tent 2.0.0 that setup is
+  done, so its unauthenticated first-run wizard cannot open. It must stay committed: the
+  configuration is mounted read-only, so without it Tent logs a failed marker write on every
+  request.
 - The backend rule sets `connect_timeout: 2` / `timeout: 10`, as in production (see
   [Backend timeouts](../architecture/proxy.md#backend-timeouts)). When the backend is down or
   restarting, `*.json` routes answer an empty `502`. When it hangs past 10s, they answer `504`.
