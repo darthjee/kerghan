@@ -4,9 +4,23 @@ import { renderedOutput } from '../../../../../../support/renderedOutput.js';
 
 describe('DependencyPanelHelper', () => {
   const idle = { active: false, secondsLeft: 0, label: null };
-  const handlers = { onRetry: () => undefined, onRemove: () => undefined };
+  const handlers = {
+    onRetry: () => undefined,
+    onRemove: () => undefined,
+    onOpenAdd: () => undefined,
+    onCloseAdd: () => undefined,
+    onPick: () => undefined,
+    describePickError: () => undefined,
+  };
   const render = (overrides = {}) => renderedOutput(DependencyPanelHelper.render({
-    lists: { blockedBy: [], blocking: [] }, loadError: null, busy: false, error: null, countdown: idle, ...overrides,
+    issueId: ISSUE_ID,
+    lists: { blockedBy: [], blocking: [] },
+    loadError: null,
+    busy: false,
+    error: null,
+    adding: false,
+    countdown: idle,
+    ...overrides,
   }, handlers));
 
   it('shows the loading message before the lists arrive', () => {
@@ -89,6 +103,24 @@ describe('DependencyPanelHelper', () => {
     const output = render({ lists: { blockedBy: [buildDependency()], blocking: [] }, busy: true });
 
     expect(output.contains('disabled=""')).toBeTrue();
+  });
+
+  it('offers "Add a dependency" once the lists loaded', () => {
+    expect(render().containsElement('button', 'Add a dependency')).toBeTrue();
+    expect(render({ lists: null }).contains('Add a dependency')).toBeFalse();
+  });
+
+  it('shows the countdown on a disabled Add', () => {
+    const output = render({ countdown: { active: true, secondsLeft: 9, label: 'Try again in 9 s' } });
+
+    expect(output.containsElement('button', 'Try again in 9 s')).toBeTrue();
+  });
+
+  it('opens the picker in place of the button', () => {
+    const output = render({ adding: true });
+
+    expect(output.containsAttribute('aria-label', 'Search your issues')).toBeTrue();
+    expect(output.contains('Add a dependency')).toBeFalse();
   });
 
   it('shows a write error', () => {

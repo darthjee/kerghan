@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import useRateLimitCountdown from '../../../common/forms/hooks/useRateLimitCountdown.js';
 import useFocusReread from '../sync/useFocusReread.js';
+import describeAddError from './describeAddError.js';
 import DependencyPanelController from './DependencyPanelController.js';
 import DependencyPanelHelper from './DependencyPanelHelper.jsx';
 
@@ -19,8 +20,8 @@ export function buildDependencyLoadEffect(controller, load) {
 }
 
 /**
- * The "Blocked by" panel of the issue page: the issues blocking this one (removable) and the
- * ones it blocks (read-only).
+ * The "Blocked by" panel of the issue page: the issues blocking this one (removable), the ones
+ * it blocks (read-only), and the picker adding a blocker.
  *
  * @description Both lists are read on mount, on window focus (at most every 30 s) and when the
  * issue gains or loses its GitHub link, since each entry's `syncState` depends on it. It never
@@ -34,10 +35,12 @@ export default function DependencyPanel({ projectId, issue, onNotFound }) {
   const [loadError, setLoadError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const countdown = useRateLimitCountdown(error?.retryAfterSeconds);
+  const [retryAfter, setRetryAfter] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const countdown = useRateLimitCountdown(retryAfter);
 
   const controller = useMemo(() => new DependencyPanelController({
-    setLists, setLoadError, setBusy, setError, onNotFound,
+    setLists, setLoadError, setBusy, setError, setRetryAfter, onNotFound,
   }), [onNotFound]);
 
   const issueId = issue.id;
@@ -49,11 +52,15 @@ export default function DependencyPanel({ projectId, issue, onNotFound }) {
 
   return DependencyPanelHelper.render(
     {
-      lists, loadError, busy, error, countdown,
+      issueId, lists, loadError, busy, error, adding, countdown,
     },
     {
       onRetry: load,
       onRemove: (blockingIssueId) => controller.remove(projectId, issueId, blockingIssueId),
+      onOpenAdd: () => setAdding(true),
+      onCloseAdd: () => setAdding(false),
+      onPick: (picked) => controller.add(projectId, issueId, picked.id),
+      describePickError: describeAddError,
     },
   );
 }

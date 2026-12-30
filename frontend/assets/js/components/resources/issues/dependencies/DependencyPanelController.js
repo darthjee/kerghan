@@ -17,6 +17,8 @@ export default class DependencyPanelController {
 
   #setError;
 
+  #setRetryAfter;
+
   #onNotFound;
 
   #client;
@@ -33,19 +35,20 @@ export default class DependencyPanelController {
    * Create the controller.
    *
    * @param {{setLists: Function, setLoadError: Function, setBusy: Function,
-   *   setError: Function, onNotFound: Function}} handlers - Setters of the
-   *   `{blockedBy, blocking}` lists (`null` until loaded), of the load error text, of whether a
-   *   write is in flight and of the described write error, and the callback for a vanished
-   *   issue (`404`).
+   *   setError: Function, setRetryAfter: Function, onNotFound: Function}} handlers - Setters of
+   *   the `{blockedBy, blocking}` lists (`null` until loaded), of the load error text, of
+   *   whether a write is in flight, of the described Remove error and of the seconds a rate
+   *   limit asks to wait, and the callback for a vanished issue (`404`).
    * @param {typeof IssuesClient} [client] - Issues client override.
    */
   constructor({
-    setLists, setLoadError, setBusy, setError, onNotFound,
+    setLists, setLoadError, setBusy, setError, setRetryAfter, onNotFound,
   }, client = IssuesClient) {
     this.#setLists = setLists;
     this.#setLoadError = setLoadError;
     this.#setBusy = setBusy;
     this.#setError = setError;
+    this.#setRetryAfter = setRetryAfter;
     this.#onNotFound = onNotFound;
     this.#client = client;
   }
@@ -79,6 +82,32 @@ export default class DependencyPanelController {
       if (this.#isCurrent(requestId)) {
         this.#failLoad(error, key);
       }
+    }
+  }
+
+  /**
+   * Declare that the issue is blocked by another one.
+   *
+   * @description A duplicate or a `404` re-reads the lists. The failure is passed on, for the
+   * caller to show where the issue was picked.
+   * @param {string} projectId - The project's uuid.
+   * @param {string} issueId - The blocked issue's uuid.
+   * @param {string} blockingIssueId - The blocking issue's uuid.
+   * @returns {Promise<void>} Resolves once added; rejects with the call's error.
+   */
+  async add(projectId, issueId, blockingIssueId) {
+    if (this.#busy) {
+      return;
+    }
+
+    this.#start();
+
+    try {
+      this.#adopt(await this.#client.addBlockedBy(projectId, issueId, { blockingIssueId }));
+    } catch (error) {
+      await this.#failAdd(error, projectId, issueId);
+    } finally {
+      this.#finish();
     }
   }
 
@@ -119,6 +148,7 @@ export default class DependencyPanelController {
   #start() {
     this.#busy = true;
     this.#setError(null);
+    this.#setRetryAfter(null);
     this.#setBusy(true);
   }
 
@@ -157,6 +187,26 @@ export default class DependencyPanelController {
     }
   }
 
+  #noteRateLimit(error) {
+    if (ProjectErrorMessages.isRateLimit(error)) {
+      this.#setRetryAfter(error.retryAfterSeconds);
+    }
+  }
+
+  async #failAdd(error, projectId, issueId) {
+    if (this.#disposed) {
+      return;
+    }
+
+    this.#noteRateLimit(error);
+
+    if (error?.code === 'ISSUE_DEPENDENCY_ALREADY_EXISTS' || ProjectErrorMessages.isIssueNotFound(error)) {
+      await this.load(projectId, issueId);
+    }
+
+    throw error;
+  }
+
   async #failRemove(error, projectId, issueId, blockingIssueId) {
     if (this.#disposed) {
       return;
@@ -167,6 +217,7 @@ export default class DependencyPanelController {
       return;
     }
 
+    this.#noteRateLimit(error);
     this.#setError(ProjectErrorMessages.describe(error));
 
     if (ProjectErrorMessages.isIssueNotFound(error)) {

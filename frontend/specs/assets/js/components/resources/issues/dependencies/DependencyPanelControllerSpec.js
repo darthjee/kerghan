@@ -12,8 +12,10 @@ describe('DependencyPanelController', () => {
   const remove = () => controller.remove(PROJECT_ID, ISSUE_ID, OTHER_ISSUE_ID);
 
   beforeEach(() => {
-    state = { lists: null, loadError: null, busy: false, error: null };
-    client = jasmine.createSpyObj('client', ['blockedBy', 'blocking', 'removeBlockedBy']);
+    state = {
+      lists: null, loadError: null, busy: false, error: null, retryAfter: null,
+    };
+    client = jasmine.createSpyObj('client', ['blockedBy', 'blocking', 'addBlockedBy', 'removeBlockedBy']);
     client.blockedBy.and.resolveTo({ blockedBy: [buildDependency()] });
     client.blocking.and.resolveTo({ blocking: [] });
     client.removeBlockedBy.and.resolveTo({ blockedBy: [], blockedByCount: 0 });
@@ -23,6 +25,7 @@ describe('DependencyPanelController', () => {
       setLoadError: (value) => { state.loadError = value; },
       setBusy: (value) => { state.busy = value; },
       setError: (value) => { state.error = value; },
+      setRetryAfter: (value) => { state.retryAfter = value; },
       onNotFound,
     }, client);
   });
@@ -105,6 +108,65 @@ describe('DependencyPanelController', () => {
     });
   });
 
+  describe('#add', () => {
+    const add = () => controller.add(PROJECT_ID, ISSUE_ID, OTHER_ISSUE_ID);
+    const added = buildDependency({}, { title: 'Added' });
+
+    beforeEach(async () => {
+      client.addBlockedBy.and.resolveTo({ blockedBy: [added], blockedByCount: 1 });
+      await load();
+    });
+
+    it('adopts the answered list without a second read', async () => {
+      await add();
+
+      expect(client.addBlockedBy).toHaveBeenCalledOnceWith(PROJECT_ID, ISSUE_ID, { blockingIssueId: OTHER_ISSUE_ID });
+      expect(state.lists.blockedBy).toEqual([added]);
+      expect(client.blockedBy).toHaveBeenCalledTimes(1);
+      expect(state.busy).toBeFalse();
+    });
+
+    it('shares the one write at a time with Remove', async () => {
+      const first = add();
+
+      await remove();
+      await first;
+
+      expect(client.removeBlockedBy).not.toHaveBeenCalled();
+    });
+
+    ['ISSUE_DEPENDENCY_ALREADY_EXISTS', 'NOT_FOUND'].forEach((code) => {
+      it(`re-reads the lists and passes on ${code}`, async () => {
+        const error = refused(code === 'NOT_FOUND' ? 404 : 409, code);
+
+        client.addBlockedBy.and.rejectWith(error);
+
+        await expectAsync(add()).toBeRejectedWith(error);
+        expect(client.blockedBy).toHaveBeenCalledTimes(2);
+        expect(state.busy).toBeFalse();
+        expect(state.error).toBeNull();
+      });
+    });
+
+    it('records a rate limit and passes it on without re-reading', async () => {
+      client.addBlockedBy.and.rejectWith(new ApiError(429, 'Slow', 'ISSUE_EDIT_RATE_LIMITED', undefined, 5, 9));
+
+      await expectAsync(add()).toBeRejected();
+      expect(state.retryAfter).toBe(9);
+      expect(client.blockedBy).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores a failure after dispose', async () => {
+      client.addBlockedBy.and.rejectWith(refused(409, 'ISSUE_DEPENDENCY_ALREADY_EXISTS'));
+      const pending = add();
+
+      controller.dispose();
+
+      await expectAsync(pending).toBeResolved();
+      expect(client.blockedBy).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('#remove', () => {
     beforeEach(async () => {
       await load();
@@ -156,6 +218,7 @@ describe('DependencyPanelController', () => {
       await remove();
 
       expect(state.error).toEqual({ message: 'Slow', retryAfterSeconds: 9 });
+      expect(state.retryAfter).toBe(9);
       expect(state.lists.blockedBy.length).toBe(1);
     });
 

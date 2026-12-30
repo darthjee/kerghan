@@ -1,4 +1,5 @@
 import DescribedError from '../../projects/DescribedError.jsx';
+import IssuePicker from '../picker/IssuePicker.jsx';
 import DependencyRow from './DependencyRow.jsx';
 
 /**
@@ -111,16 +112,57 @@ function renderError(error) {
 }
 
 /**
+ * Render the "Add a dependency" button, or the picker once it was opened. Nothing is offered
+ * until the lists loaded, since they decide what the picker leaves out.
+ *
+ * @param {object} state - Panel state.
+ * @param {object} handlers - Event handlers.
+ * @returns {React.ReactElement|null} The button, the picker, or `null`.
+ */
+function renderAdd(state, handlers) {
+  if (!state.lists) {
+    return null;
+  }
+
+  if (!state.adding) {
+    return (
+      <div className="mt-2">
+        <button
+          type="button"
+          className="btn btn-outline-primary btn-sm"
+          disabled={state.busy || state.countdown.active}
+          onClick={handlers.onOpenAdd}
+        >
+          {state.countdown.active ? state.countdown.label : 'Add a dependency'}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <IssuePicker
+      excludedIds={[state.issueId, ...state.lists.blockedBy.map((entry) => entry.issue.id)]}
+      onPick={handlers.onPick}
+      describePickError={handlers.describePickError}
+      onClose={handlers.onCloseAdd}
+      disabled={state.busy}
+      countdown={state.countdown}
+    />
+  );
+}
+
+/**
  * Rendering helper of the dependency panel.
  */
 const DependencyPanelHelper = {
   /**
    * Render the panel.
    *
-   * @param {{lists: ({blockedBy: Array<object>, blocking: Array<object>}|null),
-   *   loadError: (string|null), busy: boolean, error: (object|null),
+   * @param {{issueId: string, lists: ({blockedBy: Array<object>, blocking: Array<object>}|null),
+   *   loadError: (string|null), busy: boolean, error: (object|null), adding: boolean,
    *   countdown: {active: boolean, label: (string|null)}}} state - Panel state.
-   * @param {{onRetry: Function, onRemove: Function}} handlers - Event handlers.
+   * @param {{onRetry: Function, onRemove: Function, onOpenAdd: Function, onCloseAdd: Function,
+   *   onPick: Function, describePickError: Function}} handlers - Event handlers.
    * @returns {React.ReactElement} The panel.
    */
   render(state, handlers) {
@@ -128,6 +170,7 @@ const DependencyPanelHelper = {
       <section className="card card-body mt-3" aria-label="Dependencies">
         {state.lists ? renderLists(state, handlers) : renderPending(state, handlers)}
         {renderError(state.error)}
+        {renderAdd(state, handlers)}
       </section>
     );
   },
