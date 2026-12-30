@@ -7,10 +7,9 @@ A self-contained `DependencyPanel` under `components/resources/issues/dependenci
 (component, controller, rendering helper), rendered after the link panel.
 
 ## Context
-The routes of #744 are live. The picker also needs `issues/search.json` (#755), so implement this only after
-#755 is merged.
-Spec: [Issue dependencies ("blocked by")](../../specs/issue-dependencies/specs.md)
-Spec revision: `sha256:4d2eb493da6d446a4264c2c8479ce9a5d54627a9b6b14d2976fe41bbf38e2c85`
+The routes of #744 are live. The picker also needs `issues/search.json` (#755), which is merged.
+Spec: [Issue dependencies ("blocked by")](docs/agents/specs/issue-dependencies/specs.md)
+Spec revision: `sha256:ae57a6724cb9a5f585bc78f7dfd3aee3f9a2bee9f16ca0acbb6e0df2dee6cd2f`
 The spec wins on technical detail; the issue on scope.
 
 ## Steps
@@ -27,6 +26,6 @@ The spec wins on technical detail; the issue on scope.
 ## Notes
 - The route docs say "array", but the backend wraps it: `{ blockedBy }`, `{ blocking }`, and add/remove
   `{ blockedBy, blockedByCount }`. Follow the code.
-- #755's response is not built yet; the expected shape is in step 01. Check it against the merged code.
+- #755 is merged; check step 01's response shape against the code.
 - The hub's frontend intro mentions a list badge; its detailed section and the issue say none. Add none.
 - Specs mirror the source paths under `frontend/specs/`; JSDoc on public code; files at most 300 lines.
