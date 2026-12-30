@@ -1,4 +1,5 @@
 import IssueBody from '../../body/IssueBody.jsx';
+import DependencyPanel from '../../dependencies/DependencyPanel.jsx';
 import IssueLoadViewHelper from '../common/IssueLoadViewHelper.jsx';
 import IssueActions from './IssueActions.jsx';
 import IssueHeaderHelper from './IssueHeaderHelper.jsx';
@@ -6,7 +7,7 @@ import IssueLinkPanelSlotHelper from './IssueLinkPanelSlotHelper.jsx';
 
 /**
  * Rendering helper of the issue page: composes the header, the link-panel slot, the
- * body and the actions.
+ * dependency panel, the body and the actions.
  */
 const IssuePageHelper = {
   /**
@@ -24,6 +25,7 @@ const IssuePageHelper = {
       <div className="container mt-4">
         {IssueHeaderHelper.render(project, issue)}
         {IssueLinkPanelSlotHelper.render(project, issue, handlers)}
+        <DependencyPanel key={issue.id} projectId={project.id} issue={issue} onNotFound={handlers.onNotFound} />
         <IssueBody body={issue.body} />
         <IssueActions
           projectId={project.id}
