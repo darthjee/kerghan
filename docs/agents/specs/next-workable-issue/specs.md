@@ -81,14 +81,14 @@ Claim renewal goes beyond #746, which names only claim and release.
 | `labels.md`: GitHub sync | `docs/agents/modules/issues/sync.md` and `docs/agents/modules/issues/github-link.md` |
 | `labels.md`: Editing API | `docs/agents/backend/routes/issues/issues.md` |
 | `labels.md`: Limits and errors | `docs/agents/backend/routes/issues/errors-and-validation.md` |
-| `labels.md`: Access, credentials, rate limits and logging | `docs/agents/modules/issues/security.md` and `docs/agents/modules/integrations/github-service/issues.md` (writer operations) |
+| `labels.md`: Access and logging | `docs/agents/modules/issues/security.md` and `docs/agents/modules/integrations/github-service/issues.md` (writer operations) |
 | `labels.md`: Open questions | `drop` (answered by the enhancement before the spec is ready) |
 | `labels.md`: Required tests | `docs/agents/modules/issues/required-tests.md` |
 | `sub-issues.md`: Relationship | `docs/agents/modules/issues/data-model.md` |
 | `sub-issues.md`: `epic` filter | `docs/agents/backend/routes/issues/next-issue.md` (new page) |
 | `sub-issues.md`: GitHub sync | `docs/agents/modules/issues/sync.md` and `docs/agents/modules/integrations/github-service/issues.md` (operations) |
-| `sub-issues.md`: API | `docs/agents/backend/routes/issues/issues.md` and `docs/agents/backend/routes/issues/errors-and-validation.md` (codes) |
-| `sub-issues.md`: Access, credentials, rate limits and logging | `docs/agents/modules/issues/security.md` |
+| `sub-issues.md`: API | `docs/agents/backend/routes/issues/sub-issues.md` and `docs/agents/backend/routes/issues/errors-and-validation.md` (codes) |
+| `sub-issues.md`: Access and logging | `docs/agents/modules/issues/security.md` |
 | `sub-issues.md`: Open questions | `drop` (answered by the enhancement before the spec is ready) |
 | `sub-issues.md`: Required tests | `docs/agents/modules/issues/required-tests.md` |
 | `import.md`: Routes | `docs/agents/backend/routes/issues/github-link.md` and `docs/agents/backend/routes/issues/errors-and-validation.md` (codes) |
@@ -97,12 +97,12 @@ Claim renewal goes beyond #746, which names only claim and release.
 | `import.md`: Import rules, Unlink all | `docs/agents/modules/issues/github-link.md` |
 | `import.md`: Relationship data of imported issues, Project refresh | `docs/agents/modules/issues/sync.md` (triggers) |
 | `import.md`: Unlinked issues | `docs/agents/modules/issues/data-model.md` (skip table) and `docs/agents/modules/issues/github-link.md` (unlinking) |
-| `import.md`: Access, credentials, rate limits and logging | `docs/agents/modules/issues/security.md` and `docs/agents/modules/integrations/github-service/issues.md` (listing operation) |
+| `import.md`: Access and logging | `docs/agents/modules/issues/security.md` and `docs/agents/modules/integrations/github-service/issues.md` (listing operation) |
 | `import.md`: Open questions | `drop` (answered by the enhancement before the spec is ready) |
 | `import.md`: Required tests | `docs/agents/modules/issues/required-tests.md` |
 | `next-issue.md`: Route, Filters and workable rule, Ordering, Response | `docs/agents/backend/routes/issues/next-issue.md` (new page) and `docs/agents/backend/routes/issues.md` (route list) |
 | `next-issue.md`: Claims | `docs/agents/modules/issues/data-model.md` and `docs/agents/backend/routes/issues/next-issue.md` |
-| `next-issue.md`: Access, credentials, rate limits and logging | `docs/agents/modules/issues/security.md` and `docs/agents/environment-variables/backend.md` (rate-limit variables) |
+| `next-issue.md`: Access and logging | `docs/agents/modules/issues/security.md` and `docs/agents/environment-variables/backend.md` (rate-limit variables) |
 | `next-issue.md`: Open questions | `drop` (answered by the enhancement before the spec is ready) |
 | `next-issue.md`: Required tests | `docs/agents/modules/issues/required-tests.md` |
 | `frontend.md` | `docs/agents/modules/issues/frontend.md` and `docs/agents/modules/issues/frontend/screens-and-flows.md` and `docs/agents/modules/issues/frontend/linking-and-sync.md` and `docs/agents/modules/issues/frontend/states.md` |

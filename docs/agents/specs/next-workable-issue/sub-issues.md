@@ -152,7 +152,7 @@ Set checks in this order:
 
 Remove answers `404 NOT_FOUND` first, then `409 ISSUE_PARENT_NOT_SET` when there is no parent.
 
-## Access, credentials, rate limits and logging
+## Access and logging
 
 - **Access:** the module's single access check on both issues.
 - **Credentials:** GitHub calls use the project owner's integration inside the Integrations module
