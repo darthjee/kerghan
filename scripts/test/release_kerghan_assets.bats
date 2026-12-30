@@ -147,3 +147,73 @@ write_digests_file() {
   [ "$status" -eq 1 ]
   assert_output_contains "Usage:"
 }
+
+# --- latest ---
+
+# mock_commands <tag...> - gh only logs its calls (and finds no release); git
+# lists those tags as the ones of origin.
+mock_commands() {
+  export GH_LOG="$TEST_ROOT/gh.log"
+  : >"$GH_LOG"
+  REMOTE_TAGS="$*"
+
+  gh() {
+    echo "gh $*" >>"$GH_LOG"
+    [ "$1 $2" != "release view" ]
+  }
+  git() {
+    local tag
+    for tag in $REMOTE_TAGS; do
+      printf 'abc123\trefs/tags/%s\n' "$tag"
+    done
+  }
+}
+
+LATEST="gh release edit 1.10.0 --repo darthjee/kerghan --latest"
+
+@test "a missing release is created with --latest=false" {
+  mock_commands
+  CIRCLE_TAG=1.10.0 run ensure_release
+  [ "$status" -eq 0 ]
+  grep -q '^gh release create 1.10.0 .* --latest=false$' "$GH_LOG"
+}
+
+@test "the highest tag is marked latest, comparing numerically" {
+  mock_commands 1.2.0 1.9.0 1.10.0 '1.10.0^{}' 2.0.0-rc1 base
+  CIRCLE_TAG=1.10.0 run mark_latest
+  [ "$status" -eq 0 ]
+  grep -qxF "$LATEST" "$GH_LOG"
+}
+
+@test "an older tag is not marked latest" {
+  mock_commands 1.10.0 1.10.1
+  CIRCLE_TAG=1.10.0 run mark_latest
+  [ "$status" -eq 0 ]
+  assert_output_contains "not the highest version (1.10.1)"
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "unreadable tags fail the job without marking latest" {
+  mock_commands
+  git() { return 128; }
+  CIRCLE_TAG=1.10.0 run mark_latest
+  [ "$status" -eq 1 ]
+  assert_output_contains "Could not read the version tags"
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "an empty tag list fails the job" {
+  mock_commands
+  CIRCLE_TAG=1.10.0 run mark_latest
+  [ "$status" -eq 1 ]
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "release marks latest only after the upload" {
+  mock_commands 1.2.3
+  stage() { :; }
+  CIRCLE_TAG=1.2.3 GITHUB_TOKEN=token run release
+  [ "$status" -eq 0 ]
+  [ "$(cut -d' ' -f1-3 "$GH_LOG" | tr '\n' ';')" = \
+    "gh release view;gh release create;gh release upload;gh release edit;" ]
+}

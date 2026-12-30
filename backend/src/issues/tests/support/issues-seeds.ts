@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { DataSource } from 'typeorm';
+import { labelKey } from '../../../core/label-key.js';
 import { seedIntegration, seedUser } from '../../../repositories/tests/support/two-user-baseline.js';
 import { IssueDependency } from '../../entities/issue-dependency.entity.js';
 import { IssueGithubLink } from '../../entities/issue-github-link.entity.js';
+import { IssueLabel } from '../../entities/issue-label.entity.js';
 import { IssuePendingWrite } from '../../entities/issue-pending-write.entity.js';
+import { IssueSubIssue } from '../../entities/issue-sub-issue.entity.js';
 import { Issue, type IssueState } from '../../entities/issue.entity.js';
 import { IssuesProject } from '../../entities/issues-project.entity.js';
 
@@ -111,6 +114,8 @@ export interface LinkSeed {
   githubUpdatedAt?: Date | null;
   /** The base snapshot (default: copied from the issue), for a link whose base differs from the issue. */
   base?: { title?: string; body?: string | null; state?: IssueState };
+  /** The base label snapshot (default `null`, the empty set). */
+  baseLabels?: string[] | null;
 }
 
 /**
@@ -134,6 +139,7 @@ export async function seedLink(ds: DataSource, seed: LinkSeed): Promise<{ id: nu
     baseTitle: base.title,
     baseBody: base.body,
     baseState: base.state,
+    baseLabels: seed.baseLabels ?? null,
     githubUpdatedAt: seed.githubUpdatedAt ?? null,
     lastSyncedAt: seed.lastSyncedAt ?? null,
     etag: seed.etag ?? null,
@@ -199,6 +205,19 @@ export async function seedDependency(ds: DataSource, seed: DependencySeed): Prom
   return { id: saved.id };
 }
 
+/**
+ * Inserts labels of an issue.
+ * @param ds - The data source.
+ * @param issueId - The internal id of the issue.
+ * @param names - The label names.
+ * @returns Resolves once inserted.
+ */
+export async function seedLabels(ds: DataSource, issueId: number, ...names: string[]): Promise<void> {
+  const repository = ds.getRepository(IssueLabel);
+
+  await repository.save(names.map((name) => repository.create({ issueId, name, nameKey: labelKey(name), createdAt: SEED_TIME })));
+}
+
 /** The intruder's ids, so a spec can assert that every one of his rows is untouched. */
 export interface Intruder {
   userId: number;
@@ -236,4 +255,32 @@ export async function seedIntruder(ds: DataSource): Promise<Intruder> {
     linkId: link.id,
     markerId: marker.id,
   };
+}
+
+/** What `seedSubIssue` can set; `parentIssueId` and `childIssueId` are required. */
+export interface SubIssueSeed {
+  parentIssueId: number;
+  childIssueId: number;
+  createdAt?: Date;
+  syncedAt?: Date | null;
+  syncFailedReason?: string | null;
+}
+
+/**
+ * Inserts a parent/sub-issue row.
+ * @param ds - The data source.
+ * @param seed - The pair and optional fields.
+ * @returns The row's internal id.
+ */
+export async function seedSubIssue(ds: DataSource, seed: SubIssueSeed): Promise<{ id: number }> {
+  const repository = ds.getRepository(IssueSubIssue);
+  const saved = await repository.save(repository.create({
+    parentIssueId: seed.parentIssueId,
+    childIssueId: seed.childIssueId,
+    createdAt: seed.createdAt ?? SEED_TIME,
+    syncedAt: seed.syncedAt ?? null,
+    syncFailedReason: seed.syncFailedReason ?? null,
+  }));
+
+  return { id: saved.id };
 }

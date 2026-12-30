@@ -1,22 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import type { IssueValues } from './github-values.js';
 import { IssueCandidates } from './issue-candidates.js';
 import { type DependencySyncResult, IssueDependencySync } from './issue-dependency-sync.js';
 import { IssueLinkStore } from './issue-link-store.js';
+import { IssueParentSync } from './issue-parent-sync.js';
 import { IssueRateLimitPauses } from './issue-rate-limit-pauses.js';
-import { type CommitPlan, IssueSyncCommit } from './issue-sync-commit.js';
+import { IssueSyncCommit } from './issue-sync-commit.js';
 import { type FailedAttempt, IssueSyncGithub, type Target } from './issue-sync-github.js';
-import { mergeFields } from './issue-sync-merge.js';
+import { IssueSyncPush, type Synced, type WriteFailure } from './issue-sync-push.js';
 import { IssueSyncReader, type SyncSubject } from './issue-sync-reader.js';
 import { IssueSyncStatus, type ReconcileOutcome, stopped } from './issue-sync-status.js';
-import { stampOf, wholeSeconds } from './timestamps.js';
+import { stampOf } from './timestamps.js';
 import { AccountHandleService } from '../auth/account-handle.service.js';
 import { Clock } from '../core/clock.js';
 import {
   IntegrationsGithubIssueWriter,
   IntegrationsGithubService,
-  type GithubIssueChanges,
   type GithubIssueRepo,
 } from '../integrations/integrations-github.public.js';
 import { RepositoriesService } from '../repositories/repositories.service.js';
@@ -25,14 +24,6 @@ export type { ReconcileOutcome, StopReason } from './issue-sync-status.js';
 
 /** One candidate integration's attempt: it ends in a commit, or in a failure. */
 type Attempt = Synced | FailedAttempt;
-
-/** A successful field sync, ready to commit, with what served it. */
-interface Synced {
-  kind: 'synced';
-  plan: CommitPlan;
-  repo: GithubIssueRepo;
-  integrationId: number;
-}
 
 /** What the guards hand to the walk. */
 interface Ready {
@@ -45,8 +36,8 @@ interface Ready {
 
 /**
  * The two-way sync of one link (`docs/agents/modules/issues/sync.md`): the guards, the candidate
- * walk with its credential fallback, the read of GitHub first, the per-field merge, the push and
- * the commit. It is the only injector of `IntegrationsGithubIssueWriter` (a static spec enforces
+ * walk with its credential fallback, the read of GitHub first, the merge and push (`IssueSyncPush`)
+ * and the commit. It is the only injector of `IntegrationsGithubIssueWriter` (a static spec enforces
  * it). It never receives or returns a credential: GitHub is reached through integration ids.
  * Logs carry the link id, the integration id and a result kind only.
  */
@@ -60,13 +51,15 @@ export class IssuesSyncService {
    * @param {AccountHandleService} accounts - Auth's approval check (guard 2).
    * @param {RepositoriesService} repositories - The repository's status and names.
    * @param {IssueSyncGithub} gh - The `GET`, rename, probe and failure classification.
-   * @param {IntegrationsGithubIssueWriter} writer - The one `PATCH`, plus the two dependency writes.
-   * @param {IntegrationsGithubService} github - `getBlockedBy`, the dependency pull's `GET`.
+   * @param {IntegrationsGithubIssueWriter} writer - The `PATCH` and the label, dependency and sub-issue writes.
+   * @param {IntegrationsGithubService} github - `getBlockedBy` and `getParentIssue`, the pulls' `GET`s.
    * @param {IssueDependencySync} dependencies - The dependency push/pull's DB-only half.
    * @param {IssueLinkStore} links - The link status writes.
    * @param {DataSource} dataSource - Opens the status transactions.
    * @param {Clock} clock - The time source.
    * @param {IssueSyncStatus} status - The `sync_failed` and rate-limit endings.
+   * @param {IssueSyncPush} push - The merge and the writes of one attempt.
+   * @param {IssueParentSync} parents - The parent push/pull's DB-only half.
    */
   constructor(
     private readonly reader: IssueSyncReader,
@@ -83,6 +76,8 @@ export class IssuesSyncService {
     private readonly dataSource: DataSource,
     private readonly clock: Clock,
     private readonly status: IssueSyncStatus,
+    private readonly push: IssueSyncPush,
+    private readonly parents: IssueParentSync,
   ) {}
 
   /**
@@ -195,20 +190,62 @@ export class IssuesSyncService {
   }
 
   /**
-   * The dependency sync of the blocked issue, then the field commit. The marker is kept while a
-   * dependency is still owed, so it survives a restart (`specs/issue-dependencies/sync.md#push-local-edge-github`).
+   * The dependency and parent syncs of the issue, then the commit, then the ending a failed write
+   * asks for. The marker is kept while a label, a dependency or a parent is still owed, so it survives a
+   * restart (`specs/issue-dependencies/sync.md#push-local-edge-github`).
    * @param {SyncSubject} subject - The snapshot.
-   * @param {Synced} synced - The field sync's result and what served it.
+   * @param {Synced} synced - The attempt's result and what served it.
    * @param {boolean} lastAttempt - The job's last try, shared with the field sync's budget.
    * @returns {Promise<ReconcileOutcome>} The outcome.
    */
   async #conclude(subject: SyncSubject, synced: Synced, lastAttempt: boolean): Promise<ReconcileOutcome> {
+    const { failure } = synced;
+    // After a failure that says GitHub or the credential cannot be used now, no further call is made.
+    const reachable = failure === null || failure.kind === 'refused' || failure.kind === 'transient';
+    const relations = reachable ? await this.#syncRelations(subject, synced, lastAttempt) : { kind: 'done' as const };
+    const partial = failure !== null;
+    const result = await this.commit.apply(subject, { ...synced.plan, partial, keepMarker: partial || relations.kind !== 'done' });
+
+    if (relations.kind === 'rate_limited') return this.status.pause(subject.linkId, synced.integrationId, relations.resetAt);
+    if (failure !== null) return this.#fail(subject, failure, lastAttempt);
+
+    return { kind: result === 'done' && relations.kind === 'retry' ? 'transient' : result };
+  }
+
+  /**
+   * The ending of an attempt whose writes stopped after what it sent was committed.
+   * @param {SyncSubject} subject - The snapshot.
+   * @param {WriteFailure} failure - Why they stopped.
+   * @param {boolean} lastAttempt - The job's last try.
+   * @returns {Promise<ReconcileOutcome>} The outcome.
+   */
+  #fail(subject: SyncSubject, failure: WriteFailure, lastAttempt: boolean): Promise<ReconcileOutcome> {
+    return failure.kind === 'refused' || failure.kind === 'fallback'
+      ? this.status.fail(subject.linkId, failure.reason)
+      : this.#settle(subject, failure, lastAttempt);
+  }
+
+  /**
+   * Dependencies first, then the parent; a rate limit stops the later step. The parent calls are
+   * bound to the sub-issue's integration, and their writes address the parent.
+   * @param {SyncSubject} subject - The snapshot.
+   * @param {Synced} synced - The repository and integration that served the field sync.
+   * @param {boolean} lastAttempt - The job's last try.
+   * @returns {Promise<DependencySyncResult>} What is still owed by either.
+   */
+  async #syncRelations(subject: SyncSubject, synced: Synced, lastAttempt: boolean): Promise<DependencySyncResult> {
     const dependencies = await this.#syncDependencies(subject, synced, lastAttempt);
-    const result = await this.commit.apply(subject, { ...synced.plan, keepMarker: dependencies.kind !== 'done' });
 
-    if (dependencies.kind === 'rate_limited') return this.status.pause(subject.linkId, synced.integrationId, dependencies.resetAt);
+    if (dependencies.kind === 'rate_limited') return dependencies;
 
-    return { kind: result === 'done' && dependencies.kind === 'retry' ? 'transient' : result };
+    const as = [subject.userId, synced.integrationId] as const;
+    const parent = await this.parents.run(subject, {
+      get: () => this.github.getParentIssue(...as, synced.repo, subject.githubNumber),
+      add: (to, childId) => this.writer.addSubIssue(...as, to.repo, to.number, childId),
+      remove: (from, childId) => this.writer.removeSubIssue(...as, from.repo, from.number, childId),
+    }, lastAttempt);
+
+    return parent.kind === 'done' ? dependencies : parent;
   }
 
   /**
@@ -229,8 +266,8 @@ export class IssuesSyncService {
   }
 
   /**
-   * One candidate: the conditional `GET` (a `304` means GitHub equals the base), the per-field
-   * merge, and the `PATCH` when the diff is not empty.
+   * One candidate: the conditional `GET` (a `304` means GitHub equals the base), then the merge and
+   * the writes, bound here to the link's issue.
    * @param {Target} target - The snapshot, the repository and the integration.
    * @returns {Promise<Attempt>} The attempt's result.
    */
@@ -240,40 +277,20 @@ export class IssuesSyncService {
 
     if (read.kind !== 'read') return read;
 
-    const merge = mergeFields({
-      local: subject.local,
-      base: subject.base,
-      remote: read.remote,
-      localEditedAt: subject.marker?.updatedAt ?? subject.localUpdatedAt,
-      remoteUpdatedAt: read.remoteUpdatedAt,
-    });
-    const plan: CommitPlan = {
-      baseValues: { ...merge.push, ...merge.adopt },
-      pulled: merge.pull,
-      pushed: false,
-      githubUpdatedAt: read.githubUpdatedAt,
-      etag: read.etag,
+    const issue = [subject.userId, integrationId] as const;
+    const number = subject.githubNumber;
+    const logged = async <T extends { kind: string }>(operation: string, call: Promise<T>): Promise<T> => {
+      const result = await call;
+
+      this.gh.log(subject.linkId, integrationId, operation, result.kind);
+
+      return result;
     };
 
-    if (Object.keys(merge.push).length === 0) return { kind: 'synced', plan, repo: read.repo, integrationId };
-
-    const put = await this.writer.updateIssue(subject.userId, integrationId, read.repo, subject.githubNumber, changesOf(merge.push));
-    const pushTarget = { ...target, repo: read.repo };
-
-    this.gh.log(subject.linkId, integrationId, 'updateIssue', put.kind);
-
-    if (put.kind !== 'ok') return this.gh.classify(put, pushTarget);
-
-    const repo = await this.gh.follow(pushTarget, put.renamedTo);
-
-    return { kind: 'synced', plan: { ...plan, pushed: true, githubUpdatedAt: wholeSeconds(put.issue.updatedAt) }, repo, integrationId };
+    return this.push.run(target, read, {
+      update: (repo, changes) => logged('updateIssue', this.writer.updateIssue(...issue, repo, number, changes)),
+      addLabels: (repo, names) => logged('addLabels', this.writer.addLabels(...issue, repo, number, names)),
+      removeLabel: (repo, name) => logged('removeLabel', this.writer.removeLabel(...issue, repo, number, name)),
+    });
   }
-}
-
-/**
- * @param {Partial<IssueValues>} push - The fields to push.
- * @returns {GithubIssueChanges} The same fields, as the writer accepts them (never `state_reason`).
- */
-function changesOf(push: Partial<IssueValues>): GithubIssueChanges {
-  return { ...push };
 }

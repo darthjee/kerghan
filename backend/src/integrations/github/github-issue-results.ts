@@ -25,7 +25,22 @@ export interface GithubIssue {
   updatedAt: Date;
   /** `true` when GitHub's object has a `pull_request` member. */
   isPullRequest: boolean;
+  /** The label names: no two share a `labelKey`, and none is too long to store. */
+  labels: string[];
 }
+
+/** One entry of the open-issue listing. */
+export interface GithubOpenIssue extends GithubIssue {
+  /** Whether the entry hints at a parent or blockers, or lacks the fields that would tell. */
+  needsReconcile: boolean;
+}
+
+/** One page of a repository's open issues (`GET /repos/{owner}/{name}/issues`). */
+export type OpenIssuePageResult =
+  /** `ignored` counts the entries that could not be parsed. */
+  | { kind: 'ok'; issues: GithubOpenIssue[]; ignored: number; hasNext: boolean }
+  | IssueFailure
+  | RepoFailure;
 
 /** The only fields the writer may send. */
 export interface GithubIssueChanges {
@@ -73,6 +88,25 @@ export type DependencyFailure =
   | { kind: 'forbidden' }
   | { kind: 'unprocessable' };
 
+/** The failure kinds specific to the label writes. */
+export type LabelFailure =
+  | { kind: 'not_found' }
+  | { kind: 'gone' }
+  | { kind: 'forbidden' }
+  | { kind: 'unprocessable' };
+
+/** `addLabels`: `labels` are all the issue's label names after the write, as GitHub spells them. */
+export type AddLabelsResult =
+  | { kind: 'ok'; labels: string[] }
+  | LabelFailure
+  | RepoFailure;
+
+/** `removeLabel`. A `not_found` means the label is already off the issue. */
+export type RemoveLabelResult =
+  | { kind: 'ok' }
+  | LabelFailure
+  | RepoFailure;
+
 /** `getBlockedBy` (`GET /repos/{owner}/{name}/issues/{number}/dependencies/blocked_by`). */
 export type BlockedByResult =
   | { kind: 'ok'; blockingIds: number[] }
@@ -81,6 +115,18 @@ export type BlockedByResult =
 
 /** `addBlockedBy` / `removeBlockedBy` (the two dependency writes). */
 export type DependencyWriteResult =
+  | { kind: 'ok' }
+  | DependencyFailure
+  | RepoFailure;
+
+/** `getParentIssue` (`GET .../issues/{number}/parent`). A `not_found` means the issue has no parent. */
+export type ParentIssueResult =
+  | { kind: 'ok'; parentId: number }
+  | DependencyFailure
+  | RepoFailure;
+
+/** `addSubIssue` / `removeSubIssue` (the two sub-issue writes). */
+export type SubIssueWriteResult =
   | { kind: 'ok' }
   | DependencyFailure
   | RepoFailure;

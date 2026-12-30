@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { GithubSubIssueClientService } from './github-sub-issue-client.service.js';
 import { Clock, SystemClock } from '../core/clock.js';
 import { IntegrationCredentialLockout } from './entities/integration-credential-lockout.entity.js';
 import { IntegrationGithubAppState } from './entities/integration-github-app-state.entity.js';
@@ -16,6 +17,8 @@ import { GithubClientService } from './github-client.service.js';
 import { GithubDependencyClientService } from './github-dependency-client.service.js';
 import { GithubInstallationTokenCache } from './github-installation-token-cache.js';
 import { GithubIssueClientService } from './github-issue-client.service.js';
+import { GithubIssueListClientService } from './github-issue-list-client.service.js';
+import { GithubLabelClientService } from './github-label-client.service.js';
 import { GithubRepoClientService } from './github-repo-client.service.js';
 import { GithubUnauthenticatedBudget } from './github-unauthenticated-budget.js';
 import { IntegrationConnectionTestService } from './integration-connection-test.service.js';
@@ -114,7 +117,10 @@ import { PatStrategy } from './types/pat/pat.strategy.js';
     GithubClientService,
     GithubRepoClientService,
     GithubIssueClientService,
+    GithubIssueListClientService,
     GithubDependencyClientService,
+    GithubLabelClientService,
+    GithubSubIssueClientService,
     GithubInstallationTokenCache,
     GithubUnauthenticatedBudget,
     IntegrationLifecycleService,

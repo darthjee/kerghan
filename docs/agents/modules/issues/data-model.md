@@ -6,7 +6,7 @@ Part of the [Issues and Projects module](../issues.md).
 ## Overview and module layout
 
 - One `issues` module owns projects and issues, so the single access check, the soft-delete cascade and the sync live together (no separate `projects` module).
-- Five tables, named as Repositories does (main table named after the module, the others prefixed): `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes`, `issues_dependencies`.
+- Six tables, named as Repositories does (main table named after the module, the others prefixed): `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes`, `issues_dependencies`, `issues_sub_issues`.
 - Conventions: `int` auto-increment `id`; plain `int` `user_id` (logical FK to `auth_users.id`); explicit `varchar` lengths; `datetime` columns; index names `idx_<table>_<cols>`; timestamps from the injected `Clock` (never `NOW()` in SQL). All foreign keys are logical (no physical constraints), as in Repositories.
 - A project's repository is `repository_id`, a logical FK to `repositories.id`; the summary is read through Repositories' exported service, never a join.
 - Ownership is by user; issues derive access from their project ([security.md](security.md)).
@@ -105,6 +105,50 @@ See [the "blocked by" spec](../../specs/issue-dependencies/model.md) for the ful
 - Both issues must resolve to the caller's own project(s), not necessarily the same one.
 - No new field on `issues` or `issues_github_links`: purely additive, with `blockedByCount`/`blockingCount` computed from this table on every issue response.
 
+## `issues_sub_issues`
+
+See [the sub-issues spec](../../specs/next-workable-issue/sub-issues.md) for the full rules; summary:
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `int` auto-increment | Internal; never exposed. |
+| `parent_issue_id` | `int` | Logical FK to `issues.id`. |
+| `child_issue_id` | `int` | Logical FK to `issues.id`; unique (at most one parent). |
+| `created_at` | `datetime` | |
+| `synced_at` | `datetime NULL` | Set once GitHub confirmed the relationship; `NULL` while local-only or pending push. |
+| `sync_failed_reason` | `varchar(32) NULL` | `retries_exhausted`, `forbidden` or `validation_failed`; never changes the link's `status`. |
+
+Both issues are the same user's, from any project. Unlinking a side resets `synced_at` and `sync_failed_reason`; deleting an issue, project or user deletes the rows on either side.
+
+## `issues_imports`
+
+The state of a project's bulk import ([job](sync.md#bulk-import-job)), one row per project, overwritten by each new run.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `int` auto-increment | Internal; never exposed. |
+| `project_id` | `int` | Logical FK to `issues_projects.id`; unique. |
+| `state` | `varchar(16)` | `running`, `done` or `failed`. |
+| `imported`, `skipped` | `int`, default `0` | |
+| `cap_reached` | `tinyint`, default `0` | |
+| `failure_reason` | `varchar(32) NULL` | |
+| `retry_at` | `datetime NULL` | Set for `rate_limited`. |
+| `started_at`, `finished_at` | `datetime`, `datetime NULL` | `started_at` also identifies the run. |
+| `heartbeat_at` | `datetime` | Set at start, claim and each page. A `running` row older than the lease (5 minutes) reads as `failed` `interrupted`; nothing is written. |
+| `claimed_at` | `datetime NULL` | Set by the one job that takes the run. |
+
+## `issues_import_skips`
+
+The GitHub issues a project's bulk imports leave out because the user [unlinked](github-link.md#unlinking) them.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `int` auto-increment | Internal; never exposed. |
+| `project_id` | `int` | Logical FK to `issues_projects.id`. |
+| `github_issue_id` | `bigint` | GitHub's global issue id; unique with `project_id`. |
+
+A single import or attach of that GitHub issue into the project removes the record. Deleting the kept Kerghan issue does not.
+
 ## Indexes
 
 | Table | Index | Serves |
@@ -118,6 +162,10 @@ See [the "blocked by" spec](../../specs/issue-dependencies/model.md) for the ful
 | `issues_github_links` | unique (`issue_id`) | At most one link per issue; issue-to-link lookup; project cleanup. |
 | `issues_pending_writes` | unique (`link_id`) | One marker per link; marker lookup from a job. |
 | `issues_dependencies` | unique (`blocked_issue_id`, `blocking_issue_id`) (`idx_issues_dependencies_blocked_blocking`) | Duplicate-edge refusal; pair lookup for add/remove. |
+| `issues_sub_issues` | unique (`child_issue_id`) (`idx_issues_sub_issues_child`) | At most one parent; lookup by sub-issue. |
+| `issues_sub_issues` | (`parent_issue_id`) | Sub-issue listing and counts. |
+| `issues_imports` | unique (`project_id`) (`idx_issues_imports_project_id`) | One import state per project. |
+| `issues_import_skips` | unique (`project_id`, `github_issue_id`) (`idx_issues_import_skips_project_id_github_issue_id`) | One record per skip; lookup of a listing page's ids. |
 
 - The "live project" predicate is `deleted_token = 0` (not `deleted_at IS NULL`), so reads use the unique indexes.
 - Not added on purpose: a separate index on `issues_projects.user_id` (the unique indexes cover it), any index on the marker table (it holds only unsent changes), and one for "links by status" (the status is read per link, so none is needed). The issues listing sort is decided in [routes/issues.md](../../backend/routes/issues/issues.md#issues-listing).
@@ -125,7 +173,8 @@ See [the "blocked by" spec](../../specs/issue-dependencies/model.md) for the ful
 
 ## Cleanup
 
-- **Lock order.** Every multi-table write in the module locks projects, then issues, then dependency edges, then links, then markers, so cleanups never deadlock with a running job or a project deletion.
+- **Lock order.** Every multi-table write in the module locks projects, then issues, then dependency edges, then sub-issue rows, then links, then markers, so cleanups never deadlock with a running job or a project deletion. The import state and skip rows are written under the project row lock; the claim and the end of a run are single conditional statements.
+- **Import rows.** Project deletion and `user.deleted` also delete the project's `issues_imports` and `issues_import_skips` rows, in the same transaction.
 - **`user.deleted`** (an awaited event after the user-row delete commits; nothing emits it yet). The Issues module listens, as Repositories does. One transaction deletes the markers (through links), the links by `user_id`, the dependency edges (through the user's issues), the issues (through the user's projects) and the user's projects, including soft-deleted ones. A failure is logged at error level with safe fields (`userId`, error class) and never blocks the deletion; a future deletion path must retry the event or run an orphan sweep. Creating a project re-reads the user through Auth's export (`lockExistingUser`) in the same transaction, so no orphan is created for a user deleted a moment earlier. A job after the delete only updates or deletes guarded rows and never inserts.
 - **`integration.deleted`: no hook.** Nothing in the module stores an integration id; the owner's integrations are resolved at job time through the Integrations module. If none is usable the job follows the no-credential rule of [sync.md](sync.md#integration-selection) and the markers stay.
 - **Project deletion (soft project row, hard issues)**, one transaction in lock order: lock the project row; count the project's issues that have markers (the number the response reports, counted before the delete); delete the markers, the links, the dependency edges and the issues; clear `description` to `NULL`; set `deleted_at` and `deleted_token`. The project row stays as a tombstone, so the live-uniqueness indexes, the `404` and the no-op of queued jobs keep working; no restore and no purge in v1 ([security.md](security.md#project-deletion-removes-the-issues-at-once)).

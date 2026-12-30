@@ -9,7 +9,8 @@ use Tent\Tests\Support\RuleLoader;
  * Guards the repository layout that keeps a single copy of each shared rule
  * file, in proxy/prod_configuration/rules/ (issue #630): no copy may come
  * back in another configuration tree, and the wiring that makes dev and the
- * standalone image use the canonical files may not be dropped.
+ * standalone image use the canonical files may not be dropped. It also guards
+ * the files that keep Tent's first-run setup wizard closed (issue #784).
  *
  * The files are read under `$KERGHAN_REPO_ROOT` (default `/kerghan`). The
  * checks are deliberately text matches: docker-compose.yml and the Dockerfile
@@ -23,7 +24,13 @@ use Tent\Tests\Support\RuleLoader;
  */
 class SharedRulesLayoutTest extends TestCase
 {
-    private const CANONICAL_RULES = ['backend.php', 'frontend.php', 'probes.php', 'redirects.php'];
+    private const CANONICAL_RULES = [
+        'backend.php',
+        'frontend.php',
+        'probes.php',
+        'recovery_email.php',
+        'redirects.php',
+    ];
 
     private const STANDALONE_CONFIGURATION = 'standalone/vault/tent/configuration';
 
@@ -36,7 +43,7 @@ class SharedRulesLayoutTest extends TestCase
     private const RULES_COPY = 'COPY proxy/prod_configuration/rules/ /vault/tent/configuration/rules/';
 
     /**
-     * The four canonical rule files exist.
+     * The canonical rule files exist.
      */
     public function testCanonicalRuleFilesExist(): void
     {
@@ -46,6 +53,58 @@ class SharedRulesLayoutTest extends TestCase
                 "restore proxy/prod_configuration/rules/$rule: it is the single source of the rule"
             );
         }
+    }
+
+    /**
+     * Each tree ships its configure.php: without it (and configuration.json
+     * and .configured), Tent opens its unauthenticated setup wizard.
+     *
+     * @dataProvider configurationTreeProvider
+     */
+    public function testConfigurationTreeHasItsConfigureFile(string $tree): void
+    {
+        $this->assertFileExists(
+            $this->path("$tree/configure.php"),
+            "restore $tree/configure.php: without it Tent may open its setup wizard"
+        );
+    }
+
+    /**
+     * @return array<string, array{0: string}> `[configuration tree path]`.
+     */
+    public static function configurationTreeProvider(): array
+    {
+        return [
+            'dev' => ['proxy/dev_configuration'],
+            'prod' => ['proxy/prod_configuration'],
+            'standalone' => [self::STANDALONE_CONFIGURATION],
+        ];
+    }
+
+    /**
+     * Prod and standalone commit the setup marker, so the wizard stays closed
+     * even if configure.php goes missing. Dev's marker is written by Tent at
+     * runtime and is git-ignored, so it is not checked.
+     *
+     * @dataProvider committedMarkerProvider
+     */
+    public function testConfigurationTreeHasTheCommittedSetupMarker(string $tree): void
+    {
+        $this->assertFileExists(
+            $this->path("$tree/.configured"),
+            "restore $tree/.configured: it keeps Tent's setup wizard closed"
+        );
+    }
+
+    /**
+     * @return array<string, array{0: string}> `[configuration tree path]`.
+     */
+    public static function committedMarkerProvider(): array
+    {
+        return [
+            'prod' => ['proxy/prod_configuration'],
+            'standalone' => [self::STANDALONE_CONFIGURATION],
+        ];
     }
 
     /**
@@ -83,8 +142,8 @@ class SharedRulesLayoutTest extends TestCase
     }
 
     /**
-     * Dev loads its frontend rule, then the shared rules, with probes before
-     * backend and redirects last.
+     * Dev loads its frontend rule, then the shared rules, with probes and
+     * recovery_email before backend and redirects last.
      */
     public function testDevConfigurationLoadsTheSharedRulesInOrder(): void
     {
@@ -93,10 +152,41 @@ class SharedRulesLayoutTest extends TestCase
             [
                 "require_once __DIR__ . '/rules/frontend.php'",
                 "require_once __DIR__ . '/../shared_rules/probes.php'",
+                "require_once __DIR__ . '/../shared_rules/recovery_email.php'",
                 "require_once __DIR__ . '/../shared_rules/backend.php'",
                 "require_once __DIR__ . '/../shared_rules/redirects.php'",
             ]
         );
+    }
+
+    /**
+     * Prod and standalone load the rules from rules/, in the same order.
+     *
+     * @dataProvider configurationProvider
+     */
+    public function testConfigurationLoadsTheRulesInOrder(string $configuration): void
+    {
+        $this->assertContainsInOrder(
+            $configuration,
+            [
+                "require_once __DIR__ . '/rules/frontend.php'",
+                "require_once __DIR__ . '/rules/probes.php'",
+                "require_once __DIR__ . '/rules/recovery_email.php'",
+                "require_once __DIR__ . '/rules/backend.php'",
+                "require_once __DIR__ . '/rules/redirects.php'",
+            ]
+        );
+    }
+
+    /**
+     * @return array<string, array{0: string}> `[configure.php path]`.
+     */
+    public static function configurationProvider(): array
+    {
+        return [
+            'prod' => ['proxy/prod_configuration/configure.php'],
+            'standalone' => [self::STANDALONE_CONFIGURATION . '/configure.php'],
+        ];
     }
 
     /**

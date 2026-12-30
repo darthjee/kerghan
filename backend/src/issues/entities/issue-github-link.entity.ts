@@ -46,6 +46,10 @@ export class IssueGithubLink {
   @Column({ name: 'base_state', type: 'varchar', length: 16 })
     baseState!: string;
 
+  /** The label names as last synced; `NULL` is the empty set. */
+  @Column({ name: 'base_labels', type: 'json', nullable: true })
+    baseLabels!: string[] | null;
+
   @Column({ name: 'github_updated_at', type: 'datetime', nullable: true })
     githubUpdatedAt!: Date | null;
 

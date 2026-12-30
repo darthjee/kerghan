@@ -16,7 +16,8 @@ export type RepoOperation =
   | 'repository'
   | 'issue'
   | 'issue_probe'
-  | 'issue_update';
+  | 'issue_update'
+  | 'issue_list';
 
 /** What a non-`200` answer classifies as (`null` for a `200`, whose body is parsed next). */
 export type RepoClassification =

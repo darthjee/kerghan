@@ -21,17 +21,24 @@ export type {
   UnavailableReason,
 } from './github/github-repo-results.js';
 export type {
+  AddLabelsResult,
   BlockedByResult,
   DependencyFailure,
   DependencyWriteResult,
   GithubIssue,
   GithubIssueChanges,
   GithubIssueRepo,
+  GithubOpenIssue,
   IssueFailure,
   IssueProbeResult,
   IssueResult,
   IssueUpdateResult,
+  LabelFailure,
+  OpenIssuePageResult,
+  ParentIssueResult,
+  RemoveLabelResult,
   RenamedTo,
+  SubIssueWriteResult,
 } from './github/github-issue-results.js';
 export {
   ADD_WALK_MAX_CALLS,

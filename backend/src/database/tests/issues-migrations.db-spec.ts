@@ -4,12 +4,22 @@ import { IssuesCreateIssuesProjects20261120120027 } from '../migrations/20261120
 import { IssuesCreateIssues20261120120028 } from '../migrations/20261120120028-issues-create-issues.js';
 import { IssuesCreateIssuesGithubLinks20261120120029 } from '../migrations/20261120120029-issues-create-issues-github-links.js';
 import { IssuesCreateIssuesPendingWrites20261120120030 } from '../migrations/20261120120030-issues-create-issues-pending-writes.js';
+import { IssuesCreateIssuesLabels20261227120033 } from '../migrations/20261227120033-issues-create-issues-labels.js';
+import { IssuesCreateIssuesSubIssues20261227120034 } from '../migrations/20261227120034-issues-create-issues-sub-issues.js';
+import { IssuesCreateIssuesImports20261227120035 } from '../migrations/20261227120035-issues-create-issues-imports.js';
+import { IssuesCreateIssuesImportSkips20261227120036 } from '../migrations/20261227120036-issues-create-issues-import-skips.js';
+import { IssuesCreateIssuesClaims20261230120037 } from '../migrations/20261230120037-issues-create-issues-claims.js';
 
 const MIGRATIONS: Array<[string, MigrationInterface]> = [
   ['issues_projects', new IssuesCreateIssuesProjects20261120120027()],
   ['issues', new IssuesCreateIssues20261120120028()],
   ['issues_github_links', new IssuesCreateIssuesGithubLinks20261120120029()],
   ['issues_pending_writes', new IssuesCreateIssuesPendingWrites20261120120030()],
+  ['issues_labels', new IssuesCreateIssuesLabels20261227120033()],
+  ['issues_sub_issues', new IssuesCreateIssuesSubIssues20261227120034()],
+  ['issues_imports', new IssuesCreateIssuesImports20261227120035()],
+  ['issues_import_skips', new IssuesCreateIssuesImportSkips20261227120036()],
+  ['issues_claims', new IssuesCreateIssuesClaims20261230120037()],
 ];
 
 async function indexesOf(table: string): Promise<Array<{ name: string; unique: boolean; columns: string }>> {
@@ -37,7 +47,7 @@ async function tableExists(table: string): Promise<boolean> {
 }
 
 describe('Issues migrations (real MySQL)', () => {
-  it('create the four tables with their indexes', async () => {
+  it('create the tables with their indexes', async () => {
     expect(await indexesOf('issues_projects')).toEqual([
       { name: 'idx_issues_projects_user_id_name_deleted_token', unique: true, columns: 'user_id,name,deleted_token' },
       {
@@ -60,6 +70,24 @@ describe('Issues migrations (real MySQL)', () => {
     ]);
     expect(await indexesOf('issues_pending_writes')).toEqual([
       { name: 'idx_issues_pending_writes_link_id', unique: true, columns: 'link_id' },
+      { name: 'PRIMARY', unique: true, columns: 'id' },
+    ]);
+    expect(await indexesOf('issues_sub_issues')).toEqual([
+      { name: 'idx_issues_sub_issues_child', unique: true, columns: 'child_issue_id' },
+      { name: 'idx_issues_sub_issues_parent', unique: false, columns: 'parent_issue_id' },
+      { name: 'PRIMARY', unique: true, columns: 'id' },
+    ]);
+    expect(await indexesOf('issues_imports')).toEqual([
+      { name: 'idx_issues_imports_project_id', unique: true, columns: 'project_id' },
+      { name: 'PRIMARY', unique: true, columns: 'id' },
+    ]);
+    expect(await indexesOf('issues_import_skips')).toEqual([
+      { name: 'idx_issues_import_skips_project_id_github_issue_id', unique: true, columns: 'project_id,github_issue_id' },
+      { name: 'PRIMARY', unique: true, columns: 'id' },
+    ]);
+    expect(await indexesOf('issues_claims')).toEqual([
+      { name: 'idx_issues_claims_issue_id', unique: true, columns: 'issue_id' },
+      { name: 'idx_issues_claims_uuid', unique: true, columns: 'uuid' },
       { name: 'PRIMARY', unique: true, columns: 'id' },
     ]);
   });

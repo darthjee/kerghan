@@ -81,13 +81,57 @@ describe('IssuesController validation (e2e)', () => {
     it('accepts 256 emoji as a title, trims it, keeps the body as it is and defaults the state', async () => {
       await post(CREATE, { title: ` ${EMOJI_256} `, body: '  keep  ' }).expect(201);
 
-      expect(ctx.issues.callsOf('create')[0].args).toEqual([PROJECT_ID, { title: EMOJI_256, body: '  keep  ', state: 'open' }]);
+      expect(ctx.issues.callsOf('create')[0].args).toEqual([PROJECT_ID, { title: EMOJI_256, body: '  keep  ', state: 'open', labels: [] }]);
     });
 
     it.each([['', null], [null, null], [' ', ' ']])('stores a body of %j as %j', async (body, expected) => {
       await post(CREATE, { title: 'x', body }).expect(201);
 
       expect((ctx.issues.callsOf('create')[0].args[1] as { body: unknown }).body).toBe(expected);
+    });
+  });
+
+  describe('labels on create and edit', () => {
+    const names = (count: number): string[] => Array.from({ length: count }, (_value, index) => `label-${index}`);
+
+    it.each([
+      ['null', null],
+      ['a string', 'bug'],
+      ['an object', { name: 'bug' }],
+      ['a numeric member', [1]],
+      ['a null member', [null]],
+      ['a list member', [['bug']]],
+      ['an object member', [{ name: 'bug' }]],
+      ['a blank name', ['   ']],
+      ['an empty name', ['']],
+      ['a 51 code point name', ['a'.repeat(51)]],
+      ['101 names', names(101)],
+      ['a single dot', ['.']],
+      ['two dots, padded', [' .. ']],
+      ['a lone surrogate', ['bad\ud800']],
+      ['exact duplicates', ['bug', 'bug']],
+      ['case duplicates', ['bug', ' BUG ']],
+      ['composed and decomposed duplicates', ['caf\u00e9', 'cafe\u0301']],
+    ])('rejects %s as labels', async (_label, labels) => {
+      await expectInvalid(CREATE, { title: 'x', labels });
+      await expectInvalid(EDIT, { labels });
+    });
+
+    it('never echoes a value in the message', async () => {
+      const response = await post(EDIT, { labels: ['secret-label', 'SECRET-LABEL'] });
+
+      expect(response.status).toBe(400);
+      expect(JSON.stringify(response.body).toLowerCase()).not.toContain('secret-label');
+    });
+
+    it('trims the names and accepts 100 of them, 50 emoji and accent variants', async () => {
+      await post(EDIT, { labels: [` ${'😀'.repeat(50)} `, 'cafe', 'café', 'a/b #?'] }).expect(200);
+      await post(EDIT, { labels: names(100) }).expect(200);
+      await post(EDIT, { labels: [] }).expect(200);
+
+      expect(ctx.issues.callsOf('edit').map((entry) => entry.args[2])).toEqual([
+        { labels: ['😀'.repeat(50), 'cafe', 'café', 'a/b #?'] }, { labels: names(100) }, { labels: [] },
+      ]);
     });
   });
 

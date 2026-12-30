@@ -29,6 +29,7 @@ describe('IssueSyncTriggersService', () => {
   let links: { findByIssue: jest.Mock; markLinked: jest.Mock; listSyncableByProject: jest.Mock };
   let markers: { findRevision: jest.Mock };
   let queue: { enqueue: jest.Mock };
+  let imports: { startForRefresh: jest.Mock };
   let service: IssueSyncTriggersService;
 
   beforeEach(() => {
@@ -40,11 +41,11 @@ describe('IssueSyncTriggersService', () => {
     };
     markers = { findRevision: jest.fn(async () => null) };
     queue = { enqueue: jest.fn() };
+    imports = { startForRefresh: jest.fn(async () => null) };
 
     const repositories = new FakeProjectRepositories().seed(7, { repositoryId: 30, githubId: 300 });
-    const presenter = { forIssues: jest.fn(async () => new Map()) };
+    const presenter = { present: jest.fn(async (row: { uuid: string }) => ({ id: row.uuid })) };
     const dataSource = { manager: {}, transaction: jest.fn(async (fn: (manager: object) => unknown) => fn({})) };
-    const dependencyCounts = { forIssue: jest.fn(async () => ({ blockedByCount: 0, blockingCount: 0 })) };
 
     service = new IssueSyncTriggersService(
       access as never,
@@ -55,7 +56,7 @@ describe('IssueSyncTriggersService', () => {
       queue,
       new FakeClock(NOW),
       dataSource as never,
-      dependencyCounts as never,
+      imports as never,
     );
   });
 
@@ -69,7 +70,8 @@ describe('IssueSyncTriggersService', () => {
 
     const result = await service.refreshProject(7, 'project-uuid');
 
-    expect(result).toEqual({ status: 202, body: { enqueued: 3, skippedFresh: 1 } });
+    expect(result).toEqual({ status: 202, body: { enqueued: 3, skippedFresh: 1, import: null } });
+    expect(imports.startForRefresh).toHaveBeenCalledWith(7, project);
     expect(queue.enqueue.mock.calls).toEqual([[1], [3], [4]]);
   });
 

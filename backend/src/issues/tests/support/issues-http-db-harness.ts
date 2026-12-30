@@ -33,8 +33,13 @@ import { RepositoriesService } from '../../../repositories/repositories.service.
 import { FakeWorkersService } from '../../../workers/tests/support/fake-workers.service.js';
 import { WorkersService } from '../../../workers/workers.service.js';
 import { ISSUES_ENTITIES } from '../../entities/index.js';
+import { IssueClaimsController } from '../../issue-claims.controller.js';
 import { IssueDependenciesController } from '../../issue-dependencies.controller.js';
+import { IssueImportsController } from '../../issue-imports.controller.js';
 import { IssueLinksController } from '../../issue-links.controller.js';
+import { IssueNextController } from '../../issue-next.controller.js';
+import { IssueSearchController } from '../../issue-search.controller.js';
+import { IssueSubIssuesController } from '../../issue-sub-issues.controller.js';
 import { IssuesController } from '../../issues.controller.js';
 import { ISSUES_PROVIDERS } from '../../issues.module.js';
 import { ProjectsController } from '../../projects.controller.js';
@@ -105,7 +110,11 @@ export async function buildIssuesHttpDbHarness(env: Record<string, string> = {})
       } as never),
       TypeOrmModule.forFeature([...ISSUES_ENTITIES, User]),
     ],
-    controllers: [ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController],
+    controllers: [
+      ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController,
+      IssueSubIssuesController, IssueSearchController,
+      IssueImportsController, IssueNextController, IssueClaimsController,
+    ],
     providers: [
       ...ISSUES_PROVIDERS,
       AccountHandleService,

@@ -31,7 +31,7 @@ export const MAIL_TEMPLATES = 'MAIL_TEMPLATES';
  * `mail.module.ts` and the `KERGHAN_EMAIL_METHOD` validation in
  * `mail.config.ts`, so the two lists never drift apart.
  */
-export const MAIL_METHOD_NAMES = ['native'] as const;
+export const MAIL_METHOD_NAMES = ['native', 'pidgey'] as const;
 
 /**
  * Union of the values in {@link MAIL_METHOD_NAMES}.

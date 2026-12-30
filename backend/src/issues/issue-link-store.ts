@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Not, type EntityManager } from 'typeorm';
+import { type EntityManager, In, Not } from 'typeorm';
 import { IssueGithubLink } from './entities/issue-github-link.entity.js';
 import type { IssueValues } from './github-values.js';
 import { IssueMarkers } from './issue-markers.js';
@@ -13,6 +13,8 @@ export interface NewLink {
   baseTitle: string;
   baseBody: string | null;
   baseState: string;
+  /** GitHub's label names, the base of the labels too (default none). */
+  baseLabels?: string[];
   githubUpdatedAt: Date;
   etag: string | null;
   /** The instant of `last_synced_at`, `created_at` and `updated_at` (whole seconds). */
@@ -26,7 +28,13 @@ export interface ExistingLink {
 }
 
 /** The reasons of a `sync_failed` link (`docs/agents/modules/issues/sync.md#retries-and-sync_failed`). */
-export type SyncFailureReason = 'retries_exhausted' | 'no_credential' | 'credential_invalid' | 'forbidden';
+export type SyncFailureReason =
+  | 'retries_exhausted'
+  | 'no_credential'
+  | 'credential_invalid'
+  | 'forbidden'
+  /** GitHub rejected a label write (`422`): no retry until the user removes the label. */
+  | 'validation_failed';
 
 /** The reasons of a `gone` link. */
 export type GoneReason = 'deleted' | 'moved';
@@ -35,6 +43,8 @@ export type GoneReason = 'deleted' | 'moved';
 export interface SyncWrite {
   /** The fields whose base snapshot takes a value (the pushed ones and, when applied, the pulled ones). */
   base: Partial<IssueValues>;
+  /** The label names as last synced; absent leaves `base_labels` as it is. */
+  baseLabels?: string[];
   /** The `PATCH` response's `updated_at`, or the `GET`'s when nothing was pushed (the stored one after a `304`). */
   githubUpdatedAt: Date | null;
   /** Stored from a `200` `GET`; `null` after a `PATCH`; the stored one again after a `304`. */
@@ -98,6 +108,23 @@ export class IssueLinkStore {
   }
 
   /**
+   * @param {EntityManager} manager - The manager to read through.
+   * @param {number} userId - The project owner.
+   * @param {number[]} githubIssueIds - GitHub's issue ids.
+   * @returns {Promise<Set<number>>} Those this user already linked, in any project.
+   */
+  async linkedAmong(manager: EntityManager, userId: number, githubIssueIds: number[]): Promise<Set<number>> {
+    if (githubIssueIds.length === 0) return new Set();
+
+    const rows = await manager.getRepository(IssueGithubLink).find({
+      select: { githubIssueId: true },
+      where: { userId, githubIssueId: In(githubIssueIds) },
+    });
+
+    return new Set(rows.map((row) => row.githubIssueId));
+  }
+
+  /**
    * Inserts a `linked` link with its base snapshot. A violation of a unique index surfaces as the
    * driver's duplicate-entry error, for the caller to classify.
    * @param {EntityManager} manager - The transaction's manager.
@@ -117,6 +144,7 @@ export class IssueLinkStore {
       baseTitle: values.baseTitle,
       baseBody: values.baseBody,
       baseState: values.baseState,
+      baseLabels: values.baseLabels === undefined || values.baseLabels.length === 0 ? null : values.baseLabels,
       githubUpdatedAt: values.githubUpdatedAt,
       lastSyncedAt: values.now,
       etag: values.etag,
@@ -167,6 +195,7 @@ export class IssueLinkStore {
         ...(write.base.title === undefined ? {} : { baseTitle: write.base.title }),
         ...('body' in write.base ? { baseBody: write.base.body ?? null } : {}),
         ...(write.base.state === undefined ? {} : { baseState: write.base.state }),
+        ...(write.baseLabels === undefined ? {} : { baseLabels: write.baseLabels.length === 0 ? null : write.baseLabels }),
         githubUpdatedAt: write.githubUpdatedAt,
         etag: write.etag,
         lastSyncedAt: write.now,

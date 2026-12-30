@@ -5,13 +5,15 @@ import {
   MAX_TITLE_CODE_POINTS,
   normalizeBody,
 } from './issue-fields.js';
+import { IsLabelSet, trimLabelNames } from './label-names.js';
 import { MaxCodePoints, MinCodePoints, trimString } from '../../core/code-points.validator.js';
 import type { IssueState } from '../entities/issue.entity.js';
 import type { EditIssueInput } from '../types/issues-api.types.js';
 
 /**
  * Request body for `POST /projects/:projectId/issues/:issueId/edit.json`: `title` and `state` are
- * optional (`null` rejected); `body` is optional, and `null` or `''` clears it.
+ * optional (`null` rejected); `body` is optional, and `null` or `''` clears it; `labels` is
+ * optional (`null` rejected) and replaces the whole set, `[]` removing every label.
  */
 export class EditIssueDto {
   @ValidateIf((_dto: EditIssueDto, value: unknown) => value !== undefined)
@@ -29,6 +31,11 @@ export class EditIssueDto {
   @ValidateIf((_dto: EditIssueDto, value: unknown) => value !== undefined)
   @IsIn(['open', 'closed'])
     state?: IssueState;
+
+  @ValidateIf((_dto: EditIssueDto, value: unknown) => value !== undefined)
+  @Transform(trimLabelNames)
+  @IsLabelSet()
+    labels?: string[];
 }
 
 /**
@@ -41,5 +48,6 @@ export function toEditIssueInput(dto: EditIssueDto): EditIssueInput {
     ...(dto.title === undefined ? {} : { title: dto.title }),
     ...(dto.body === undefined ? {} : { body: normalizeBody(dto.body) }),
     ...(dto.state === undefined ? {} : { state: dto.state }),
+    ...(dto.labels === undefined ? {} : { labels: dto.labels }),
   };
 }

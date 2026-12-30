@@ -3,6 +3,9 @@
 # The current version is read from the client's KERGHAN_VERSION pin, and the
 # older/newer versions are derived from it, so a version bump
 # (scripts/bump_version.sh) needs no test changes.
+# A test about a feature gated on a fixed version (a FIRST_*_VERSION constant
+# of the client) must derive its versions from that constant, not from
+# OLDER_VERSION, which moves past the constant after a bump.
 # shellcheck disable=SC2034,SC2154 # KERGHAN etc. are used and $output set by the .bats files
 
 KERGHAN="$BATS_TEST_DIRNAME/../bin/kerghan"

@@ -115,6 +115,16 @@ describe('parseIssue', () => {
     expect(parseIssue(raw)?.body).toBeNull();
   });
 
+  it('reads label names, collapsing shared keys and dropping names too long to store', () => {
+    const labels = [{ name: 'Bug' }, 'docs', { name: 'BUG' }, { id: 1 }, { name: '' }, { name: 'a'.repeat(256) }, { name: '.' }];
+
+    expect(parseIssue({ ...rawIssue(githubIssue()), labels })?.labels).toEqual(['Bug', 'docs', '.']);
+  });
+
+  it.each([[undefined], [null], ['bug']])('is null when labels is %j', (labels) => {
+    expect(parseIssue({ ...rawIssue(githubIssue()), labels })).toBeNull();
+  });
+
   it('marks a pull request by its pull_request member (a falsy-looking one included)', () => {
     expect(parseIssue(rawIssue(githubPullRequest()))?.isPullRequest).toBe(true);
     expect(parseIssue({ ...rawIssue(githubIssue()), pull_request: null })?.isPullRequest).toBe(true);

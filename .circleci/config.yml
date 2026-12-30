@@ -273,7 +273,7 @@ jobs:
 
   proxy_extension_tests:
     docker:
-      - image: darthjee/tent-test:1.5.0@sha256:c48fd4265137b65401f9872d7ccd30ef7d594fb30eb3d181a48db0091d2cd066
+      - image: darthjee/tent-test:2.0.0@sha256:926f5f954644745c0a2b8de8e4cb93a119d801a256c845fdb95e13d9d27cb64f
     working_directory: /home/app/app
     steps:
       - checkout:
@@ -311,15 +311,16 @@ jobs:
   # the bash macOS ships (docs/agents/standalone/client-completion.md#bash-32). Runs on the
   # official bash:3.2 image (Alpine, bash 3.2.57 at /usr/local/bin/bash) and mirrors
   # dockerfiles/bats_bash32: bats-core v1.11.0 is installed from the upstream tag, never via
-  # `apk add bash`/`bats`, so 3.2 stays the only bash on PATH. git and openssh-client don't depend
-  # on Alpine's bash.
+  # `apk add bash`/`bats`, so 3.2 stays the only bash on PATH. git, openssh-client and jq don't
+  # depend on Alpine's bash. It also runs the release script suites of scripts/test (like the
+  # scripts_tests_bash32 service).
   standalone_tests_bash32:
     docker:
       - image: bash:3.2@sha256:2556c2da19c32c1614d318645c73a7bf64d38be21cf69e98e3ca51f053983719
     steps:
       - run:
           name: Install checkout dependencies
-          command: apk add --no-cache git openssh-client
+          command: apk add --no-cache git openssh-client jq
       - checkout
       - run:
           name: Install bats-core v1.11.0
@@ -336,6 +337,9 @@ jobs:
       - run:
           name: Tests
           command: KERGHAN_TEST_BASH32=1 bats standalone/test
+      - run:
+          name: Release script tests
+          command: bats scripts/test/release.bats scripts/test/bump_version.bats
 
   # bats suite for scripts/ (Render deploy: deploy.sh/render.sh, the image bump scripts,
   # bin/image.sh and both image release scripts), same bats/bats image as standalone_tests plus
@@ -494,7 +498,7 @@ jobs:
   # temp dir — staged, not yet swapped live (see the `release` job below).
   upload_proxy_files:
     docker:
-      - image: darthjee/tent:1.5.0@sha256:950c80de62804156a1299fb2aa52256143c77b78b9e4926c38d0dadb518119bc
+      - image: darthjee/tent:2.0.0@sha256:0f1dce1da8f93b84a56cf4c94189fa647d14c8aa36d44acf44615249882a52de
     working_directory: /home/app/app
     steps:
       - checkout
@@ -510,7 +514,7 @@ jobs:
   # end) so the atomic swap doesn't wipe them.
   copy_proxy_configuration:
     docker:
-      - image: darthjee/tent:1.5.0@sha256:950c80de62804156a1299fb2aa52256143c77b78b9e4926c38d0dadb518119bc
+      - image: darthjee/tent:2.0.0@sha256:0f1dce1da8f93b84a56cf4c94189fa647d14c8aa36d44acf44615249882a52de
     working_directory: /home/app/app
     steps:
       - checkout
@@ -530,7 +534,7 @@ jobs:
   # Uploads the Tent proxy extension, stripped of its test suite (not needed at runtime).
   upload_extension:
     docker:
-      - image: darthjee/tent:1.5.0@sha256:950c80de62804156a1299fb2aa52256143c77b78b9e4926c38d0dadb518119bc
+      - image: darthjee/tent:2.0.0@sha256:0f1dce1da8f93b84a56cf4c94189fa647d14c8aa36d44acf44615249882a52de
     working_directory: /home/app/app
     steps:
       - checkout

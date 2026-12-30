@@ -36,7 +36,7 @@ describe('Issue unlink (real MySQL)', () => {
     expect(response.body).toEqual({
       issue: {
         id: issue.uuid, title: 'Local', body: 'body', state: 'open', createdAt: before.createdAt.toISOString(),
-        updatedAt: before.updatedAt.toISOString(), link: null, blockedByCount: 0, blockingCount: 0,
+        updatedAt: before.updatedAt.toISOString(), link: null, blockedByCount: 0, blockingCount: 0, labels: [], parent: null, subIssueCount: 0, claim: null,
       },
       droppedUnsentChanges: false,
     });

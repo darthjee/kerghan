@@ -1,5 +1,6 @@
 import type request from 'supertest';
 import type { IntegrationType } from '../../integrations/integration-enums.js';
+import { ISSUES_IMPORT_JOB } from '../jobs/issues-import.job.js';
 import { ISSUES_RECONCILE_JOB } from '../jobs/issues-reconcile.job.js';
 import { FORBIDDEN_BODY_KEYS, keysOf } from './support/build-issues-test-app.js';
 import { expectNoCanary, serializeJobs, serializeLogs, serializeResponse } from './support/canary-assertions.js';
@@ -93,7 +94,15 @@ describe('Issues credential canary sweep (real MySQL)', () => {
   const resolve = (row: RouteRow, w: CanaryWorld): string => row.path.replace(PROJECT_ID, w.project.uuid).replace(ISSUE_ID, w.issue.uuid);
   const isLinked = (row: RouteRow): boolean => LINKED_ROUTES.some((suffix) => row.path.endsWith(suffix));
   const bodyOf = (row: RouteRow): Record<string, unknown> => (row.path.endsWith('from-repository.json') ? { repository: { githubId: 700 } } : row.body);
-  const send = (row: RouteRow, w: CanaryWorld, cookie = w.cookie, body = bodyOf(row)) => record(postAs(harness, resolve(row, w), cookie, body));
+  /** The bodies of the routes that document a public `projectId` (`RouteRow#allowProjectId`). */
+  const withProjectId = new WeakSet<request.Response>();
+  const send = async (row: RouteRow, w: CanaryWorld, cookie = w.cookie, body = bodyOf(row)) => {
+    const response = await record(postAs(harness, resolve(row, w), cookie, body));
+
+    if (row.allowProjectId) withProjectId.add(response);
+
+    return response;
+  };
 
   const remote = (title: string, updatedAt = '2026-06-01T11:00:00Z', etag = 'W/"g1"') => remoteIssue(
     { title, body: 'Local body', local: 'Local', now: harness.clock.now() }, title, updatedAt, etag,
@@ -240,7 +249,9 @@ describe('Issues credential canary sweep (real MySQL)', () => {
       const allowedInMeta = ['projectId', 'issueId'];
 
       for (const response of responses) {
-        const forbidden = FORBIDDEN_BODY_KEYS.filter((key) => !(response.status >= 400 && allowedInMeta.includes(key)));
+        const forbidden = FORBIDDEN_BODY_KEYS
+          .filter((key) => !(response.status >= 400 && allowedInMeta.includes(key)))
+          .filter((key) => !(withProjectId.has(response) && key === 'projectId'));
 
         expect(keysOf(response.body).filter((key) => forbidden.includes(key))).toEqual([]);
       }
@@ -256,12 +267,14 @@ describe('Issues credential canary sweep (real MySQL)', () => {
       expectNoCanary(jobs, canaries());
     });
 
-    it('enqueued only { linkId } with a positive integer, in every job of the sweep (job params allowlist)', () => {
+    it('enqueued only { linkId } (reconcile) or { projectId } (import), a positive integer, in every job (params allowlist)', () => {
       expect(enqueued.length).toBeGreaterThan(0);
       enqueued.forEach((entry) => {
-        expect(entry.name).toBe(ISSUES_RECONCILE_JOB);
-        expect(Object.keys(entry.params)).toEqual(['linkId']);
-        expect(Number.isInteger(entry.params.linkId) && (entry.params.linkId as number) > 0).toBe(true);
+        const key = entry.name === ISSUES_IMPORT_JOB ? 'projectId' : 'linkId';
+
+        expect([ISSUES_RECONCILE_JOB, ISSUES_IMPORT_JOB]).toContain(entry.name);
+        expect(Object.keys(entry.params)).toEqual([key]);
+        expect(Number.isInteger(entry.params[key]) && (entry.params[key] as number) > 0).toBe(true);
       });
     });
   });

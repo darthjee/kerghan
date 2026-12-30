@@ -1,6 +1,11 @@
 import type { DataSource, EntityManager } from 'typeorm';
 import type { LoggerService } from '../../core/logger.service.js';
+import { IssueClaimStore } from '../issue-claim-store.js';
 import type { IssueDependencyStore } from '../issue-dependency-store.js';
+import { IssueImportSkipStore } from '../issue-import-skip-store.js';
+import { IssueImportStore } from '../issue-import-store.js';
+import { IssueLabelStore } from '../issue-label-store.js';
+import { IssueSubIssueStore } from '../issue-sub-issue-store.js';
 import { IssuesEventsListener } from '../issues-events.listener.js';
 
 // The same subqueries `USER_ISSUE_IDS` builds in the real listener, duplicated here only for the double below.
@@ -30,13 +35,18 @@ function build(transaction: jest.Mock): { listener: IssuesEventsListener; error:
     { transaction } as unknown as DataSource,
     { error } as unknown as LoggerService,
     fakeDependencies(),
+    new IssueLabelStore({} as never),
+    new IssueSubIssueStore(),
+    new IssueImportStore(),
+    new IssueImportSkipStore(),
+    new IssueClaimStore({} as never, {} as never),
   );
 
   return { listener, error };
 }
 
 describe('IssuesEventsListener.onUserDeleted', () => {
-  it('locks projects, issues, dependencies, links, markers, then deletes children first, all scoped to the user', async () => {
+  it('locks projects, issues, dependencies, sub-issues, links, markers, then deletes children first, all scoped to the user', async () => {
     const query = jest.fn().mockResolvedValue([]);
     const transaction = jest.fn(async (work: (manager: EntityManager) => Promise<void>) => work({ query } as unknown as EntityManager));
     const { listener } = build(transaction);
@@ -46,11 +56,13 @@ describe('IssuesEventsListener.onUserDeleted', () => {
     const statements = query.mock.calls.map(([sql]) => String(sql));
 
     expect(statements.map((sql) => sql.match(/(?:FROM|DELETE FROM) (\w+)/)?.[1])).toEqual([
-      'issues_projects', 'issues', 'issues_dependencies', 'issues_github_links', 'issues_pending_writes',
-      'issues_pending_writes', 'issues_github_links', 'issues_dependencies', 'issues', 'issues_projects',
+      'issues_projects', 'issues', 'issues_dependencies', 'issues_sub_issues', 'issues_github_links', 'issues_pending_writes',
+      'issues_pending_writes', 'issues_github_links', 'issues_dependencies', 'issues_sub_issues', 'issues_labels', 'issues_claims',
+      'issues',
+      'issues_imports', 'issues_import_skips', 'issues_projects',
     ]);
-    expect(statements.slice(0, 5).every((sql) => sql.endsWith('FOR UPDATE'))).toBe(true);
-    expect(statements.slice(5).every((sql) => sql.startsWith('DELETE'))).toBe(true);
+    expect(statements.slice(0, 6).every((sql) => sql.endsWith('FOR UPDATE'))).toBe(true);
+    expect(statements.slice(6).every((sql) => sql.startsWith('DELETE'))).toBe(true);
     expect(query.mock.calls.every(([, params]) => (params as number[])[0] === 7)).toBe(true);
   });
 

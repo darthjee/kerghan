@@ -48,7 +48,7 @@ function routesOf(controller: Type): string[] {
     });
 }
 
-export type Service = 'projects' | 'issues' | 'links' | 'dependencies';
+export type Service = 'projects' | 'issues' | 'links' | 'dependencies' | 'subIssues' | 'search' | 'imports' | 'next' | 'claims';
 
 /** One row of the route table: every route of the Issues module (`docs/agents/modules/issues/testing.md#security-verification`). */
 export interface RouteRow {
@@ -63,10 +63,10 @@ export interface RouteRow {
   /** The service method behind the route, to make it fail inside the handler. */
   method: string;
   /**
-   * `true` for the dependency routes only, whose entry's `issue` sub-object documents the
-   * counterpart's public project uuid under the key `projectId` by design
-   * (`docs/agents/specs/issue-dependencies/api.md#dependency-object`) — exempts it from the
-   * blanket "no `projectId`/`project_id` anywhere" body check.
+   * `true` for the dependency routes, the sub-issue list and the cross-project search only, whose entries document an
+   * issue's public project uuid under the key `projectId` by design
+   * (`docs/agents/specs/issue-dependencies/api.md`) — exempts them from the blanket
+   * "no `projectId`/`project_id` anywhere" body check.
    */
   allowProjectId?: boolean;
 }
@@ -94,6 +94,8 @@ export const ROUTE_ROWS: RouteRow[] = [
   { service: 'links', path: issue('refresh.json'), body: {}, invalidBody: null, success: 202, method: 'refreshIssue' },
   { service: 'links', path: project('refresh.json'), body: {}, invalidBody: null, success: 202, method: 'refreshProject' },
   { service: 'links', path: issue('retry-sync.json'), body: {}, invalidBody: null, success: 202, method: 'retrySync' },
+  { service: 'imports', path: project('issues/import-open.json'), body: {}, invalidBody: null, success: 202, method: 'start' },
+  { service: 'imports', path: project('issues/import-open/status.json'), body: {}, invalidBody: null, success: 200, method: 'status' },
   { service: 'dependencies', path: issue('blocked-by.json'), body: {}, invalidBody: null, success: 200, method: 'listBlockedBy', allowProjectId: true },
   {
     service: 'dependencies', path: issue('blocked-by/add.json'), body: { blockingIssueId: ISSUE_ID },
@@ -104,5 +106,15 @@ export const ROUTE_ROWS: RouteRow[] = [
     invalidBody: { blockingIssueId: 'not-a-uuid' }, success: 200, method: 'remove', allowProjectId: true,
   },
   { service: 'dependencies', path: issue('blocking.json'), body: {}, invalidBody: null, success: 200, method: 'listBlocking', allowProjectId: true },
+  { service: 'subIssues', path: issue('sub-issues.json'), body: {}, invalidBody: null, success: 200, method: 'list', allowProjectId: true },
+  {
+    service: 'subIssues', path: issue('parent/set.json'), body: { parentIssueId: ISSUE_ID },
+    invalidBody: { parentIssueId: 'not-a-uuid' }, success: 200, method: 'set',
+  },
+  { service: 'subIssues', path: issue('parent/remove.json'), body: {}, invalidBody: null, success: 200, method: 'remove' },
+  { service: 'search', path: '/issues/search.json', body: {}, invalidBody: { page: 'x' }, success: 200, method: 'search', allowProjectId: true },
+  { service: 'next', path: '/issues/next.json', body: { repository: 'octo/repo' }, invalidBody: { repository: 5 }, success: 200, method: 'next' },
+  { service: 'claims', path: issue('release.json'), body: {}, invalidBody: { claimId: 'not-a-uuid' }, success: 200, method: 'release' },
+  { service: 'claims', path: issue('claim/renew.json'), body: { claimId: ISSUE_ID }, invalidBody: { claimId: 'not-a-uuid' }, success: 200, method: 'renew' },
 ];
 

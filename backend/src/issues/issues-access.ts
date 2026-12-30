@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, Repository, type SelectQueryBuilder } from 'typeorm';
 import { IssueGithubLink } from './entities/issue-github-link.entity.js';
 import { Issue } from './entities/issue.entity.js';
 import { IssuesProject } from './entities/issues-project.entity.js';
@@ -60,6 +60,21 @@ export class IssuesAccess {
   }
 
   /**
+   * Locks (`FOR UPDATE`) every live project of the user, by ascending id: the first lock of a write
+   * that must see the user's whole issue hierarchy still (a parent set or pulled).
+   * @param {number} userId - The owner.
+   * @param {EntityManager} manager - The transaction's manager.
+   * @returns {Promise<void>}
+   */
+  async lockLiveProjects(userId: number, manager: EntityManager): Promise<void> {
+    await manager.getRepository(IssuesProject).find({
+      where: { userId, deletedToken: 0 },
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    });
+  }
+
+  /**
    * Finds an issue by its public uuid, only inside the already resolved `project`.
    * @param {IssuesProject} project - The project returned by `findLiveProject`.
    * @param {string} issueUuid - The issue's public id.
@@ -88,6 +103,23 @@ export class IssuesAccess {
   }
 
   /**
+   * A query over every issue of the user's live projects: the one definition of that scope, joined
+   * as `issue` and `project`. Callers narrow it with `andWhere` only, since `where` would replace
+   * the owner predicate, and add their own selection, order and paging.
+   * @param {number} userId - The owner.
+   * @param {EntityManager} [manager] - The transaction manager to read through.
+   * @returns {SelectQueryBuilder<Issue>} The scoped builder.
+   */
+  ownIssuesQuery(userId: number, manager?: EntityManager): SelectQueryBuilder<Issue> {
+    const repository = manager ? manager.getRepository(Issue) : this.issues;
+
+    return repository.createQueryBuilder('issue')
+      .innerJoin(IssuesProject, 'project', 'project.id = issue.project_id')
+      .where('project.user_id = :userId', { userId })
+      .andWhere('project.deleted_token = 0');
+  }
+
+  /**
    * Finds an issue by its public uuid among any of the user's live projects, not necessarily the
    * one just resolved (used by a dependency's `blockingIssueId`, which may belong to a different
    * project of the same caller). A missing issue, a deleted project, and another user's issue all
@@ -99,12 +131,8 @@ export class IssuesAccess {
    * @throws {NotFoundException} `NOT_FOUND` when no live project of this user owns that issue.
    */
   async findOwnIssue(userId: number, issueUuid: string, manager?: EntityManager): Promise<Issue> {
-    const repository = manager ? manager.getRepository(Issue) : this.issues;
-    const issue = await repository.createQueryBuilder('issue')
-      .innerJoin(IssuesProject, 'project', 'project.id = issue.project_id')
-      .where('issue.uuid = :issueUuid', { issueUuid })
-      .andWhere('project.user_id = :userId', { userId })
-      .andWhere('project.deleted_token = 0')
+    const issue = await this.ownIssuesQuery(userId, manager)
+      .andWhere('issue.uuid = :issueUuid', { issueUuid })
       .getOne();
 
     if (!issue) {
@@ -123,13 +151,9 @@ export class IssuesAccess {
    * @returns {Promise<number | null>} The internal id, or `null`.
    */
   async findOwnIssueIdByGithubId(userId: number, githubIssueId: number, manager?: EntityManager): Promise<number | null> {
-    const repository = manager ? manager.getRepository(Issue) : this.issues;
-    const issue = await repository.createQueryBuilder('issue')
+    const issue = await this.ownIssuesQuery(userId, manager)
       .innerJoin(IssueGithubLink, 'link', 'link.issue_id = issue.id')
-      .innerJoin(IssuesProject, 'project', 'project.id = issue.project_id')
-      .where('link.github_issue_id = :githubIssueId', { githubIssueId })
-      .andWhere('project.user_id = :userId', { userId })
-      .andWhere('project.deleted_token = 0')
+      .andWhere('link.github_issue_id = :githubIssueId', { githubIssueId })
       .getOne();
 
     return issue?.id ?? null;

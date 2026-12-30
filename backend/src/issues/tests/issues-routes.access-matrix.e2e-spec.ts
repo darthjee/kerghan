@@ -43,7 +43,7 @@ describe('Issues routes access matrix (e2e)', () => {
     fake(row).failWith(row.method as never, error);
   };
   const send = (row: RouteRow, cookie?: string, body: Record<string, unknown> = row.body): request.Test => call(ctx.app, 'post', row.path, cookie).send(body);
-  const allCalls = () => [...ctx.projects.calls, ...ctx.issues.calls, ...ctx.links.calls, ...ctx.dependencies.calls];
+  const allCalls = () => [...ctx.projects.calls, ...ctx.issues.calls, ...ctx.links.calls, ...ctx.imports.calls, ...ctx.dependencies.calls, ...ctx.subIssues.calls, ...ctx.search.calls, ...ctx.next.calls, ...ctx.claims.calls];
 
   it('has a row for every route the Issues module registers (completeness)', () => {
     expect(registeredRoutes()).toEqual(MATRIX.map((row) => `POST ${row.path}`).sort());
@@ -103,7 +103,7 @@ describe('Issues routes access matrix (e2e)', () => {
     });
 
     it('sends X-Skip-Cache and Cache-Control: no-store on a validation error', async () => {
-      // A route with a DTO is sent a body it rejects; the others a malformed id (all but the three project-less routes take one).
+      // A route with a DTO is sent a body it rejects; the others a malformed id (every route without one has a DTO).
       const response = row.invalidBody
         ? await send(row, ctx.owner, row.invalidBody)
         : await call(ctx.app, 'post', row.path.replace(PROJECT_ID, 'not-a-uuid'), ctx.owner).send(row.body);

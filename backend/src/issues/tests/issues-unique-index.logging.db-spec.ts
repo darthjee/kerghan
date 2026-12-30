@@ -2,12 +2,17 @@ import type request from 'supertest';
 import { githubIssue, issue as issueCase } from '../../integrations/tests/support/github-builders.js';
 import {
   DEPENDENCY_PAIR_INDEX,
+  IMPORT_PROJECT_INDEX,
+  IMPORT_SKIP_INDEX,
   ISSUES_UNIQUE_INDEX_MAPPINGS,
+  LABEL_ISSUE_KEY_INDEX,
+  CLAIM_ISSUE_INDEX,
   LINK_ISSUE_INDEX,
   LINK_USER_GITHUB_ISSUE_INDEX,
   MARKER_LINK_INDEX,
   PROJECT_NAME_INDEX,
   PROJECT_REPOSITORY_INDEX,
+  SUB_ISSUE_CHILD_INDEX,
 } from '../duplicate-entry.js';
 import { expectNoCanary, serializeLogs } from './support/canary-assertions.js';
 import { buildCanaryWorld, CANARY_NUMBER, type CanaryContent, type CanaryWorld } from './support/canary-world.js';
@@ -22,6 +27,9 @@ import { linkIssue } from './support/sync-outcomes.js';
 const DUPLICATE = 'CANARYduplicateVALUE';
 const RUNS = [1, 2, 3];
 const LIMIT = 1000;
+
+/** Whether a route can provoke the index's duplicate. */
+const isProvocable = (index: string | undefined): boolean => !index?.endsWith('uuid');
 
 const statusOf = (response: request.Response): string => (response.status < 300 ? String(response.status) : String(response.body.error?.code ?? response.status));
 
@@ -57,10 +65,28 @@ describe('Issues unique-index duplicates are mapped and never logged (real MySQL
     ? call(w, `/projects/${w.project.uuid}/issues/import.json`, { number })
     : call(w, `/projects/${w.project.uuid}/issues/${issueUuid}/attach.json`, { number }));
   const edit = (w: CanaryWorld, title: string) => call(w, `/projects/${w.project.uuid}/issues/${w.issue.uuid}/edit.json`, { title });
+  const labels = (w: CanaryWorld, names: string[]) => call(w, `/projects/${w.project.uuid}/issues/${w.issue.uuid}/edit.json`, { labels: names });
   const create = (w: CanaryWorld, body: Record<string, unknown>) => call(w, '/projects/create.json', body);
+
+  const importOpen = (w: CanaryWorld) => call(w, `/projects/${w.project.uuid}/issues/import-open.json`);
+  const unlink = (w: CanaryWorld) => call(w, `/projects/${w.project.uuid}/issues/${w.issue.uuid}/unlink.json`);
+  /** Links the world's issue while its skip record already exists, so the unlink records it again. */
+  const linkAlreadySkipped = async (w: CanaryWorld): Promise<void> => {
+    await linkIssue(harness, w);
+    await harness.ds.query(
+      'INSERT INTO issues_import_skips (project_id, github_issue_id) SELECT ?, github_issue_id FROM issues_github_links WHERE issue_id = ?',
+      [w.project.id, w.issue.id],
+    );
+  };
+
+  const claimNext = (w: CanaryWorld) => call(w, '/issues/next.json', { repository: 'darthjee/kerghan', claim: {} });
 
   /** One row per unique index; the uuid indexes cannot be provoked (random v4 uuids). */
   const PROVOCATIONS: Record<string, Provocation> = {
+    [CLAIM_ISSUE_INDEX]: {
+      sequential: { run: async (w) => [await claimNext(w), await claimNext(w)].map(statusOf), expect: ['200', '200'] },
+      concurrent: { run: (w) => together([1, 2].map(() => () => claimNext(w))), expect: ['200', '200'] },
+    },
     [PROJECT_NAME_INDEX]: {
       sequential: {
         run: async (w) => {
@@ -122,6 +148,55 @@ describe('Issues unique-index duplicates are mapped and never logged (real MySQL
         expect: ['200', 'ISSUE_DEPENDENCY_ALREADY_EXISTS'],
       },
     },
+    [SUB_ISSUE_CHILD_INDEX]: {
+      sequential: {
+        run: async (w) => {
+          const parent = await seedIssue(harness.ds, w.project.id);
+          const set = (): request.Test => call(w, `/projects/${w.project.uuid}/issues/${w.issue.uuid}/parent/set.json`, { parentIssueId: parent.uuid });
+
+          return [await set(), await set()].map(statusOf);
+        },
+        expect: ['200', 'ISSUE_PARENT_ALREADY_SET'],
+      },
+      concurrent: {
+        run: async (w) => {
+          const parent = await seedIssue(harness.ds, w.project.id);
+          const set = (): request.Test => call(w, `/projects/${w.project.uuid}/issues/${w.issue.uuid}/parent/set.json`, { parentIssueId: parent.uuid });
+
+          return together([1, 2].map(() => set));
+        },
+        expect: ['200', 'ISSUE_PARENT_ALREADY_SET'],
+      },
+    },
+    [LABEL_ISSUE_KEY_INDEX]: {
+      sequential: {
+        run: async (w) => [await labels(w, [DUPLICATE]), await labels(w, [DUPLICATE.toLowerCase(), 'other'])].map(statusOf),
+        expect: ['200', '200'],
+      },
+      concurrent: { run: (w) => together([1, 2].map(() => () => labels(w, [DUPLICATE]))), expect: ['200', '200'] },
+    },
+    [IMPORT_PROJECT_INDEX]: {
+      sequential: { run: async (w) => [await importOpen(w), await importOpen(w)].map(statusOf), expect: ['202', '200'] },
+      concurrent: { run: (w) => together([1, 2].map(() => () => importOpen(w))), expect: ['200', '202'] },
+    },
+    [IMPORT_SKIP_INDEX]: {
+      sequential: {
+        run: async (w) => {
+          await linkAlreadySkipped(w);
+
+          return [await unlink(w), await unlink(w)].map(statusOf);
+        },
+        expect: ['200', 'ISSUE_NOT_LINKED'],
+      },
+      concurrent: {
+        run: async (w) => {
+          await linkAlreadySkipped(w);
+
+          return together([1, 2].map(() => () => unlink(w)));
+        },
+        expect: ['200', 'ISSUE_NOT_LINKED'],
+      },
+    },
     [MARKER_LINK_INDEX]: {
       sequential: {
         run: async (w) => {
@@ -150,10 +225,10 @@ describe('Issues unique-index duplicates are mapped and never logged (real MySQL
 
     expect(declared.length).toBeGreaterThan(0);
     expect(ISSUES_UNIQUE_INDEX_MAPPINGS.map((entry) => entry.index).sort()).toEqual(declared);
-    expect(Object.keys(PROVOCATIONS).sort()).toEqual(declared.filter((index) => !index.endsWith('uuid')));
+    expect(Object.keys(PROVOCATIONS).sort()).toEqual(declared.filter(isProvocable));
   });
 
-  describe.each(ISSUES_UNIQUE_INDEX_MAPPINGS.filter((entry) => !entry.index.endsWith('uuid')).map((entry) => [entry.index, entry.mappedBy] as const))('%s (%s)', (index) => {
+  describe.each(ISSUES_UNIQUE_INDEX_MAPPINGS.filter((entry) => isProvocable(entry.index)).map((entry) => [entry.index, entry.mappedBy] as const))('%s (%s)', (index) => {
     const provocation = PROVOCATIONS[index];
 
     /** Seeds the world and what GitHub holds: both issue numbers answer an issue with the duplicated values and its own id. */
@@ -213,6 +288,7 @@ describe('Issues unique-index duplicates are mapped and never logged (real MySQL
 
   it('documents the uuid indexes as unreachable: a random v4 uuid cannot be chosen by a request', () => {
     expect(ISSUES_UNIQUE_INDEX_MAPPINGS.filter((entry) => entry.index.endsWith('uuid')).map((entry) => entry.mappedBy)).toEqual([
+      'a random v4 uuid: no route can provoke it',
       'a random v4 uuid: no route can provoke it',
       'a random v4 uuid: no route can provoke it',
     ]);

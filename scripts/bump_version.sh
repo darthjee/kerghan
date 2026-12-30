@@ -10,6 +10,21 @@ CLI="$ROOT/standalone/bin/kerghan"
 INSTALLER="$ROOT/standalone/install.sh"
 RENDER_DOCKERFILE="$ROOT/dockerfiles/production_kerghan/Dockerfile"
 
+# replace_in_file <sed expression> <file> - in-place edit that works with BSD,
+# GNU and BusyBox sed (`sed -i` differs between them). The result is copied back
+# into the file, so its mode is kept.
+replace_in_file() {
+  local expression="$1"
+  local file="$2"
+  local tmp status=0
+
+  tmp="$(mktemp "${TMPDIR:-/tmp}/bump_version.XXXXXX")"
+  sed "$expression" "$file" >"$tmp" && cat "$tmp" >"$file" || status=$?
+  rm -f "$tmp"
+
+  return "$status"
+}
+
 # Extract current Next Release version from README
 current_next=$(grep -oE '\*\*Next Release:\*\* \[[0-9]+\.[0-9]+\.[0-9]+' "$README" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
 
@@ -33,28 +48,28 @@ echo "New version:  $new_version"
 echo "Next release: $next_release"
 
 # Update README Current Version line
-sed -i '' \
+replace_in_file \
   "s|\*\*Current Version:\*\* \[[0-9.]*\](https://github.com/darthjee/kerghan/releases/tag/[0-9.]*)|\*\*Current Version:\*\* [${new_version}](https://github.com/darthjee/kerghan/releases/tag/${new_version})|" \
   "$README"
 
 # Update README Next Release line
-sed -i '' \
+replace_in_file \
   "s|\*\*Next Release:\*\* \[[0-9.]*\](https://github.com/darthjee/kerghan/compare/[0-9.]*\.\.\.main)|\*\*Next Release:\*\* [${next_release}](https://github.com/darthjee/kerghan/compare/${new_version}...main)|" \
   "$README"
 
 # Update frontend/package.json version
-sed -i '' \
+replace_in_file \
   "s|\"version\": \"[0-9.]*\"|\"version\": \"${new_version}\"|" \
   "$FE_PACKAGE"
 
 # Update backend/package.json version
-sed -i '' \
+replace_in_file \
   "s|\"version\": \"[0-9.]*\"|\"version\": \"${new_version}\"|" \
   "$BE_PACKAGE"
 
 # Update the kerghan-standalone image version pinned in the client CLI
 if [ -f "$CLI" ]; then
-  sed -i '' \
+  replace_in_file \
     "s|^KERGHAN_VERSION=\"[0-9.]*\"|KERGHAN_VERSION=\"${new_version}\"|" \
     "$CLI"
 fi
@@ -62,14 +77,14 @@ fi
 # Update the client version pinned in the installer, so latest/download/install.sh
 # from release <v> installs client <v>
 if [ -f "$INSTALLER" ]; then
-  sed -i '' \
+  replace_in_file \
     "s|^KERGHAN_VERSION=\"[0-9.]*\"|KERGHAN_VERSION=\"${new_version}\"|" \
     "$INSTALLER"
 fi
 
 # Update the darthjee/kerghan image version Render deploys (the thin Render Dockerfile)
 if [ -f "$RENDER_DOCKERFILE" ]; then
-  sed -i '' \
+  replace_in_file \
     "s|^FROM darthjee/kerghan:[0-9.]*$|FROM darthjee/kerghan:${new_version}|" \
     "$RENDER_DOCKERFILE"
 fi

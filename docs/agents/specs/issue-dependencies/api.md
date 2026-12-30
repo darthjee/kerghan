@@ -1,6 +1,7 @@
 # Issue dependencies — API
 
-Part of [the hub](specs.md). Four new routes, nested under the existing issue routes, following the
+Part of [the hub](specs.md). Four new routes, nested under the existing issue routes, plus one
+[cross-project title search](#cross-project-title-search) for the picker, following the
 module's `POST` + verb-suffix `.json` convention and every other "Every route" rule
 ([routes/issues.md](../../backend/routes/issues.md#every-route)) unchanged: `JwtGuard`, `OriginGuard`,
 `user-scoped` cache class, `X-Skip-Cache`/`no-store` on every response, `ParseUUIDPipe` on path ids,
@@ -29,6 +30,24 @@ read-only — there is no `blocking/add.json`/`remove.json`, mirroring GitHub's 
 `blockingIssueId` (body, `add`/`remove`) is the **other** issue's public uuid — never an internal
 or GitHub id, per [Exposed identifiers](../../backend/routes/issues.md#exposed-identifiers) — and
 may belong to a different project of the same caller.
+
+## Cross-project title search
+
+```text
+POST /issues/search.json                                           (body: { search?, page?, perPage? })
+```
+
+Feeds the frontend's "Add a dependency" picker ([frontend.md](frontend.md#issue-page-the-blocked-by-panel)):
+a title search over the caller's own issues, open and closed, across every live project. It is the one
+issue route not nested under a project.
+
+- `search`, `page` and `perPage` take the validation and defaults of the issue listing (`search`
+  trimmed, at most 100 characters, case-insensitive literal LIKE-escaped substring of the title;
+  `page` 1; `perPage` 50, maximum 100). No `state` filter.
+- `200` `{ issues, pagination }`, each row `{ id, title, state, projectId, projectName }` (public
+  uuids only, never a body), ordered `created_at` desc then `id` desc. No match, a page past the end
+  or no projects answers an empty list.
+- No rate limit, like the other reads.
 
 ## Dependency object
 
@@ -78,7 +97,7 @@ bucket (weight 1 per call), the same bucket issue edits and bulk state already s
 
 ## Required tests
 
-- Route access matrix: the four new routes join `issues-routes.access-matrix.e2e-spec.ts`
+- Route access matrix: the new routes join `issues-routes.access-matrix.e2e-spec.ts`
   unchanged (401 without a session, `OriginGuard`, `X-Skip-Cache`, `user-scoped`, foreign/deleted
   project and issue answer `404`, malformed uuids answer `400`).
 - Every error code above, in the stated check order, including the two `404` cases sharing one

@@ -29,6 +29,11 @@ Every Required test is implemented on its tier, and no gap needs a product decis
 | GitHub link: gone, moved, E22, E1, E44, `sync_failed` exits | `issues-sync.service.github-answers.db-spec.ts`, `issues-sync.service.commit.db-spec.ts`, `issues-sync.service.sync-failed.db-spec.ts`, `issues-sync.race.db-spec.ts` | db, race |
 | GitHub link: rename and E65 redirect cases | Int. `github-issue-client.service.spec.ts`, `github-issue-redirect.spec.ts`, `github-issue-redirect.contract.spec.ts` | unit, contract |
 | GitHub link: link object and `stale` | `issue-link-presenter.spec.ts`, `issue-link-presenter.db-spec.ts` | unit, db |
+| [Bulk import](../../specs/next-workable-issue/import.md#required-tests): routes, refusals, `202`/`200`, one run under concurrency, rate-limit window, project refresh | `issues-import.routes.db-spec.ts` | db |
+| Bulk import: skips, cap, values, duplicate race, reconcile hints | `issues-import.run.db-spec.ts` | db |
+| Bulk import: job, guards, failure reasons, lease | `issues-import.job.spec.ts`, `issues-import.failures.db-spec.ts`, `issue-import-failures.spec.ts`, `issue-import-view.spec.ts` | unit, db |
+| Bulk import: unlink records and cascades | `issue-import-skips.db-spec.ts` | db |
+| Bulk import: listing, page size cap, relationship fields | Int. `integrations-github.contract.listing-issues.spec.ts`, `integrations-github.service.open-issues.spec.ts` | unit |
 | [Sync](sync.md#required-tests): reconcile table, E6 to E9 | `issue-sync-merge.spec.ts`, `issues-sync.service.reconcile.db-spec.ts` | unit, db |
 | Sync: races E10, E13, E15, E41, commit guard E1, E32, E44 | `issues-sync.race.db-spec.ts` | race |
 | Sync: triggers T1 to T6, E16, dedupe | `issues-sync.triggers.db-spec.ts`, `issues-sync.restart.db-spec.ts`, `issues-sync.bootstrap.spec.ts`, `issue-sync-triggers.service.spec.ts`, `issue-sync-queue.spec.ts` | db, unit |

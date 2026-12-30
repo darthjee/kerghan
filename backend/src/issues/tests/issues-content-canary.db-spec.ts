@@ -9,8 +9,8 @@ import {
 } from '../../integrations/tests/support/github-builders.js';
 
 // The content canary of `docs/agents/modules/issues/testing.md#security-verification` (docs/agents/modules/issues/security.md, "What may
-// be logged"): a project name and description, an issue title and body, GitHub's title and body and a
-// repository owner and name each carry a distinct canary; every route, refusals included, and the reconcile
+// be logged"): a project name and description, an issue title, body and label, GitHub's title, body and label
+// and a repository owner and name each carry a distinct canary; every route, refusals included, and the reconcile
 // job run, and no log line holds any of them. A 4xx refusal produces only the access line.
 const CONTENT = {
   projectName: 'CANARYcontentPROJECTNAME',
@@ -19,6 +19,8 @@ const CONTENT = {
   issueBody: 'CANARYcontentISSUEBODY',
   githubTitle: 'CANARYcontentGITHUBTITLE',
   githubBody: 'CANARYcontentGITHUBBODY',
+  issueLabel: 'CANARYcontentISSUELABEL',
+  githubLabel: 'CANARYcontentGITHUBLABEL',
   owner: 'CANARYcontentOWNER',
   name: 'CANARYcontentREPOSITORYNAME',
 };
@@ -39,13 +41,17 @@ const LINKED_ROUTES = ['unlink.json', 'refresh.json', 'retry-sync.json'];
 /** Bodies that carry content, per route (the others take none). */
 const CONTENT_BODIES: Record<string, Record<string, unknown>> = {
   '/projects/mine.json': { search: CONTENT.projectName },
+  '/issues/search.json': { search: CONTENT.issueTitle },
+  '/issues/next.json': {
+    repository: `${CONTENT.owner}/${CONTENT.name}`, labels: [CONTENT.issueLabel], priorityLabels: [CONTENT.githubLabel], claim: {},
+  },
   '/projects/create.json': { name: `${CONTENT.projectName} new`, description: CONTENT.projectDescription },
   '/projects/from-repository.json': { name: `${CONTENT.projectName} from`, repository: { githubId: 700 } },
   [`/projects/${PROJECT_ID}/edit.json`]: { name: `${CONTENT.projectName} renamed`, description: CONTENT.projectDescription },
   [`/projects/${PROJECT_ID}/repository.json`]: { repository: { githubId: 700 } },
   [`/projects/${PROJECT_ID}/issues.json`]: { search: CONTENT.issueTitle },
-  [`/projects/${PROJECT_ID}/issues/create.json`]: { title: CONTENT.issueTitle, body: CONTENT.issueBody },
-  [`/projects/${PROJECT_ID}/issues/${ISSUE_ID}/edit.json`]: { title: `${CONTENT.issueTitle} edited`, body: CONTENT.issueBody },
+  [`/projects/${PROJECT_ID}/issues/create.json`]: { title: CONTENT.issueTitle, body: CONTENT.issueBody, labels: [CONTENT.issueLabel] },
+  [`/projects/${PROJECT_ID}/issues/${ISSUE_ID}/edit.json`]: { title: `${CONTENT.issueTitle} edited`, body: CONTENT.issueBody, labels: [CONTENT.issueLabel] },
 };
 
 /** The GitHub failures a link creation can meet. */
@@ -108,7 +114,7 @@ describe('Issues content canary sweep (real MySQL)', () => {
   const isLinked = (row: RouteRow): boolean => LINKED_ROUTES.some((suffix) => row.path.endsWith(suffix));
   const send = (row: RouteRow, w: CanaryWorld, cookie = w.cookie, body = bodyOf(row)) => record(postAs(harness, resolve(row, w), cookie, body), row.path);
   const github = (title = CONTENT.githubTitle): GithubCase => issueCase(
-    githubIssue({ number: CANARY_NUMBER, title, body: CONTENT.githubBody, updatedAt: new Date('2026-06-01T11:00:00Z') }), { etag: 'W/"g1"' },
+    githubIssue({ number: CANARY_NUMBER, title, body: CONTENT.githubBody, labels: [CONTENT.githubLabel], updatedAt: new Date('2026-06-01T11:00:00Z') }), { etag: 'W/"g1"' },
   );
 
   describe.each(ROUTE_ROWS.map((row) => [`POST ${row.path}`, row] as const))('%s', (_name, row) => {

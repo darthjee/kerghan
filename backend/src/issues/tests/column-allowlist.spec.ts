@@ -1,8 +1,13 @@
 import 'reflect-metadata';
 import { getMetadataArgsStorage } from 'typeorm';
+import { IssueClaim } from '../entities/issue-claim.entity.js';
 import { IssueDependency } from '../entities/issue-dependency.entity.js';
 import { IssueGithubLink } from '../entities/issue-github-link.entity.js';
+import { IssueImportSkip } from '../entities/issue-import-skip.entity.js';
+import { IssueImport } from '../entities/issue-import.entity.js';
+import { IssueLabel } from '../entities/issue-label.entity.js';
 import { IssuePendingWrite } from '../entities/issue-pending-write.entity.js';
+import { IssueSubIssue } from '../entities/issue-sub-issue.entity.js';
 import { Issue } from '../entities/issue.entity.js';
 import { IssuesProject } from '../entities/issues-project.entity.js';
 
@@ -15,10 +20,18 @@ const ALLOWLIST: Array<[string, new () => object, string[]]> = [
   ['issues', Issue, ['id', 'uuid', 'project_id', 'title', 'body', 'state', 'created_at', 'updated_at']],
   ['issues_github_links', IssueGithubLink, [
     'id', 'user_id', 'issue_id', 'github_issue_id', 'github_number', 'status', 'status_reason', 'base_title', 'base_body',
-    'base_state', 'github_updated_at', 'last_synced_at', 'etag', 'created_at', 'updated_at',
+    'base_state', 'base_labels', 'github_updated_at', 'last_synced_at', 'etag', 'created_at', 'updated_at',
   ]],
   ['issues_pending_writes', IssuePendingWrite, ['id', 'link_id', 'revision', 'marked_at', 'updated_at']],
   ['issues_dependencies', IssueDependency, ['id', 'blocked_issue_id', 'blocking_issue_id', 'created_at', 'synced_at', 'sync_failed_reason']],
+  ['issues_labels', IssueLabel, ['id', 'issue_id', 'name', 'name_key', 'created_at']],
+  ['issues_sub_issues', IssueSubIssue, ['id', 'parent_issue_id', 'child_issue_id', 'created_at', 'synced_at', 'sync_failed_reason']],
+  ['issues_imports', IssueImport, [
+    'id', 'project_id', 'state', 'imported', 'skipped', 'cap_reached', 'failure_reason', 'retry_at', 'started_at', 'finished_at',
+    'heartbeat_at', 'claimed_at',
+  ]],
+  ['issues_import_skips', IssueImportSkip, ['id', 'project_id', 'github_issue_id']],
+  ['issues_claims', IssueClaim, ['id', 'uuid', 'issue_id', 'expires_at', 'created_at']],
 ];
 
 /**

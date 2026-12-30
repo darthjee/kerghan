@@ -20,12 +20,16 @@ import {
   unexpected,
 } from './github-repo-response.js';
 import type { Clock } from '../core/clock.js';
+import { isStorableLabel, labelsByKey } from '../core/label-key.js';
 
 /**
  * The largest issue body accepted: a 65536-character issue body takes up to 4
  * bytes per character in UTF-8, and JSON escaping and the metadata come on top.
  */
 export const ISSUE_BODY_MAX_BYTES = 512 * 1024;
+
+/** The largest listing page accepted: a full page of 100 maximum-size issues. */
+export const ISSUE_LIST_MAX_BYTES = 100 * ISSUE_BODY_MAX_BYTES;
 
 /** The largest probe body accepted. */
 export const ISSUE_PROBE_BODY_MAX_BYTES = 64 * 1024;
@@ -45,7 +49,7 @@ const REPOSITORY_URL = /^https:\/\/api\.github\.com\/repos\/([^/?#]+)\/([^/?#]+)
 
 /**
  * Classifies an issue answer by its status and rate-limit headers.
- * @param {RepoOperation} operation - `issue`, `issue_probe` or `issue_update`.
+ * @param {RepoOperation} operation - `issue`, `issue_probe`, `issue_update` or `issue_list`.
  * @param {number} status - The HTTP status.
  * @param {GithubRateLimitFields} rateLimit - The normalised rate-limit headers.
  * @param {boolean} authenticated - Whether the call carried a credential.
@@ -80,12 +84,40 @@ export function parseIssue(raw: unknown): GithubIssue | null {
   const { id, number, title, state } = entry;
   const body = parseBody(entry.body);
   const updatedAt = parseDate(entry.updated_at);
+  const labels = parseLabelNames(entry.labels);
 
-  if (!isGithubId(id) || !isGithubId(number) || !isTitle(title) || body === undefined || !isState(state) || updatedAt === null) {
+  if (!isGithubId(id) || !isGithubId(number) || !isTitle(title) || body === undefined || !isState(state) || updatedAt === null || labels === null) {
     return null;
   }
 
-  return { id, number, title, body, state, updatedAt, isPullRequest: entry.pull_request !== undefined };
+  const isPullRequest = entry.pull_request !== undefined;
+
+  return { id, number, title, body, state, updatedAt, isPullRequest, labels: storableLabels(labels) };
+}
+
+/**
+ * The names of a label list, as GitHub spells them: each entry is a label object or a plain name,
+ * and one without a name is skipped.
+ * @param {unknown} raw - The list.
+ * @returns {string[] | null} The names, or `null` when it is not a list.
+ */
+export function parseLabelNames(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+
+  return raw
+    .map((label: unknown) => (typeof label === 'string' ? label : asObject(label).name))
+    .filter((name): name is string => typeof name === 'string');
+}
+
+/**
+ * The names an issue keeps: the storable ones, those sharing a `labelKey` collapsed to the first.
+ * @param {string[]} names - GitHub's names.
+ * @returns {string[]} The names.
+ */
+function storableLabels(names: string[]): string[] {
+  return [...labelsByKey(names.filter(isStorableLabel)).values()];
 }
 
 /**

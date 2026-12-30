@@ -7,8 +7,13 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
+import { FakeIssueClaimsService } from './fake-issue-claims.service.js';
 import { FakeIssueDependenciesService } from './fake-issue-dependencies.service.js';
+import { FakeIssueImportsService } from './fake-issue-imports.service.js';
 import { FakeIssueLinksService } from './fake-issue-links.service.js';
+import { FakeIssueNextService } from './fake-issue-next.service.js';
+import { FakeIssueSearchService } from './fake-issue-search.service.js';
+import { FakeIssueSubIssuesService } from './fake-issue-sub-issues.service.js';
 import { FakeIssuesService } from './fake-issues.service.js';
 import { FakeProjectsService } from './fake-projects.service.js';
 import { AuthModule } from '../../../auth/auth.module.js';
@@ -28,10 +33,20 @@ import { LoggingModule } from '../../../core/logging.module.js';
 import { OriginGuard } from '../../../core/origin.guard.js';
 import { SESSION_LOOKUP } from '../../../core/session-lookup.js';
 import { createConsoleSpies, type ConsoleSpies } from '../../../core/tests/console-spies.test-support.js';
+import { IssueClaimsController } from '../../issue-claims.controller.js';
+import { IssueClaimsService } from '../../issue-claims.service.js';
 import { IssueDependenciesController } from '../../issue-dependencies.controller.js';
 import { IssueDependenciesService } from '../../issue-dependencies.service.js';
+import { IssueImportsController } from '../../issue-imports.controller.js';
+import { IssueImportsService } from '../../issue-imports.service.js';
 import { IssueLinksController } from '../../issue-links.controller.js';
 import { IssueLinksService } from '../../issue-links.service.js';
+import { IssueNextController } from '../../issue-next.controller.js';
+import { IssueNextService } from '../../issue-next.service.js';
+import { IssueSearchController } from '../../issue-search.controller.js';
+import { IssueSearchService } from '../../issue-search.service.js';
+import { IssueSubIssuesController } from '../../issue-sub-issues.controller.js';
+import { IssueSubIssuesService } from '../../issue-sub-issues.service.js';
 import { IssueSyncTriggersService } from '../../issue-sync-triggers.service.js';
 import { IssuesController } from '../../issues.controller.js';
 import { IssuesService } from '../../issues.service.js';
@@ -45,8 +60,18 @@ export interface IssuesTestContext {
   issues: FakeIssuesService;
   /** The recording stand-in behind the GitHub link routes and the sync trigger routes. */
   links: FakeIssueLinksService;
+  /** The recording stand-in behind the bulk import routes. */
+  imports: FakeIssueImportsService;
   /** The recording stand-in behind the "blocked by" dependency routes. */
   dependencies: FakeIssueDependenciesService;
+  /** The recording stand-in behind the parent/sub-issue routes. */
+  subIssues: FakeIssueSubIssuesService;
+  /** The recording stand-in behind the cross-project search route. */
+  search: FakeIssueSearchService;
+  /** The recording stand-in behind the next-issue route. */
+  next: FakeIssueNextService;
+  /** The recording stand-in behind the claim release and renewal routes. */
+  claims: FakeIssueClaimsService;
   ids: { owner: number; intruder: number; admin: number };
   /** Cookie of `darthjee` (the main user). */
   owner: string;
@@ -69,7 +94,12 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
   const projects = new FakeProjectsService();
   const issues = new FakeIssuesService();
   const links = new FakeIssueLinksService();
+  const imports = new FakeIssueImportsService();
   const dependencies = new FakeIssueDependenciesService();
+  const search = new FakeIssueSearchService();
+  const subIssues = new FakeIssueSubIssuesService();
+  const next = new FakeIssueNextService();
+  const claims = new FakeIssueClaimsService();
   const userRepo = createInMemoryRepo<User>();
   const refreshTokenRepo = createInMemoryRepo<RefreshToken>();
 
@@ -81,13 +111,22 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
       LoggingModule,
       AuthModule,
     ],
-    controllers: [ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController],
+    controllers: [
+      ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController,
+      IssueSubIssuesController, IssueSearchController,
+      IssueImportsController, IssueNextController, IssueClaimsController,
+    ],
     providers: [
       { provide: ProjectsService, useValue: projects },
+      { provide: IssueNextService, useValue: next },
+      { provide: IssueClaimsService, useValue: claims },
       { provide: IssuesService, useValue: issues },
       { provide: IssueLinksService, useValue: links },
       { provide: IssueSyncTriggersService, useValue: links },
+      { provide: IssueImportsService, useValue: imports },
       { provide: IssueDependenciesService, useValue: dependencies },
+      { provide: IssueSearchService, useValue: search },
+      { provide: IssueSubIssuesService, useValue: subIssues },
       { provide: APP_GUARD, useClass: OriginGuard },
       { provide: APP_GUARD, useClass: JwtGuard },
       { provide: APP_GUARD, useClass: AdminGuard },
@@ -130,7 +169,12 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
     projects,
     issues,
     links,
+    imports,
     dependencies,
+    search,
+    subIssues,
+    next,
+    claims,
     ids: { owner: owner.id, intruder: intruder.id, admin: admin.id },
     owner: owner.cookie,
     intruder: intruder.cookie,

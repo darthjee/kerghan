@@ -20,6 +20,11 @@
 #
 # The release is created when it does not exist yet; assets are uploaded with
 # --clobber so a re-run replaces them. `gh` reads GITHUB_TOKEN directly.
+#
+# A release is never created as `latest`: the installer downloads from
+# releases/latest/download/, so it is marked latest only after the upload, and
+# only when CIRCLE_TAG is the highest X.Y.Z tag of origin. When the tags cannot
+# be read, the job fails.
 
 set -euo pipefail
 
@@ -189,7 +194,8 @@ function ensure_release() {
     --repo "$REPO" \
     --verify-tag \
     --title "$CIRCLE_TAG" \
-    --notes "kerghan $CIRCLE_TAG" 2>&1); then
+    --notes "kerghan $CIRCLE_TAG" \
+    --latest=false 2>&1); then
     if echo "$output" | grep -qi "already exists"; then
       echo "Release $CIRCLE_TAG already exists, continuing."
       return
@@ -216,6 +222,66 @@ function upload() {
   )
 }
 
+# Succeeds when version <a> is higher than version <b> (both X.Y.Z), comparing
+# each part as a number.
+function version_greater() {
+  local a1 a2 a3 b1 b2 b3
+
+  IFS=. read -r a1 a2 a3 <<< "$1"
+  IFS=. read -r b1 b2 b3 <<< "$2"
+
+  if ((10#$a1 != 10#$b1)); then
+    ((10#$a1 > 10#$b1))
+  elif ((10#$a2 != 10#$b2)); then
+    ((10#$a2 > 10#$b2))
+  else
+    ((10#$a3 > 10#$b3))
+  fi
+}
+
+# Prints the highest X.Y.Z tag of origin, asked to the remote since the CI
+# checkout may not hold every tag. Fails when the list cannot be read or holds
+# no version tag.
+function highest_remote_tag() {
+  local refs
+  local ref
+  local tag
+  local highest=""
+
+  refs=$(git ls-remote --tags origin) || return 1
+
+  while read -r _ ref; do
+    tag=${ref#refs/tags/}
+    tag=${tag%'^{}'}
+    [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+
+    if [ -z "$highest" ] || version_greater "$tag" "$highest"; then
+      highest=$tag
+    fi
+  done <<< "$refs"
+
+  [ -n "$highest" ] || return 1
+  echo "$highest"
+}
+
+# Marks the release of CIRCLE_TAG as latest, only when it is the highest
+# version: an older tag must not take `latest` back.
+function mark_latest() {
+  local highest
+
+  if ! highest=$(highest_remote_tag); then
+    echo "Could not read the version tags of origin: $CIRCLE_TAG was not marked latest." >&2
+    exit 1
+  fi
+
+  if [ "$highest" != "$CIRCLE_TAG" ]; then
+    echo "$CIRCLE_TAG is not the highest version ($highest): not marked latest."
+    return
+  fi
+
+  gh release edit "$CIRCLE_TAG" --repo "$REPO" --latest
+}
+
 function release() {
   require_tag
   check_pins
@@ -228,6 +294,7 @@ function release() {
   stage "$dir"
   ensure_release
   upload "$dir"
+  mark_latest
 }
 
 # Runs only when executed, not when sourced (the bats tests source it).

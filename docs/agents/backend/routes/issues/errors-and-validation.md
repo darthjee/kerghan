@@ -16,13 +16,13 @@ Standard error shape ([backend.md](../../../architecture/backend/error-responses
 | `404` | `NOT_FOUND` (existing) | `Repository not found` | | Repo ref not among the caller's rows (same message as Add) |
 | `404` | `GITHUB_ISSUE_NOT_FOUND` | `GitHub issue not found` | | Import/attach: not found, `410`, non-rename `301` (E57) |
 | `409` | `PROJECTS_LIMIT_REACHED` | `You reached the maximum number of projects` | | Create, shortcut (not the shortcut's existing-project `200`) |
-| `409` | `ISSUES_LIMIT_REACHED` | `This project reached the maximum number of issues` | | Issue create, import |
+| `409` | `ISSUES_LIMIT_REACHED` | `This project reached the maximum number of issues` | | Issue create, import, bulk import start |
 | `409` | `PROJECT_NAME_TAKEN` | `A project with this name already exists` | | Create, shortcut, edit |
 | `409` | `PROJECT_REPOSITORY_TAKEN` | `This repository already has a project` | `projectId` | Explicit create, repository change |
 | `409` | `PROJECT_REPOSITORY_NOT_ADDED` | `Add this repository first` | | Create, shortcut, repository change |
 | `409` | `PROJECT_HAS_LINKS` | `Unlink the project's issues before changing its repository` | `linkCount` | Repository change or detach with links (E62) |
-| `409` | `PROJECT_HAS_NO_REPOSITORY` | `This project has no repository` | | Import, attach, project refresh |
-| `409` | `PROJECT_REPOSITORY_UNAVAILABLE` | `The project's repository is unavailable` | | Import, attach, refreshes, retry sync |
+| `409` | `PROJECT_HAS_NO_REPOSITORY` | `This project has no repository` | | Import, attach, project refresh, bulk import start |
+| `409` | `PROJECT_REPOSITORY_UNAVAILABLE` | `The project's repository is unavailable` | | Import, attach, refreshes, retry sync, bulk import start |
 | `409` | `PROJECT_REPOSITORY_CHANGED` | `The project's repository changed; try again` | | Import/attach race with a repository change (E62) |
 | `409` | `GITHUB_ISSUE_ALREADY_LINKED` | `This GitHub issue is already linked` | `projectId`, `issueId` | Import, attach (E4, E46) |
 | `409` | `ISSUE_ALREADY_LINKED` | `This issue is already linked` | | Attach (E64) |
@@ -35,13 +35,19 @@ Standard error shape ([backend.md](../../../architecture/backend/error-responses
 | `409` | `ISSUE_DEPENDENCY_ALREADY_EXISTS` | `This dependency already exists` | `issueId`, `blockingIssueId` | [Dependency](dependencies.md) add on an existing pair |
 | `409` | `ISSUE_DEPENDENCY_NOT_FOUND` | `This dependency does not exist` | | Dependency remove of a pair that does not exist |
 | `422` | `ISSUE_SELF_DEPENDENCY` | `An issue cannot be blocked by itself` | | Dependency add with the issue itself |
+| `422` | `ISSUE_SELF_PARENT` | `An issue cannot be its own parent` | | [Parent](sub-issues.md) set with the issue itself |
+| `409` | `ISSUE_PARENT_ALREADY_SET` | `This issue already has a parent` | | Parent set on an issue with a parent |
+| `422` | `ISSUE_PARENT_CYCLE` | `This parent would create a cycle` | | Parent set |
+| `409` | `ISSUE_PARENT_DEPTH_EXCEEDED` | `Too many nested levels of sub-issues` | | Parent set |
+| `409` | `ISSUE_SUB_ISSUES_LIMIT_REACHED` | `This parent has too many sub-issues` | | Parent set |
+| `409` | `ISSUE_PARENT_NOT_SET` | `This issue has no parent` | | Parent remove without a parent |
 | `422` | `GITHUB_ISSUE_IS_PULL_REQUEST` | `This is a pull request, not an issue` | | Import, attach (E3) |
 | `502` | `GITHUB_UNAVAILABLE` (existing) | existing | | Import/attach: timeout, network, `5xx`, unclassifiable `301` (E60) |
-| `429` | `ISSUE_LINK_RATE_LIMITED` | `Too many link requests; try again later` | | Import, attach; with `Retry-After` and `retryAfterSeconds` |
-| `429` | `ISSUE_EDIT_RATE_LIMITED` | `Too many edits; try again later` | | Issue edit, [dependency](dependencies.md) add and remove (weight 1) and [bulk state](issues.md#bulk-close-and-reopen) (weight = id count; a refused call consumes nothing); with `Retry-After` and `retryAfterSeconds` |
+| `429` | `ISSUE_LINK_RATE_LIMITED` | `Too many link requests; try again later` | | Import, attach, bulk import start (one shared window); with `Retry-After` and `retryAfterSeconds` |
+| `429` | `ISSUE_EDIT_RATE_LIMITED` | `Too many edits; try again later` | | Issue edit, [dependency](dependencies.md) add and remove and [parent](sub-issues.md) set and remove (weight 1) and [bulk state](issues.md#bulk-close-and-reopen) (weight = id count; a refused call consumes nothing); with `Retry-After` and `retryAfterSeconds` |
 | `503` | `GITHUB_RATE_LIMITED` (existing) | existing | | Import/attach rate limited (E58), with `retryAfterSeconds` |
 
-- 24 new codes; none is used outside this module.
+- 30 new codes; none is used outside this module.
 - **Not-found messages:** project first, then issue, so a foreign project never reveals its issues. The issue lookup is always inside the resolved project.
 - `meta` values are public ids (uuids), counts, field names, timestamps or the sync reason vocabulary; never internal ids, GitHub content or credential material.
 - Messages are final English strings; the UI may map codes to its own wording ([frontend.md](../../../modules/issues/frontend/states.md#empty-loading-and-error-states)).

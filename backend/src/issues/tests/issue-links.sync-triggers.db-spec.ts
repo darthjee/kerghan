@@ -158,7 +158,7 @@ describe('Sync trigger routes (real MySQL)', () => {
       const response = await api().refreshProject().expect(202);
 
       expectNeverCached(response);
-      expect(response.body).toEqual({ enqueued: 4, skippedFresh: 0 });
+      expect(response.body).toMatchObject({ enqueued: 4, skippedFresh: 0, import: { state: 'running' } });
       expect(jobs().map((params) => params.linkId)).toEqual([never.link.id, oldest.link.id, middle.link.id, newest.link.id]);
       expect(harness.github.githubCalls()).toEqual([]);
     });
@@ -170,13 +170,13 @@ describe('Sync trigger routes (real MySQL)', () => {
 
       const response = await api().refreshProject().expect(202);
 
-      expect(response.body).toEqual({ enqueued: 2, skippedFresh: 1 });
+      expect(response.body).toMatchObject({ enqueued: 2, skippedFresh: 1, import: { state: 'running' } });
       expect(jobs().map((params) => params.linkId)).toEqual([stale.link.id, freshWithMarker.link.id]);
       expect(jobs().map((params) => params.linkId)).not.toContain(fresh.link.id);
     });
 
     it('answers 202 with zeros for a project with no links', async () => {
-      expect((await api().refreshProject().expect(202)).body).toEqual({ enqueued: 0, skippedFresh: 0 });
+      expect((await api().refreshProject().expect(202)).body).toMatchObject({ enqueued: 0, skippedFresh: 0, import: { state: 'running' } });
       expect(jobs()).toEqual([]);
     });
 

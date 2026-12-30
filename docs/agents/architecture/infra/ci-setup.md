@@ -44,8 +44,9 @@ docker-compose run --rm circleci config process .circleci/config.yml   # expande
 |--------|---------|
 | `scripts/deploy.sh` | Deploy a release tag to Render.com and wait for `live`: `deploy` (CI, uses `CIRCLE_TAG`), `force_deploy <tag>` (skips the latest-tag check); both check the thin Dockerfile's `FROM` tag, move the service branch to the tag and trigger a deploy. Also `watch`, `service_id` |
 | `scripts/render.sh` | Render.com API helpers (sourced by `deploy.sh`) |
-| `scripts/test/` | bats suite for `deploy.sh`/`render.sh` (stubbed `curl`), and, with a stubbed `docker`, the bump scripts, `bin/image.sh` and both release scripts, run by `scripts_tests` |
-| `scripts/bump_version.sh` | Bump the version string across the repo |
+| `scripts/test/` | bats suite for `deploy.sh`/`render.sh` (stubbed `curl`), with a stubbed `docker` for the image bump scripts, `bin/image.sh` and the image release scripts, and for `release.sh` (real `git` against a local remote, stubbed `gh`), `bump_version.sh` and `bin/release_kerghan_assets.sh`, run by `scripts_tests`. `release.bats` and `bump_version.bats` also run on bash 3.2 (`docker-compose run --rm scripts_tests_bash32`, and a step of the `standalone_tests_bash32` job) |
+| `scripts/release.sh` | One-command release (version bump, PR, CI wait, merge, tag, GitHub release), parts in `scripts/release/` — see [Releases](releases.md#scriptsreleasesh--cutting-a-release) |
+| `scripts/bump_version.sh` | Bump the version string across the repo (works with BSD, GNU and BusyBox `sed`) |
 | `scripts/bump_image.sh` | Pin, refresh, check or drift-check the external image pins of `images` — see [Image pins](#image-pins) |
 | `scripts/bump_vault.sh` | Bump the Vault version pinned across the standalone distribution (the image pin through `bump_image.sh`) |
 | `scripts/bump_tent.sh` | Bump the Tent pins (`<X.Y.Z>`) or verify every pin (`--check`) — see [Tent pin](#tent-pin) |

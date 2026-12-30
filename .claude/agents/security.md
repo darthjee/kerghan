@@ -27,6 +27,7 @@ One line per project-wide mechanism; the linked doc owns the rule and is what yo
 - **Tent proxy rules**: [proxy.md](../../docs/agents/architecture/proxy.md).
 - **Tent behaviours the security model relies on** (forwarded headers, `Host` and its workaround middleware, client IP, shared cache, `Set-Cookie`): [security.md](../../docs/agents/architecture/security.md#tent-behaviours-the-security-model-relies-on).
 - **Data layer**: TypeORM, see [backend.md](../../docs/agents/architecture/backend.md).
+- **Outbound email**: SMTP, or a Pidgey (an external email-delivery service that sees the recipient and the password-reset link); the host is set by the operator only, and the SMTP password and Pidgey token are backend environment secrets that are never logged — [mail module](../../docs/agents/modules/mail.md).
 
 ## Where the rules live (discovery rule)
 

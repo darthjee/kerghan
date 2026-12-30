@@ -24,6 +24,10 @@ export function sampleIssue(overrides: Partial<IssueResponse> = {}): IssueRespon
     link: null,
     blockedByCount: 0,
     blockingCount: 0,
+    parent: null,
+    subIssueCount: 0,
+    claim: null,
+    labels: [],
     ...overrides,
   };
 }

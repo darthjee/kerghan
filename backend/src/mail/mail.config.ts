@@ -1,53 +1,38 @@
 import { ConfigService } from '@nestjs/config';
 import { MAIL_METHOD_NAMES } from './mail.tokens.js';
+import { buildTransportOptions, type TransportOptions } from './transport-options.js';
 
 // Default SMTP submission port, used when `KERGHAN_EMAIL_PORT` is unset/blank.
 const DEFAULT_EMAIL_PORT = 587;
 // Default per-phase SMTP timeout (ms), used when `KERGHAN_EMAIL_TIMEOUT_MS` is unset/blank.
 const DEFAULT_EMAIL_TIMEOUT_MS = 10000;
+// Default per-attempt Pidgey timeout (ms), used when `KERGHAN_EMAIL_TIMEOUT_MS` is unset/blank.
+const DEFAULT_PIDGEY_TIMEOUT_MS = 30000;
 // Default `EmailMethod` name, used when `KERGHAN_EMAIL_METHOD` is unset/blank.
 const DEFAULT_EMAIL_METHOD: string = MAIL_METHOD_NAMES[0];
 
 /**
- * The object handed to `nodemailer.createTransport` — a local structural
- * subset of `SMTPTransport.Options` holding only the keys this module sets,
- * declared here so `mail.config.ts` need not deep-import nodemailer's own
- * type (awkward under NodeNext) and stays free of any nodemailer import.
+ * Settings of the `pidgey` method, handed to the `pidgey-client` constructor.
  */
-export interface TransportOptions {
-  host: string;
-  port: number;
-  secure: boolean;
-  requireTLS: boolean;
-  auth?: { user: string; pass: string };
-  connectionTimeout: number;
-  greetingTimeout: number;
-  socketTimeout: number;
+export interface PidgeyOptions {
+  url: string;
+  token: string;
+  timeoutMs: number;
 }
 
 /**
  * Frozen, plain-data outbound-email configuration resolved once at boot
- * from the `KERGHAN_EMAIL_*` env vars. When disabled, `transport` is
- * `null` and `from` is `''`; `method` is always resolved+validated,
- * regardless of `enabled`.
+ * from the `KERGHAN_EMAIL_*` env vars. When disabled, `transport` and
+ * `pidgey` are `null` and `from` is `''`. With the `native` method `pidgey`
+ * is `null`; with `pidgey`, `transport` is `null` and `from` is `''`.
+ * `method` is always resolved+validated, regardless of `enabled`.
  */
 export interface MailConfig {
   enabled: boolean;
   from: string;
   transport: TransportOptions | null;
+  pidgey: PidgeyOptions | null;
   method: string;
-}
-
-/**
- * Validated primitive inputs to `buildTransportOptions`.
- */
-export interface TransportOptionsInput {
-  host: string;
-  port: number;
-  user: string;
-  pass: string;
-  useTls: boolean;
-  timeoutMs: number;
 }
 
 /**
@@ -58,8 +43,9 @@ export interface TransportOptionsInput {
  * @param {ConfigService} configService - Supplies the `KERGHAN_EMAIL_*` values.
  * @returns {MailConfig} The frozen config: a disabled placeholder when
  *   `KERGHAN_EMAILS_ENABLED` is not exactly `'true'`, otherwise an enabled
- *   config carrying resolved transport options. `method` is resolved and
- *   validated on both paths.
+ *   config carrying the settings of the resolved method only (SMTP transport
+ *   options, or the Pidgey settings). `method` is resolved and validated on
+ *   both paths.
  * @throws {Error} When `KERGHAN_EMAIL_METHOD` is set to a value outside
  *   {@link MAIL_METHOD_NAMES}, or — when email is enabled — any other
  *   required var is missing or set to an invalid value.
@@ -70,9 +56,23 @@ export function buildMailConfig(configService: ConfigService): MailConfig {
 
   if (!enabled) {
     throwIfInvalid(false, collectMethodInvalid(method));
-    return Object.freeze({ enabled: false, from: '', transport: null, method });
+    return Object.freeze({ enabled: false, from: '', transport: null, pidgey: null, method });
   }
 
+  return method === 'pidgey'
+    ? buildPidgeyConfig(configService)
+    : buildNativeConfig(configService, method);
+}
+
+/**
+ * Builds the enabled config of the `native` (SMTP) method. Also the path of
+ * an unknown method, which fails here together with any missing SMTP var.
+ * @param {ConfigService} configService - Supplies the `KERGHAN_EMAIL_*` values.
+ * @param {string} method - The resolved method name.
+ * @returns {MailConfig} The frozen enabled config, carrying `transport`.
+ * @throws {Error} Naming every missing/invalid var.
+ */
+function buildNativeConfig(configService: ConfigService, method: string): MailConfig {
   const host = readTrimmed(configService, 'KERGHAN_EMAIL_HOST');
   const from = readTrimmed(configService, 'KERGHAN_EMAIL_FROM');
   const portRaw = readTrimmed(configService, 'KERGHAN_EMAIL_PORT');
@@ -92,38 +92,38 @@ export function buildMailConfig(configService: ConfigService): MailConfig {
     enabled: true,
     from,
     transport: buildTransportOptions({ host, port, user, pass, useTls, timeoutMs }),
+    pidgey: null,
     method,
   });
 }
 
 /**
- * Maps validated primitives to the nodemailer transport-options shape.
- * @param {TransportOptionsInput} input - The validated host/port/credentials/timeout.
- * @returns {TransportOptions} Options for `nodemailer.createTransport`;
- *   `auth` is present only when both `user` and `pass` are non-empty. When
- *   `auth` is present, `requireTLS` is forced on for non-465 ports even if
- *   `useTls` is `false`, so credentials are never offered over a plaintext
- *   fallback.
+ * Builds the enabled config of the `pidgey` method. No SMTP var is read. The
+ * URL rules belong to `pidgey-client`, which checks them when built.
+ * @param {ConfigService} configService - Supplies the `KERGHAN_EMAIL_*` values.
+ * @returns {MailConfig} The frozen enabled config, carrying `pidgey`.
+ * @throws {Error} Naming every missing/invalid var.
  */
-export function buildTransportOptions(input: TransportOptionsInput): TransportOptions {
-  const { host, port, user, pass, useTls, timeoutMs } = input;
-  const hasAuth = Boolean(user && pass);
+function buildPidgeyConfig(configService: ConfigService): MailConfig {
+  const url = readTrimmed(configService, 'KERGHAN_EMAIL_PIDGEY_URL');
+  const token = readTrimmed(configService, 'KERGHAN_EMAIL_PIDGEY_TOKEN');
+  const timeoutRaw = readTrimmed(configService, 'KERGHAN_EMAIL_TIMEOUT_MS');
+  const timeoutMs = parseOptionalNumber(timeoutRaw, DEFAULT_PIDGEY_TIMEOUT_MS);
+  const checks: [string, boolean][] = [
+    ['KERGHAN_EMAIL_PIDGEY_URL', url !== ''],
+    ['KERGHAN_EMAIL_PIDGEY_TOKEN', token !== ''],
+    ['KERGHAN_EMAIL_TIMEOUT_MS', Number.isInteger(timeoutMs) && timeoutMs > 0],
+  ];
 
-  const options: TransportOptions = {
-    host,
-    port,
-    secure: port === 465,
-    requireTLS: (useTls || hasAuth) && port !== 465,
-    connectionTimeout: timeoutMs,
-    greetingTimeout: timeoutMs,
-    socketTimeout: timeoutMs,
-  };
+  throwIfInvalid(true, checks.filter(([, valid]) => !valid).map(([name]) => name));
 
-  if (hasAuth) {
-    options.auth = { user, pass };
-  }
-
-  return options;
+  return Object.freeze({
+    enabled: true,
+    from: '',
+    transport: null,
+    pidgey: Object.freeze({ url, token, timeoutMs }),
+    method: 'pidgey',
+  });
 }
 
 /**

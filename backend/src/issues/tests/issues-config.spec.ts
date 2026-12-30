@@ -15,6 +15,8 @@ const KEYS: Array<[string, keyof IssuesConfig, number]> = [
   ['KERGHAN_ISSUES_LINK_WINDOW_MS', 'linkWindowMs', 60_000],
   ['KERGHAN_ISSUES_EDIT_MAX_PER_WINDOW', 'editMaxPerWindow', 120],
   ['KERGHAN_ISSUES_EDIT_WINDOW_MS', 'editWindowMs', 60_000],
+  ['KERGHAN_ISSUES_NEXT_MAX_PER_WINDOW', 'nextMaxPerWindow', 60],
+  ['KERGHAN_ISSUES_NEXT_WINDOW_MS', 'nextWindowMs', 60_000],
 ];
 
 describe('IssuesConfig', () => {
