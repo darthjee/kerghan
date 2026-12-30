@@ -75,6 +75,13 @@ describe('IssuePageHelper', () => {
     expect(outputOf(issue).containsInOrder('Loading sub-issues…', 'Loading dependencies…')).toBe(true);
   });
 
+  it('shows the claim under the header, disabling no action', () => {
+    const output = outputOf(buildIssue({ title: 'Fix', claim: { expiresAt: '2999-01-01T00:00:00.000Z' } }));
+
+    expect(output.containsInOrder('Fix', 'Claimed until', 'Release', 'Not linked to GitHub', 'Edit')).toBe(true);
+    expect(output.contains('disabled')).toBe(outputOf(buildIssue({ title: 'Fix' })).contains('disabled'));
+  });
+
   it('delegates the load states to IssueLoadViewHelper', () => {
     spyOn(IssueLoadViewHelper, 'render').and.returnValue(React.createElement('div'));
     const state = { projectId: PROJECT_ID, project: null, issue: null, loadState: { loading: true } };

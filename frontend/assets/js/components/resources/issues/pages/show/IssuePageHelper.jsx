@@ -1,3 +1,4 @@
+import ClaimPanel from '../../claim/ClaimPanel.jsx';
 import IssueBody from '../../body/IssueBody.jsx';
 import DependencyPanel from '../../dependencies/DependencyPanel.jsx';
 import ParentPanel from '../../parent/ParentPanel.jsx';
@@ -7,8 +8,8 @@ import IssueHeaderHelper from './IssueHeaderHelper.jsx';
 import IssueLinkPanelSlotHelper from './IssueLinkPanelSlotHelper.jsx';
 
 /**
- * Rendering helper of the issue page: composes the header, the link-panel slot, the parent
- * panel, the dependency panel, the body and the actions.
+ * Rendering helper of the issue page: composes the header, the claim, the link-panel slot, the
+ * parent panel, the dependency panel, the body and the actions.
  */
 const IssuePageHelper = {
   /**
@@ -25,6 +26,13 @@ const IssuePageHelper = {
     return IssueLoadViewHelper.render(state, handlers.onRetry, (project, issue) => (
       <div className="container mt-4">
         {IssueHeaderHelper.render(project, issue)}
+        <ClaimPanel
+          key={`claim-${issue.id}`}
+          projectId={project.id}
+          issue={issue}
+          onIssueChange={handlers.onIssueChange}
+          onNotFound={handlers.onNotFound}
+        />
         {IssueLinkPanelSlotHelper.render(project, issue, handlers)}
         <ParentPanel
           key={`parent-${issue.id}`}
