@@ -16,14 +16,16 @@ VERSION_PATTERN='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 usage() {
   cat <<'USAGE'
 Usage:
-  scripts/release.sh [X.Y.Z] [--yes] [--dry-run]
+  scripts/release.sh X.Y.Z [--yes] [--dry-run]
+  scripts/release.sh --yes|--dry-run
   scripts/release.sh --help
 
 Releases Kerghan: version bump, PR, CI wait, squash merge, tag and GitHub
 release. The script only pushes the tag: CircleCI deploys and publishes.
+With no arguments it only prints this usage.
 
-  X.Y.Z      version to release, higher than the latest tag
-             (default: the README "Next Release" on origin/main)
+  X.Y.Z      version to release, higher than the latest tag. When omitted and
+             a flag is given: the README "Next Release" on origin/main
 
 Options:
   --yes      skip the merge and tag confirmations. This includes the tag, which
@@ -43,9 +45,14 @@ argument_error() {
 }
 
 # Parses the command line into the globals above. Exits 0 after printing the
-# usage, or 2 on the first invalid argument.
+# usage (no arguments, or --help), or 2 on the first invalid argument.
 parse_args() {
   local arg has_version="false"
+
+  if [[ $# -eq 0 ]]; then
+    usage
+    exit 0
+  fi
 
   # --help wins over everything else, including invalid arguments.
   for arg in "$@"; do

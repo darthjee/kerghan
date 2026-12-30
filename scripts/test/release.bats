@@ -13,6 +13,17 @@ load helpers/release
   refute_logged_prefix "gh "
 }
 
+@test "no arguments only prints the usage" {
+  run_release
+
+  [ "$status" -eq 0 ]
+  assert_output_contains "With no arguments it only prints this usage."
+  refute_logged_prefix "gh "
+  assert_on_branch main
+  assert_no_branch release/1.2.4
+  assert_nothing_pushed
+}
+
 @test "an unknown flag exits 2" {
   run_release --force
 
@@ -277,14 +288,14 @@ assert_stopped() {
 }
 
 @test "without confirmation input the PR is not merged" {
-  run_release
+  run_release 1.2.4
 
   assert_stopped 1 "No input to read a confirmation from: not merged."
   refute_logged_prefix "gh pr merge"
 }
 
 @test "a refused confirmation does not merge" {
-  run "$WORK/scripts/release.sh" <<<"n"
+  run "$WORK/scripts/release.sh" 1.2.4 <<<"n"
 
   assert_stopped 1 "Not confirmed: not merged."
   refute_logged_prefix "gh pr merge"
@@ -351,7 +362,7 @@ tag_on_origin() {
 }
 
 @test "a full run merges, tags the merge commit and creates the release" {
-  run "$WORK/scripts/release.sh" <<<$'y\ny'
+  run "$WORK/scripts/release.sh" 1.2.4 <<<$'y\ny'
 
   [ "$status" -eq 0 ]
   [ "$(origin_commit refs/tags/1.2.4)" = "$(cat "$GH_STUB_DIR/merge_sha")" ]
@@ -390,7 +401,7 @@ HOOK
 }
 
 @test "without a second confirmation the merge stays and nothing is tagged" {
-  run "$WORK/scripts/release.sh" <<<"y"
+  run "$WORK/scripts/release.sh" 1.2.4 <<<"y"
 
   assert_stopped 1 "1.2.4 not pushed"
   run git -C "$ORIGIN" rev-parse --verify --quiet refs/tags/1.2.4
