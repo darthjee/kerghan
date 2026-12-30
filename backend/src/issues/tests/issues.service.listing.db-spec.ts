@@ -134,6 +134,7 @@ describe('IssuesService#list / #show (real MySQL)', () => {
         blockingCount: 0,
         parent: null,
         subIssueCount: 0,
+        claim: null,
         labels: [],
       });
     });

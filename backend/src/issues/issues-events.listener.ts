@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { DataSource, type EntityManager } from 'typeorm';
+import { IssueClaimStore } from './issue-claim-store.js';
 import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueImportSkipStore } from './issue-import-skip-store.js';
 import { IssueImportStore } from './issue-import-store.js';
@@ -31,6 +32,7 @@ export class IssuesEventsListener {
    * @param {IssueSubIssueStore} subIssues - The parent/sub-issue cascade of the user's issues.
    * @param {IssueImportStore} imports - The import states of the user's projects.
    * @param {IssueImportSkipStore} skips - The import skip records of the user's projects.
+   * @param {IssueClaimStore} claims - The claim cascade of the user's issues.
    */
   constructor(
     private readonly dataSource: DataSource,
@@ -40,10 +42,11 @@ export class IssuesEventsListener {
     private readonly subIssues: IssueSubIssueStore,
     private readonly imports: IssueImportStore,
     private readonly skips: IssueImportSkipStore,
+    private readonly claims: IssueClaimStore,
   ) {}
 
   /**
-   * Deletes every Issues row of a deleted user (markers, links, dependency edges, sub-issue rows, labels, issues,
+   * Deletes every Issues row of a deleted user (markers, links, dependency edges, sub-issue rows, labels, claims, issues,
    * import states, skip records and projects, soft-deleted ones included) in one transaction. Never throws: a failure is logged
    * at error level with the user id and the error class only, and never blocks the user deletion.
    * @param {UserDeletedEvent} event - `{ userId }`.
@@ -61,6 +64,7 @@ export class IssuesEventsListener {
         await this.dependencies.deleteForUserIssues(manager, userId);
         await this.subIssues.deleteForUserIssues(manager, userId);
         await this.labels.deleteForUserIssues(manager, userId);
+        await this.claims.deleteForUserIssues(manager, userId);
         await manager.query(`DELETE FROM issues WHERE project_id IN (${USER_PROJECT_IDS})`, [userId]);
         await this.imports.deleteForUser(manager, userId);
         await this.skips.deleteForUser(manager, userId);

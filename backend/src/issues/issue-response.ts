@@ -27,6 +27,8 @@ export interface IssueResponse {
   labels: string[];
   parent: IssueRelativeResponse | null;
   subIssueCount: number;
+  /** The unexpired claim, never its id. */
+  claim: { expiresAt: string } | null;
 }
 
 /** An issue's place in the parent/sub-issue hierarchy. */
@@ -45,6 +47,8 @@ export interface IssuePageExtras {
   labels: Map<number, string[]>;
   parents: Map<number, IssueRelativeResponse>;
   subIssueCounts: Map<number, number>;
+  /** The expiry of each unexpired claim. */
+  claims: Map<number, Date>;
 }
 
 /** The pagination block of a listing. */
@@ -71,12 +75,21 @@ const ZERO_COUNTS: DependencyCounts = { blockedByCount: 0, blockingCount: 0 };
 const NO_FAMILY: IssueFamily = { parent: null, subIssueCount: 0 };
 
 /**
+ * @param {Date | undefined} claimedUntil - The expiry of the unexpired claim, if any.
+ * @returns {{ expiresAt: string } | null} The `claim` member.
+ */
+function claimOf(claimedUntil: Date | undefined): { expiresAt: string } | null {
+  return claimedUntil ? { expiresAt: claimedUntil.toISOString() } : null;
+}
+
+/**
  * The issue object.
  * @param {Issue} issue - The issue row.
  * @param {IssueLinkResponse | undefined} link - Its link object, `undefined` when it has none.
  * @param {DependencyCounts | undefined} counts - Its `blockedByCount`/`blockingCount`, `undefined` meaning zero.
  * @param {string[]} [labels] - Its label names, already ordered.
  * @param {IssueFamily} [family] - Its parent and sub-issue count.
+ * @param {Date} [claimedUntil] - The expiry of its unexpired claim.
  * @returns {IssueResponse} The wire shape (`id` is the uuid, `link` is `null` without a link).
  */
 export function issueResponse(
@@ -85,6 +98,7 @@ export function issueResponse(
   counts?: DependencyCounts,
   labels: string[] = [],
   family: IssueFamily = NO_FAMILY,
+  claimedUntil?: Date,
 ): IssueResponse {
   return {
     id: issue.uuid,
@@ -99,6 +113,7 @@ export function issueResponse(
     labels: [...labels],
     parent: family.parent,
     subIssueCount: family.subIssueCount,
+    claim: claimOf(claimedUntil),
   };
 }
 
@@ -109,6 +124,7 @@ export function issueResponse(
  * @param {DependencyCounts | undefined} counts - Its `blockedByCount`/`blockingCount`, `undefined` meaning zero.
  * @param {string[]} [labels] - Its label names, already ordered.
  * @param {IssueFamily} [family] - Its parent and sub-issue count.
+ * @param {Date} [claimedUntil] - The expiry of its unexpired claim.
  * @returns {IssueListRowResponse} The wire shape.
  */
 export function issueListRow(
@@ -117,6 +133,7 @@ export function issueListRow(
   counts?: DependencyCounts,
   labels: string[] = [],
   family: IssueFamily = NO_FAMILY,
+  claimedUntil?: Date,
 ): IssueListRowResponse {
   return {
     id: issue.uuid,
@@ -130,13 +147,14 @@ export function issueListRow(
     labels: [...labels],
     parent: family.parent,
     subIssueCount: family.subIssueCount,
+    claim: claimOf(claimedUntil),
   };
 }
 
 /**
  * The listing body.
  * @param {IssueListRecord[]} rows - The page's rows, in order.
- * @param {IssuePageExtras} extras - The page's links, dependency counts, labels and families, by issue id.
+ * @param {IssuePageExtras} extras - The page's links, dependency counts, labels, families and claims, by issue id.
  * @param {IssuesPagination} pagination - The page and the filtered totals.
  * @returns {IssueListingResponse} `{ issues, pagination }`.
  */
@@ -149,7 +167,7 @@ export function issueListingResponse(
     issues: rows.map((row) => issueListRow(row, extras.links.get(row.id), extras.counts.get(row.id), extras.labels.get(row.id), {
       parent: extras.parents.get(row.id) ?? null,
       subIssueCount: extras.subIssueCounts.get(row.id) ?? 0,
-    })),
+    }, extras.claims.get(row.id))),
     pagination: {
       page: pagination.page,
       perPage: pagination.perPage,

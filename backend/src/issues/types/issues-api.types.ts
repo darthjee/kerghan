@@ -210,3 +210,47 @@ export interface ParentWriteResponse {
 export interface ParentSetInput {
   parentIssueId: string;
 }
+
+/** The validated input of `next.json`. */
+export interface NextIssueInput {
+  /** `owner/name`. */
+  repository: string;
+  labels: string[];
+  excludeLabels: string[];
+  /** The public uuid of one of the caller's issues, or `null`. */
+  epic: string | null;
+  priorityLabels: string[];
+  /** Present means claim the returned issue. */
+  claim: { leaseSeconds: number } | null;
+}
+
+/** A claim as handed to its holder: the only shape that carries the claim id. */
+export interface IssueClaimResponse {
+  id: string;
+  expiresAt: string;
+}
+
+/** The `next.json` body. */
+export interface NextIssueResponse {
+  issue: IssueResponse | null;
+  claim: IssueClaimResponse | null;
+  blockedCount: number;
+  claimedCount: number;
+}
+
+/** The validated input of a release. */
+export interface ReleaseClaimInput {
+  /** The claim id, lowercased, or `null` to release whatever claim there is. */
+  claimId: string | null;
+}
+
+/** The validated input of a renewal. */
+export interface RenewClaimInput {
+  claimId: string;
+  leaseSeconds: number;
+}
+
+/** The renewal body. */
+export interface RenewClaimResponse {
+  claim: IssueClaimResponse;
+}

@@ -52,6 +52,7 @@ describe('issue-response', () => {
       labels: [],
       parent: null,
       subIssueCount: 0,
+      claim: null,
     });
     expect(Object.keys(response)).not.toContain('projectId');
     expect(Object.keys(response)).not.toContain('project_id');
@@ -64,7 +65,7 @@ describe('issue-response', () => {
   it('leaves the body out of a listing row', () => {
     const row = issueListRow(recordRow(), undefined);
 
-    expect(Object.keys(row)).toEqual(['id', 'title', 'state', 'createdAt', 'updatedAt', 'link', 'blockedByCount', 'blockingCount', 'labels', 'parent', 'subIssueCount']);
+    expect(Object.keys(row)).toEqual(['id', 'title', 'state', 'createdAt', 'updatedAt', 'link', 'blockedByCount', 'blockingCount', 'labels', 'parent', 'subIssueCount', 'claim']);
     expect(row.id).toBe('3f0c1f8e-0000-4000-8000-000000000001');
   });
 
@@ -89,14 +90,14 @@ describe('issue-response', () => {
     const link = linkObject();
     const listing = issueListingResponse(
       [record],
-      { links: new Map([[7, link]]), counts: new Map([[7, { blockedByCount: 1, blockingCount: 3 }]]), labels: new Map([[7, ['a', 'B']]]), parents: new Map(), subIssueCounts: new Map([[7, 2]]) },
+      { links: new Map([[7, link]]), counts: new Map([[7, { blockedByCount: 1, blockingCount: 3 }]]), labels: new Map([[7, ['a', 'B']]]), parents: new Map(), subIssueCounts: new Map([[7, 2]]), claims: new Map([[7, new Date('2026-11-07T13:00:00Z')]]) },
       { page: 2, perPage: 5, total: 6, totalPages: 2 },
     );
 
     expect(listing.pagination).toEqual({ page: 2, perPage: 5, total: 6, totalPages: 2 });
     expect(listing.issues).toHaveLength(1);
     expect(listing.issues[0].link).toBe(link);
-    expect(listing.issues[0]).toMatchObject({ blockedByCount: 1, blockingCount: 3, labels: ['a', 'B'], parent: null, subIssueCount: 2 });
+    expect(listing.issues[0]).toMatchObject({ blockedByCount: 1, blockingCount: 3, labels: ['a', 'B'], parent: null, subIssueCount: 2, claim: { expiresAt: '2026-11-07T13:00:00.000Z' } });
     expect(Object.keys(listing.issues[0])).not.toContain('body');
     expect(Object.keys(listing.issues[0])).not.toContain('projectId');
   });

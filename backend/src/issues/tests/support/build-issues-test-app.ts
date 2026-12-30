@@ -7,9 +7,11 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
+import { FakeIssueClaimsService } from './fake-issue-claims.service.js';
 import { FakeIssueDependenciesService } from './fake-issue-dependencies.service.js';
 import { FakeIssueImportsService } from './fake-issue-imports.service.js';
 import { FakeIssueLinksService } from './fake-issue-links.service.js';
+import { FakeIssueNextService } from './fake-issue-next.service.js';
 import { FakeIssueSearchService } from './fake-issue-search.service.js';
 import { FakeIssueSubIssuesService } from './fake-issue-sub-issues.service.js';
 import { FakeIssuesService } from './fake-issues.service.js';
@@ -31,12 +33,16 @@ import { LoggingModule } from '../../../core/logging.module.js';
 import { OriginGuard } from '../../../core/origin.guard.js';
 import { SESSION_LOOKUP } from '../../../core/session-lookup.js';
 import { createConsoleSpies, type ConsoleSpies } from '../../../core/tests/console-spies.test-support.js';
+import { IssueClaimsController } from '../../issue-claims.controller.js';
+import { IssueClaimsService } from '../../issue-claims.service.js';
 import { IssueDependenciesController } from '../../issue-dependencies.controller.js';
 import { IssueDependenciesService } from '../../issue-dependencies.service.js';
 import { IssueImportsController } from '../../issue-imports.controller.js';
 import { IssueImportsService } from '../../issue-imports.service.js';
 import { IssueLinksController } from '../../issue-links.controller.js';
 import { IssueLinksService } from '../../issue-links.service.js';
+import { IssueNextController } from '../../issue-next.controller.js';
+import { IssueNextService } from '../../issue-next.service.js';
 import { IssueSearchController } from '../../issue-search.controller.js';
 import { IssueSearchService } from '../../issue-search.service.js';
 import { IssueSubIssuesController } from '../../issue-sub-issues.controller.js';
@@ -62,6 +68,10 @@ export interface IssuesTestContext {
   subIssues: FakeIssueSubIssuesService;
   /** The recording stand-in behind the cross-project search route. */
   search: FakeIssueSearchService;
+  /** The recording stand-in behind the next-issue route. */
+  next: FakeIssueNextService;
+  /** The recording stand-in behind the claim release and renewal routes. */
+  claims: FakeIssueClaimsService;
   ids: { owner: number; intruder: number; admin: number };
   /** Cookie of `darthjee` (the main user). */
   owner: string;
@@ -88,6 +98,8 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
   const dependencies = new FakeIssueDependenciesService();
   const search = new FakeIssueSearchService();
   const subIssues = new FakeIssueSubIssuesService();
+  const next = new FakeIssueNextService();
+  const claims = new FakeIssueClaimsService();
   const userRepo = createInMemoryRepo<User>();
   const refreshTokenRepo = createInMemoryRepo<RefreshToken>();
 
@@ -102,10 +114,12 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
     controllers: [
       ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController,
       IssueSubIssuesController, IssueSearchController,
-      IssueImportsController,
+      IssueImportsController, IssueNextController, IssueClaimsController,
     ],
     providers: [
       { provide: ProjectsService, useValue: projects },
+      { provide: IssueNextService, useValue: next },
+      { provide: IssueClaimsService, useValue: claims },
       { provide: IssuesService, useValue: issues },
       { provide: IssueLinksService, useValue: links },
       { provide: IssueSyncTriggersService, useValue: links },
@@ -159,6 +173,8 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
     dependencies,
     search,
     subIssues,
+    next,
+    claims,
     ids: { owner: owner.id, intruder: intruder.id, admin: admin.id },
     owner: owner.cookie,
     intruder: intruder.cookie,

@@ -20,10 +20,15 @@ export const DEFAULT_LINK_WINDOW_MS = 60_000;
 export const DEFAULT_EDIT_MAX_PER_WINDOW = 120;
 /** Default issue-edit rate-limit window (60 s). */
 export const DEFAULT_EDIT_WINDOW_MS = 60_000;
+/** Default next-issue calls allowed per user per window. */
+export const DEFAULT_NEXT_MAX_PER_WINDOW = 60;
+/** Default next-issue rate-limit window (60 s). */
+export const DEFAULT_NEXT_WINDOW_MS = 60_000;
 
 /**
- * The Issues values, read once from the nine `KERGHAN_ISSUES_*` env vars of
- * `docs/agents/modules/issues/sync.md#configuration`. Each is a positive integer; any other
+ * The Issues values, read once from the `KERGHAN_ISSUES_*` env vars of
+ * `docs/agents/modules/issues/sync.md#configuration` and
+ * `docs/agents/specs/next-workable-issue/next-issue.md`. Each is a positive integer; any other
  * value (unset, non-numeric, `0`, negative, fractional) falls back to its default.
  */
 @Injectable()
@@ -37,6 +42,8 @@ export class IssuesConfig {
   readonly linkWindowMs: number;
   readonly editMaxPerWindow: number;
   readonly editWindowMs: number;
+  readonly nextMaxPerWindow: number;
+  readonly nextWindowMs: number;
 
   /**
    * @param {ConfigService} configService - Supplies the env values.
@@ -63,5 +70,7 @@ export class IssuesConfig {
     this.linkWindowMs = getPositiveIntConfig(configService, 'KERGHAN_ISSUES_LINK_WINDOW_MS', DEFAULT_LINK_WINDOW_MS);
     this.editMaxPerWindow = getPositiveIntConfig(configService, 'KERGHAN_ISSUES_EDIT_MAX_PER_WINDOW', DEFAULT_EDIT_MAX_PER_WINDOW);
     this.editWindowMs = getPositiveIntConfig(configService, 'KERGHAN_ISSUES_EDIT_WINDOW_MS', DEFAULT_EDIT_WINDOW_MS);
+    this.nextMaxPerWindow = getPositiveIntConfig(configService, 'KERGHAN_ISSUES_NEXT_MAX_PER_WINDOW', DEFAULT_NEXT_MAX_PER_WINDOW);
+    this.nextWindowMs = getPositiveIntConfig(configService, 'KERGHAN_ISSUES_NEXT_WINDOW_MS', DEFAULT_NEXT_WINDOW_MS);
   }
 }

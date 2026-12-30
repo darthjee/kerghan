@@ -6,6 +6,7 @@ import {
   IMPORT_SKIP_INDEX,
   ISSUES_UNIQUE_INDEX_MAPPINGS,
   LABEL_ISSUE_KEY_INDEX,
+  CLAIM_ISSUE_INDEX,
   LINK_ISSUE_INDEX,
   LINK_USER_GITHUB_ISSUE_INDEX,
   MARKER_LINK_INDEX,
@@ -78,8 +79,14 @@ describe('Issues unique-index duplicates are mapped and never logged (real MySQL
     );
   };
 
+  const claimNext = (w: CanaryWorld) => call(w, '/issues/next.json', { repository: 'darthjee/kerghan', claim: {} });
+
   /** One row per unique index; the uuid indexes cannot be provoked (random v4 uuids). */
   const PROVOCATIONS: Record<string, Provocation> = {
+    [CLAIM_ISSUE_INDEX]: {
+      sequential: { run: async (w) => [await claimNext(w), await claimNext(w)].map(statusOf), expect: ['200', '200'] },
+      concurrent: { run: (w) => together([1, 2].map(() => () => claimNext(w))), expect: ['200', '200'] },
+    },
     [PROJECT_NAME_INDEX]: {
       sequential: {
         run: async (w) => {
@@ -281,6 +288,7 @@ describe('Issues unique-index duplicates are mapped and never logged (real MySQL
 
   it('documents the uuid indexes as unreachable: a random v4 uuid cannot be chosen by a request', () => {
     expect(ISSUES_UNIQUE_INDEX_MAPPINGS.filter((entry) => entry.index.endsWith('uuid')).map((entry) => entry.mappedBy)).toEqual([
+      'a random v4 uuid: no route can provoke it',
       'a random v4 uuid: no route can provoke it',
       'a random v4 uuid: no route can provoke it',
     ]);
