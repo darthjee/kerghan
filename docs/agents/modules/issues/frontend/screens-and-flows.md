@@ -18,6 +18,20 @@ The issue page has a panel with the parent (title link, state, sync badge, Remov
 
 > Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
+## Dependencies panel
+
+The issue page has a "Blocked by" panel, after the link and parent panels, with two lists read from `blocked-by.json` and `blocking.json` on page load. It only shows and edits the relationship ([analysis only](../sync.md#dependencies)): Close, Reopen and Delete are never disabled or warned against, and a `local` or `failed` edge gets no "fix" action.
+
+- **Blocked by:** each row has the other issue's title (a link to its page, also in another project), its Open/Closed badge, a sync badge from `syncState` (`Synced`, `Pending`, `Local only`, `Sync failed`) and "Remove", with no confirmation. With open blockers, a plain notice "Blocked by N open issue(s)." sits above the lists.
+- **Blocking:** the same rows, read-only. A relationship is removed from the blocked issue's page.
+- **Add a dependency:** a button opens the picker over the caller's own open and closed issues in every project ([title search](../../../backend/routes/issues/issues.md#cross-project-title-search), debounced, out-of-order answers ignored), leaving out this issue and those already in "Blocked by". Picking one calls `blocked-by/add.json` and the list refreshes from the response.
+- **Empty:** "No dependencies." when both lists are empty, and "None." under the one empty list otherwise.
+- **Errors:** `ISSUE_DEPENDENCY_ALREADY_EXISTS` shows "Already in this list" on the picker and re-reads the lists; `ISSUE_SELF_DEPENDENCY` shows on the picker (a safety net); a `404` on add shows "not found" and re-reads; `ISSUE_DEPENDENCY_NOT_FOUND` on Remove counts as done; `ISSUE_EDIT_RATE_LIMITED` shows the "Try again in N s" countdown.
+- **Project issue list:** no dependency column or badge; the counts are not rendered there.
+- **Security:** the other issue's title is rendered as text, and no internal or GitHub id is shown.
+
+> Folded from spec `docs/agents/specs/issue-dependencies/specs.md` by #742.
+
 ## Screens and navigation
 
 Hash routes, registered in `HashRouteResolver` like the existing pages (the router already supports `:id` params):

@@ -134,6 +134,19 @@ Covered by `issue-next.routes.db-spec.ts`, `issue-next-rate-limiter.spec.ts`, `i
 
 > Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
+## Dependencies
+
+The "blocked by" rules, listed in the "Required tests" sections of [data-model.md](data-model.md#required-tests), [sync.md](sync.md#required-tests) and [routes](../../backend/routes/issues/dependencies.md#required-tests).
+
+| Rules | Covered by | Tier |
+|---|---|---|
+| Model: unique pair, self-reference, cascades, counts, ownership | `issue-dependencies.model.db-spec.ts`, `issue-dependencies.routes.db-spec.ts`, `issue-dependency-counts.spec.ts` | db, unit |
+| Sync: push, marker, backfill, pull, removals, retries | `issue-dependencies.service.sync.db-spec.ts`, `issue-links.dependency-backfill.db-spec.ts`, `issue-dependency-sync.db-spec.ts`, `issue-dependency-sync.retries.db-spec.ts`, `issue-dependency-removal-queue.spec.ts` | db, unit |
+| Client operations and contract | Int. `integrations-github.contract.dependencies.spec.ts`, `integrations-github.service.dependencies.spec.ts` | unit, contract |
+| Routes: access matrix, errors, response shape | `issues-routes.access-matrix.e2e-spec.ts`, `issue-dependencies.routes.db-spec.ts` | e2e, db |
+
+> Folded from spec `docs/agents/specs/issue-dependencies/specs.md` by #742.
+
 ## Frontend
 
 | Section | Covered by |
@@ -151,8 +164,11 @@ Covered by `issue-next.routes.db-spec.ts`, `issue-next-rate-limiter.spec.ts`, `i
 | Frontend: U1 to U11 | U1 `IssueLoadControllerSpec`, `ProjectLoadControllerSpec`; U3 `AttachIssueControllerSpec`; U5 `IssuesControllerNavigationSpec`, `ProjectsControllerSpec`; U6 `IssuesControllerSpec`, `ProjectsControllerHashSpec`, `listQuerySpec`; U7 `linkStatePresenterSpec`; U9 `ConfirmModalControllerSpec`, `ProjectDangerHelperSpec`; U10 `IssueFormControllerSpec`, `IssueChangedBannerSpec`, `FocusRereadThrottleSpec`; U11 `components/common/forms/controllers/DirtyFormGuardControllerSpec.js`, `issues/pages/form/useIssueFormSpec.js` |
 | Frontend: security S1 to S5, P5 | `issues/securityStaticSpec.js`, `projects/securityStaticSpec.js`, `issues/link/GithubLinkSpec.js`, `LinkPanelHelperSpec.js`, `client/IssuesClientPathIdsSpec.js`, `projects/pathsSpec.js`, `utils/ids/uuidSpec.js`, `issues/body/IssueBodySpec.js` |
 | Frontend: counts and bulk | `projects/pages/list/helpers/ProjectsTableHelperSpec.js`, `issues/list/controllers/BulkSelectionControllerSpec.js`, `issues/list/helpers/IssuesBulkBarHelperSpec.js`, `IssuesControllerSpec.js`, `client/IssuesClientBulkSpec.js` |
+| Frontend: dependencies panel | `issues/dependencies/DependencyPanelSpec.js`, `DependencyPanelControllerSpec.js`, `DependencyPanelHelperSpec.js`, `syncStatePresenterSpec.js`, `describeAddErrorSpec.js`, `issues/pages/show/IssueActionsDependenciesSpec.js`, `client/IssuesClientDependenciesSpec.js`, `issues/securityStaticSpec.js` |
 | Frontend: labels, parent panel, bulk import, claims | `issues/labels/IssueLabelsSpec.js`, `issues/pages/form/IssueLabelsFieldHelperSpec.js`, `IssueFormControllerLabelsSpec.js`, `issues/parent/ParentPanelSpec.js`, `ParentPanelControllerSpec.js`, `ParentPanelHelperSpec.js`, `projects/pages/show/ProjectImportControllerSpec.js`, `ProjectImportStatusSpec.js`, `importFailureMessagesSpec.js`, `issues/claim/ClaimPanelSpec.js`, `ClaimPanelControllerSpec.js`, `ClaimedBadgeSpec.js`, `isClaimedSpec.js` |
 | [Security](security.md#required-tests), frontend rows: the `IssueBody` rendering table | `issues/body/IssueBodyMarkdownSpec.js`, `IssueBodyPlainSpec.js`, `IssueBodySpec.js` |
 | Security, frontend rows: static checks and the link `url` check | `issues/securityStaticSpec.js`, `projects/securityStaticSpec.js`, `issues/link/GithubLinkSpec.js`, `LinkPanelHelperSpec.js`, `linkStatePresenterSpec.js` |
 
 > Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
+
+> Folded from spec `docs/agents/specs/issue-dependencies/specs.md` by #742.

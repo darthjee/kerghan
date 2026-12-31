@@ -58,6 +58,8 @@ Standard error shape ([backend.md](../../../architecture/backend/error-responses
 
 > Folded from spec `docs/agents/specs/next-workable-issue/specs.md` by #752.
 
+> Folded from spec `docs/agents/specs/issue-dependencies/specs.md` by #742.
+
 ## Input validation
 
 Every failure answers `400 VALIDATION_FAILED` (with `error.details`) before any lookup, write or GitHub call. Unknown properties are stripped. **Types are strict:** a value of the wrong JSON type (`"1"` for a number, `"true"` for a boolean) is rejected, never coerced.

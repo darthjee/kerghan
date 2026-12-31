@@ -74,6 +74,8 @@ Field rules are in [Input validation](errors-and-validation.md#input-validation)
 - **Scope:** one query, scoped by the single access check (`IssuesAccess`) to the issues of the caller's live projects, so another user's issues and a deleted project's issues never match. No match, a page past the end or no projects answers `200` with an empty `issues` list.
 - **Rules:** `JwtGuard`, `OriginGuard`, `user-scoped`, as [every route](../issues.md#every-route). No rate limit, like the other reads. No index of its own: the result set is bounded by the per-user project and per-project issue caps.
 
+> Folded from spec `docs/agents/specs/issue-dependencies/specs.md` by #742.
+
 ### Issue create and edit
 
 - Create makes an unlinked issue (`state` defaults to `open`, `labels` to none); it never calls GitHub and enqueues nothing. It answers `409 ISSUES_LIMIT_REACHED` when the project is full (checked under the project row lock). Linking is a separate step (import creates an issue from GitHub directly).

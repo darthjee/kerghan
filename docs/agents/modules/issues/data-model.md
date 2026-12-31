@@ -92,7 +92,7 @@ Part of the [Issues and Projects module](../issues.md).
 
 ## `issues_dependencies`
 
-See [the "blocked by" spec](../../specs/issue-dependencies/model.md) for the full rules; summary:
+A directed "blocked by" edge between two Kerghan issues, mirroring GitHub's issue dependencies. Its [routes](../../backend/routes/issues/dependencies.md) and [sync](sync.md#dependencies) are on their own pages. It is analysis only: no action is ever refused because of a dependency.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -103,10 +103,15 @@ See [the "blocked by" spec](../../specs/issue-dependencies/model.md) for the ful
 | `synced_at` | `datetime NULL` | Set once this edge is confirmed pushed to GitHub (both sides linked, call succeeded); `NULL` while local-only or pending push ([sync.md](sync.md)). |
 | `sync_failed_reason` | `varchar(32) NULL` | `retries_exhausted`, `forbidden` or `validation_failed`; scoped to this edge only, never changes the link's own `status`. |
 
-- A directed edge only: "`blocked_issue_id` is blocked by `blocking_issue_id`"; there is no stored inverse, "what does issue X block" is always the reverse query (`WHERE blocking_issue_id = X`).
-- Unique on (`blocked_issue_id`, `blocking_issue_id`); a duplicate add is refused (`409 ISSUE_DEPENDENCY_ALREADY_EXISTS`), self-reference is refused (`422 ISSUE_SELF_DEPENDENCY`), no cycle detection in v1.
-- Both issues must resolve to the caller's own project(s), not necessarily the same one.
-- No new field on `issues` or `issues_github_links`: purely additive, with `blockedByCount`/`blockingCount` computed from this table on every issue response.
+- A directed edge only: "`blocked_issue_id` is blocked by `blocking_issue_id`". There is no stored inverse; "what does issue X block" is always the reverse query (`WHERE blocking_issue_id = X`), matching GitHub's API, which has no write endpoint for that direction.
+- Unique on (`blocked_issue_id`, `blocking_issue_id`): a duplicate add is refused, not ignored (`409 ISSUE_DEPENDENCY_ALREADY_EXISTS`). A self-reference is refused before any row is written (`422 ISSUE_SELF_DEPENDENCY`).
+- No cycle detection in v1: `A` blocked by `B` blocked by `A` is accepted (an accepted limitation).
+- Both issues must resolve to the caller's own projects, not necessarily the same one, checked as everywhere else (issue, project, `user_id`).
+- `sync_failed_reason` is scoped to its edge: it never changes a link's `status` or pauses that issue's field sync ([sync.md](sync.md#dependencies)).
+- Deleting an issue, a project or a user deletes the rows on either side, in the same transaction and in the module's [lock order](#cleanup).
+- Purely additive: no column of `issues` or `issues_github_links` changes. Every response that returns an issue carries `blockedByCount` and `blockingCount`, computed from this table.
+
+> Folded from spec `docs/agents/specs/issue-dependencies/specs.md` by #742.
 
 ## `issues_labels`
 
@@ -320,3 +325,13 @@ All in the DB-backed tier (uniqueness, concurrency and transactions need real My
 - The migration `up` creates the four tables and `down` drops them in reverse.
 - A two-user baseline: one user never sees or changes another's rows.
 - One test per row of the [edge-case table](#edge-cases).
+
+### Dependencies
+
+- The unique index rejects a duplicate (`blocked_issue_id`, `blocking_issue_id`) pair `(db)`.
+- A self-reference is refused before any row is written.
+- Deleting either issue removes the dependency row; deleting a project cascades through its issues; `user.deleted` cascades through projects, issues and dependency rows in one transaction.
+- `blockedByCount` and `blockingCount` match the row counts exactly, also after a cascade delete.
+- A dependency between issues of two projects of one user is accepted; between two users' issues it is refused with `404` on the id the caller does not own.
+
+> Folded from spec `docs/agents/specs/issue-dependencies/specs.md` by #742.

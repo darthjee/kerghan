@@ -80,7 +80,7 @@ The "Fixed operations: `GET`-only" guarantee of [architecture/security.md](../..
   | `POST /repos/{owner}/{name}/issues/{number}/sub_issues` | `{ sub_issue_id }`, the sub-issue link's stored GitHub id; `number` is the parent link's |
   | `DELETE /repos/{owner}/{name}/issues/{number}/sub_issue` | `{ sub_issue_id }` |
 
-  The dependency writes are described in the [issue dependencies spec](../../specs/issue-dependencies/sync.md). `replace_parent` is never sent.
+  The dependency writes are described in [sync.md](sync.md#dependencies). `replace_parent` is never sent.
 - **Path from stored rows only:** `owner`/`name` from the project's repository row and `number` from the link, each URL-encoded; never from a request body, a path parameter or a GitHub response other than the classified rename.
 - **`PATCH` body allowlist:** only `title`, `body` and `state` (`open`/`closed`), each optional, built from the diff ([sync.md](sync.md#fields-and-ownership)). Never `state_reason`, `labels` (written per label, above), assignees, milestone or any other field. The writer rejects anything else before any call.
 - **Owner's credential only:** the integration is loaded with `WHERE id = ? AND user_id = ?` for the project owner, as for reads; the actor is never assumed to be the owner.
