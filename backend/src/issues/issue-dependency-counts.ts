@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { IssueDependency } from './entities/issue-dependency.entity.js';
 
-/** The additive dependency counts of an issue object (`model.md`, `api.md#issue-object`). */
+/** The additive dependency counts of an issue object (`data-model.md#issues_dependencies`, `dependencies.md`). */
 export interface DependencyCounts {
   blockedByCount: number;
   blockingCount: number;
@@ -13,7 +13,7 @@ const ZERO_COUNTS: DependencyCounts = { blockedByCount: 0, blockingCount: 0 };
 
 /**
  * The `blockedByCount`/`blockingCount` of every existing issue response
- * (`docs/agents/specs/issue-dependencies/model.md`), computed from `issues_dependencies` at read
+ * (`docs/agents/modules/issues/data-model.md#issues_dependencies`), computed from `issues_dependencies` at read
  * time: no stored column, no cache. Both counts for a page are read in exactly two grouped
  * queries, never one per issue.
  */

@@ -26,10 +26,10 @@ import { LoggerService } from '../core/logger.service.js';
 
 /**
  * The "blocked by" dependency routes
- * (`docs/agents/specs/issue-dependencies/api.md`): `:issueId` is always the **blocked** issue;
+ * (`docs/agents/backend/routes/issues/dependencies.md`): `:issueId` is always the **blocked** issue;
  * `blockingIssueId` (`add`/`remove`) is the other issue's public uuid, resolved only among the
  * caller's own issues, possibly in a different project. Analysis only: no route here ever refuses
- * close, reopen or delete because of a dependency (`sync.md#scope-analysis-only-no-enforcement`).
+ * close, reopen or delete because of a dependency (`sync.md#dependencies`).
  * `add`/`remove` share the existing `ISSUE_EDIT_RATE_LIMITED` bucket (weight 1); the two list
  * routes are plain reads.
  */
@@ -210,7 +210,7 @@ export class IssueDependenciesService {
 
   /**
    * The insert, then the blocked issue's marker bump when the blocking side is also linked (both
-   * happen in this one transaction, `sync.md#push-local-edge-github`). A duplicate pair is
+   * happen in this one transaction, `sync.md#dependency-push`). A duplicate pair is
    * classified into the documented `409`.
    * @param {EntityManager} manager - The transaction's manager.
    * @param {Issue} issue - The blocked issue.

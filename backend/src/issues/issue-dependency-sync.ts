@@ -48,7 +48,7 @@ export class RateLimited {
 }
 
 /**
- * The dependency sync of one blocked issue (`docs/agents/specs/issue-dependencies/sync.md`): the
+ * The dependency sync of one blocked issue (`docs/agents/modules/issues/sync.md#dependencies`): the
  * removal drain, the push of pending creates and the pull reconcile. A failure here is scoped to
  * its edge and never changes the link's own status. It never imports the GitHub issue writer: the
  * calls are handed in by the issues sync service.

@@ -33,11 +33,11 @@ const SELF_LINKED_SQL = 'SELECT EXISTS (SELECT 1 FROM issues_github_links WHERE 
 
 /**
  * Builds the `blocked-by.json`/`blocking.json` array
- * (`docs/agents/specs/issue-dependencies/api.md#dependency-object`): each row's counterpart issue
+ * (`docs/agents/backend/routes/issues/dependencies.md#dependency-object`): each row's counterpart issue
  * (uuid, title, state, project uuid — never an internal or GitHub id), and the derived
  * `syncState`, computed at read time and never stored verbatim. Both directions join the
  * counterpart issue and project once; "what does issue X block" never calls GitHub
- * (`sync.md#when-sync-applies`).
+ * (`sync.md#dependencies`).
  */
 @Injectable()
 export class IssueDependencyPresenter {

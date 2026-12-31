@@ -7,7 +7,7 @@ import { ISSUES_RECONCILE_JOB } from '../jobs/issues-reconcile.job.js';
 import { buildIssuesDbHarness, type IssuesDbHarness } from './support/issues-db-harness.js';
 import { seedDependency, seedIssue, seedLink, seedProject, type SeededProject } from './support/issues-seeds.js';
 
-// The marker and trigger half of `docs/agents/specs/issue-dependencies/sync.md#push-local-edge-github`:
+// The marker and trigger half of `docs/agents/modules/issues/sync.md#dependency-push`:
 // `add`/`remove` bump the blocked issue's existing pending-write marker and enqueue T1, exactly as
 // a field edit does, and `IssueDependencyStore#backfillOnLink` finds the rows to catch up once the
 // missing side links.

@@ -10,7 +10,7 @@ import { IssueDependenciesService } from './issue-dependencies.service.js';
 import type { BlockedByListResponse, BlockedByWriteResponse, BlockingListResponse } from './types/issues-api.types.js';
 
 /**
- * The "blocked by" dependency routes (`docs/agents/specs/issue-dependencies/api.md`) — thin: each
+ * The "blocked by" dependency routes (`docs/agents/backend/routes/issues/dependencies.md`) — thin: each
  * validates through its DTO, makes one `IssueDependenciesService` call and answers with its
  * result. Every route is `POST`, behind the global `JwtGuard` and `OriginGuard`, scoped to the
  * caller from `@CurrentUser()`, cache class `user-scoped`, and never warmed by Navi. Both path ids

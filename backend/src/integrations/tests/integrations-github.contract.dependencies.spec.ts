@@ -1,6 +1,6 @@
 /**
  * The fidelity contract of the "blocked by" dependency client
- * (`docs/agents/specs/issue-dependencies/sync.md#github-service-operations-integrations-module`).
+ * (`docs/agents/modules/issues/sync.md#dependency-github-operations`).
  *
  * - **Recorded mode (always runs, in CI).** Replays the shapes of GitHub's `200`, `201`, `204`,
  *   `404`, `403` and `422` answers for `/repos/{owner}/{name}/issues/{number}/dependencies/blocked_by`

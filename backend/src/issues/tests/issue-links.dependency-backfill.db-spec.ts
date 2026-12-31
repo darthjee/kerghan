@@ -5,7 +5,7 @@ import { seedDependency, seedIssue, seedLink } from './support/issues-seeds.js';
 import { buildLinkWorld, linkApi, type LinkWorld, scriptIssue } from './support/link-fixture.js';
 
 // Attach (import follows the same `#link` path) backfills any already-local dependency row whose
-// counterpart is now also linked (`docs/agents/specs/issue-dependencies/sync.md#push-local-edge-github`),
+// counterpart is now also linked (`docs/agents/modules/issues/sync.md#dependency-push`),
 // bumping and enqueuing a marker for it, exactly as `IssueDependenciesService#add` would.
 describe('Dependency backfill on attach (real MySQL)', () => {
   let harness: IssuesHttpDbHarness;

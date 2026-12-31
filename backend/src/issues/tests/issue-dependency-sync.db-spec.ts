@@ -5,7 +5,7 @@ import { IssueGithubLink } from '../entities/issue-github-link.entity.js';
 import { IssueDependenciesService } from '../issue-dependencies.service.js';
 import { seedDependency, seedIssue, seedLink, seedProject, type SeededIssue } from './support/issues-seeds.js';
 
-// The dependency push/pull half of the reconcile (`docs/agents/specs/issue-dependencies/sync.md`),
+// The dependency push/pull half of the reconcile (`docs/agents/modules/issues/sync.md#dependencies`),
 // on real MySQL with a scripted GitHub: `IssuesSyncService#reconcile` now also diffs the blocked
 // issue's `issues_dependencies` rows, independently of the field sync's own outcome.
 describe('IssuesSyncService dependency sync (real MySQL)', () => {

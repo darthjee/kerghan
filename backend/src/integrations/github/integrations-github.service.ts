@@ -162,7 +162,7 @@ export class IntegrationsGithubService {
    * Every issue that blocks `number`
    * (`GET /repos/{owner}/{name}/issues/{number}/dependencies/blocked_by`). Used only to reconcile
    * GitHub's current blockers against local rows; the reverse ("blocking") direction is never
-   * fetched (`sync.md#github-service-operations-integrations-module`).
+   * fetched (`sync.md#dependency-github-operations`).
    * @param {number} userId - The owner's id.
    * @param {number} integrationId - The internal `integrations.id`.
    * @param {GithubIssueRepo} repo - The blocked issue's repository.

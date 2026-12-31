@@ -10,12 +10,12 @@ export interface DependencyRow {
   blockingGithubIssueId: number;
 }
 
-/** A dependency's valid `sync_failed_reason` values (`docs/agents/specs/issue-dependencies/model.md`). */
+/** A dependency's valid `sync_failed_reason` values (`docs/agents/modules/issues/data-model.md#issues_dependencies`). */
 export type DependencySyncFailure = 'retries_exhausted' | 'forbidden' | 'validation_failed';
 
 /**
  * The `issues_dependencies` queries specific to the reconcile's push and pull
- * (`docs/agents/specs/issue-dependencies/sync.md`), kept apart from `IssueDependencyStore`'s
+ * (`docs/agents/modules/issues/sync.md#dependencies`), kept apart from `IssueDependencyStore`'s
  * CRUD/cascade queries to stay under the module's file-size convention. Every write runs in the
  * reconcile's manager, after its own guards already ran.
  */
@@ -89,7 +89,7 @@ export class IssueDependencySyncStore {
 
   /**
    * Marks a dependency row's push failed; scoped to this edge only, never the link's own status
-   * (`sync.md#failure-is-per-edge`).
+   * (`sync.md#dependencies`).
    * @param {EntityManager} manager - The reconcile's manager.
    * @param {number} id - The row's internal id.
    * @param {DependencySyncFailure} reason - Why.
