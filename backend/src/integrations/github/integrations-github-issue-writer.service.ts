@@ -25,7 +25,7 @@ const CHANGE_FIELDS: ReadonlySet<string> = new Set(['title', 'body', 'state']);
  * `title`/`body`/`state` diff (see
  * `docs/agents/modules/issues/security.md#write-access-to-github`).
  *
- * `addBlockedBy`/`removeBlockedBy` (`docs/agents/specs/issue-dependencies/sync.md`) and
+ * `addBlockedBy`/`removeBlockedBy` (`docs/agents/modules/issues/sync.md#dependencies`) and
  * `addLabels`/`removeLabel` (`docs/agents/modules/integrations/github-service/issues.md#operations`) and
  * `addSubIssue`/`removeSubIssue` (`docs/agents/modules/integrations/github-service/issues.md#operations`)
  * are the only other writes: like `updateIssue`, they are reached only from the issues sync service.

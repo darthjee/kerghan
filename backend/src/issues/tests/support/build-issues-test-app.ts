@@ -235,7 +235,7 @@ export function expectNeverCached(response: request.Response): void {
  * Keys that must never appear anywhere in a Projects or Issues response body. `projectId`/
  * `project_id` are exempted on the dependency routes only (`exceptions`), whose entry's `issue`
  * sub-object documents the counterpart's **public** project uuid, the same public-id convention as
- * every other `id` field (`docs/agents/specs/issue-dependencies/api.md#dependency-object`) — never
+ * every other `id` field (`docs/agents/backend/routes/issues/dependencies.md#dependency-object`) — never
  * the internal numeric column this list otherwise guards against.
  */
 export const FORBIDDEN_BODY_KEYS = [

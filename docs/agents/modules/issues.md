@@ -8,7 +8,7 @@ issue to a GitHub issue, kept in sync both ways by background workers. The produ
 Kerghan has **projects** (optionally connected to one repository) and **issues** that belong to a
 project and may be linked one to one to a GitHub issue. The two sides are kept in sync both ways by
 background workers (in-process). A project may be about code or anything else. Issues carry labels
-and may have a parent issue, a repository's open issues can be imported in bulk, and
+may be blocked by other issues and may have a parent issue, a repository's open issues can be imported in bulk, and
 [`next.json`](../backend/routes/issues/next-issue.md) returns a repository's next workable issue,
 optionally claiming it.
 

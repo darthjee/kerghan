@@ -27,7 +27,7 @@ interface DependencyRequest<T> {
 }
 
 /**
- * The fixed "blocked by" dependency operations (`docs/agents/specs/issue-dependencies/sync.md`):
+ * The fixed "blocked by" dependency operations (`docs/agents/modules/issues/sync.md#dependencies`):
  * one `GET` and two writes, both scoped to the **blocked** issue's repository and number. Internal
  * to the Integrations module (never exported): only `IntegrationsGithubService` and
  * `IntegrationsGithubIssueWriter` call it. No redirect is ever followed: a `3xx` answers

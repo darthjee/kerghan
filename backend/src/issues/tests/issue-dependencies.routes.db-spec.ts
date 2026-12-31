@@ -4,7 +4,7 @@ import { buildIssuesHttpDbHarness, type IssuesHttpDbHarness, post } from './supp
 import { seedDependency, seedIssue, seedLink, seedProject, type SeededIssue } from './support/issues-seeds.js';
 import { buildLinkWorld, linkApi, type LinkWorld } from './support/link-fixture.js';
 
-// The four "blocked by" routes (`docs/agents/specs/issue-dependencies/api.md`): the order of
+// The four "blocked by" routes (`docs/agents/backend/routes/issues/dependencies.md`): the order of
 // checks, the dependency object with its derived `syncState`, and the additive counts.
 describe('Issue dependency routes (real MySQL)', () => {
   let harness: IssuesHttpDbHarness;

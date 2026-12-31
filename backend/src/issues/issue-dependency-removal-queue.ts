@@ -2,13 +2,13 @@ import { Injectable } from '@nestjs/common';
 
 /**
  * The in-memory, best-effort queue of "blocked by" removals still owed a `DELETE` on GitHub
- * (`docs/agents/specs/issue-dependencies/sync.md#push-local-edge-github`): once a dependency row
+ * (`docs/agents/modules/issues/sync.md#dependency-push`): once a dependency row
  * is deleted locally, nothing on the row itself can carry "what to remove" any more, so the pair
  * is held here until a reconcile of the blocked issue's link gets it through, or gives up on its last
  * attempt. The pull never recreates an edge whose removal is still queued.
  * Per process and lost on restart, like the module's other in-memory state (the per-link dedupe,
  * the rate-limit pauses): a removal that is lost is simply never retried, which is the "best
- * effort" the spec describes, not a guaranteed, retried push like a create.
+ * effort" the sync docs describe, not a guaranteed, retried push like a create.
  */
 @Injectable()
 export class IssueDependencyRemovalQueue {

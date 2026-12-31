@@ -70,7 +70,7 @@ export class IssueDependencyStore {
 
   /**
    * Every issue the given one blocks (the reverse direction): always a local query, never a
-   * GitHub call (`sync.md#github-service-operations-integrations-module`).
+   * GitHub call (`sync.md#dependency-github-operations`).
    * @param {EntityManager} manager - The transaction's manager.
    * @param {number} blockingIssueId - The blocking issue's internal id.
    * @returns {Promise<IssueDependency[]>} The rows, by ascending id.
@@ -113,7 +113,7 @@ export class IssueDependencyStore {
 
   /**
    * Forgets the push state of every row where the given issue is either side: unlinking makes
-   * them local-only again (`specs/issue-dependencies/model.md`), so a later link pushes them anew.
+   * them local-only again (`modules/issues/data-model.md#issues_dependencies`), so a later link pushes them anew.
    * @param {EntityManager} manager - The unlink transaction's manager.
    * @param {number} issueId - The issue's internal id.
    * @returns {Promise<void>}
@@ -206,7 +206,7 @@ export class IssueDependencyStore {
   /**
    * Scans a dependency's counterpart touching an issue that just gained a link, bumping the
    * blocked issue's marker for every row whose counterpart is now also linked
-   * (`sync.md#push-local-edge-github`, "creation while one side unlinked").
+   * (`sync.md#dependency-push`, "creation while one side unlinked").
    * @param {EntityManager} manager - The backfill's transaction manager.
    * @param {number} issueId - The issue whose link just transitioned to linked.
    * @param {Date} now - The instant of the marker bump.

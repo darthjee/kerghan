@@ -88,6 +88,8 @@ Default tier: e2e with fakes ([testing.md](../../modules/issues/testing.md#defau
 - The four limit and rate codes (`PROJECTS_LIMIT_REACHED`, `ISSUES_LIMIT_REACHED`, `ISSUE_LINK_RATE_LIMITED`, `ISSUE_EDIT_RATE_LIMITED`) at their place in the order of checks, with the cases of [security.md](../../modules/issues/security.md#required-tests).
 - Validation: strict types, code-point lengths with a 4-byte character, trimming rules, `null` handling, `number` bounds.
 
+> Folded from spec `docs/agents/specs/issue-dependencies/specs.md` by #742.
+
 ## Pages
 
 - [Projects](issues/projects.md): read when changing the project routes (object, listing, creation, edit, repository, delete) or the `error.meta` refusal data.

@@ -143,13 +143,13 @@ export interface DependencyIssueResponse {
   projectId: string;
 }
 
-/** How a dependency edge reads, derived at request time, never stored verbatim (`model.md`, `api.md#dependency-object`). */
+/** How a dependency edge reads, derived at request time, never stored verbatim (`data-model.md#issues_dependencies`, `dependencies.md#dependency-object`). */
 export type DependencySyncState = 'local' | 'pending' | 'synced' | 'failed';
 
 /** Why a dependency's push failed; `null` unless `syncState` is `failed`. */
 export type DependencySyncFailedReason = 'retries_exhausted' | 'forbidden' | 'validation_failed';
 
-/** One row of `blocked-by.json`/`blocking.json` (`api.md#dependency-object`). */
+/** One row of `blocked-by.json`/`blocking.json` (`dependencies.md#dependency-object`). */
 export interface IssueDependencyEntry {
   issue: DependencyIssueResponse;
   createdAt: string;

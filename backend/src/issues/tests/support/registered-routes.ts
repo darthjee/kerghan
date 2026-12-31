@@ -65,7 +65,7 @@ export interface RouteRow {
   /**
    * `true` for the dependency routes, the sub-issue list and the cross-project search only, whose entries document an
    * issue's public project uuid under the key `projectId` by design
-   * (`docs/agents/specs/issue-dependencies/api.md`) — exempts them from the blanket
+   * (`docs/agents/backend/routes/issues/dependencies.md`) — exempts them from the blanket
    * "no `projectId`/`project_id` anywhere" body check.
    */
   allowProjectId?: boolean;

@@ -84,15 +84,41 @@ Labels join the [reconcile](#reconcile): no separate job, trigger or marker tabl
 
 ## Dependencies
 
-The same reconcile job syncs "blocked by" edges with GitHub when both issues are linked ([spec](../../specs/issue-dependencies/sync.md)). No new job, marker table or trigger.
+The same reconcile job syncs an issue's ["blocked by" edges](data-model.md#issues_dependencies) with GitHub. No new job, marker table or trigger.
 
-- It runs after a successful field sync, with the integration that served it.
-- Add and remove bump the blocked issue's pending marker, and the second side getting linked does so for edges waiting on it. The marker is kept while a push is still owed.
-- Push sends pending creates and queued removals; pull reads GitHub's blockers (up to 100), creates the edges that map to linked Kerghan issues and deletes synced edges GitHub no longer lists. GitHub's reverse (`blocking`) listing is never called.
-- A refusal or transient failure uses the job's retry budget, then sets the edge's own `sync_failed_reason`; the link's status is never changed. A rate limit pauses the integration.
-- A queued removal is discarded when the pair is added again or either side is unlinked. A create GitHub refuses as unprocessable but already lists counts as synced.
-- Unlinking clears the edge's `synced_at` and `sync_failed_reason`, so a relink pushes it again.
+- **Analysis only, no enforcement.** Dependencies are detected and displayed. Closing or reopening a blocked or blocking issue is never refused, on either side, and nothing auto-corrects a problem (a local-only edge, a failed push, a GitHub blocker Kerghan cannot represent).
+- An edge is synced only while **both** issues are linked (each has an `issues_github_links` row). Otherwise it is local-only: never pushed or pulled, and `synced_at` stays `NULL`.
+- The dependency sync runs after a successful field sync, with the integration that served it, addressed to the **blocked** issue's repository and number.
+- GitHub names the blocking side by its global issue id, the link's stored `github_issue_id`. GitHub's reverse (`blocking`) listing is never called: "what does issue X block" is the local reverse query.
+
+### Dependency GitHub operations
+
+`getBlockedBy` (on `IntegrationsGithubService`), `addBlockedBy` and `removeBlockedBy` (on `IntegrationsGithubIssueWriter`) use the project owner's credential inside the Integrations module; their requests are listed in [github-service/issues.md](../integrations/github-service/issues.md#operations). `getBlockedBy` mints a GitHub App token with `{ issues: read, metadata: read }`, the two writes with `{ issues: write }`.
+
+The `issues: write` permission for the writes is a **working assumption**: GitHub's REST reference documents none for these endpoints. The opt-in live mode of `integrations-github.contract.dependencies.spec.ts` confirms it (`KERGHAN_GITHUB_CONTRACT_LIVE=1`, `_TOKEN`, `_REPO`, `_ISSUE` and `_BLOCKING_ISSUE`, each with the `KERGHAN_GITHUB_CONTRACT` prefix). If it proves insufficient, the permission is added to `github-installation-permissions.ts` and here in the same change.
+
+### Dependency push
+
+- An add bumps the **blocked** issue's [pending marker](data-model.md#issues_pending_writes-the-pending-marker), in the same transaction as the row, when both sides are linked (a `gone` blocked link gets none). With a side unlinked nothing is bumped; when the missing side is linked, the edges waiting on it (no `synced_at`, no failure) bump their blocked issue's marker.
+- A remove deletes the row and bumps the marker in the same transaction, whether or not the edge was ever confirmed, and queues a removal for GitHub.
+- The job sends queued removals, then pending creates. Both sides are checked again at push time; an edge with a side no longer linked is skipped with no failure.
+- The marker is kept while a push is still owed, with the module's compare-and-clear discipline.
+- Success sets `synced_at`. A create GitHub refuses as unprocessable but already lists counts as synced, and a `404` on a removal is success.
+- A failing create is retried within the job's budget ([Retries](#retries-and-sync_failed), no new setting); on the last attempt the edge gets its own `sync_failed_reason` (`forbidden`, `validation_failed` or `retries_exhausted`). A rate limit pauses the integration without consuming an attempt.
+- **Failure is per edge:** it never changes the link's `status` or `status_reason`, and the issue keeps syncing its fields and its other dependencies.
+- A queued removal is discarded when the pair is added again or either side is unlinked. Unlinking clears the edge's `synced_at` and `sync_failed_reason`, so a relink pushes it again.
 - **Known limit:** queued removals are kept in memory. One not sent when the process restarts, or still failing on the last attempt, is dropped, and the next pull recreates the edge from GitHub.
+
+### Dependency pull
+
+Every reconcile also reads GitHub's blockers of the issue (up to 100) and applies them to the rows where the issue is the blocked side. GitHub wins.
+
+- A blocker that maps to one of the owner's linked Kerghan issues, with no local row, is created with `synced_at` set. A blocker with no matching Kerghan issue cannot be represented and is ignored.
+- A row with `synced_at` set that GitHub no longer lists is deleted, with no confirmation, as for every other two-way field.
+- A row still pending push is left alone, and a blocker whose removal is still queued is not recreated.
+- Only transient failures (timeout, network error, `5xx`) ask for another attempt.
+
+> Folded from spec `docs/agents/specs/issue-dependencies/specs.md` by #742.
 
 ## Parent and sub-issues
 
@@ -306,3 +332,16 @@ Tiers, fixtures and tags: [testing.md](testing.md).
 - **Staleness.** The stale flag at the threshold, never for `gone`, reads never enqueue, and the 60-second fresh skip (never for a link with a marker).
 - **Client.** `getIssue`, `updateIssue` and `probeIssues` map each kind of the table, with `renamed` handled inside the adapter; a `301` to another host, scheme or port is not followed and sends no credential.
 - **Dedupe.** Enqueuing a queued link is a no-op; an edit during a running job enqueues once more; a burst of edits leaves one waiting job.
+
+Dependencies:
+
+- Push only when both sides are linked, local-only otherwise, backfilled once the second side links.
+- The blocked issue's marker is bumped on add and remove, coalesced with a concurrent field edit's bump (same row, same transaction semantics).
+- A push checks both sides again and skips, with no failure, when either link is gone meanwhile.
+- A dependency's `sync_failed_reason` never changes its link's `status`, and that issue's field sync keeps running `(db)`.
+- The retry budget and rate-limit handling are the module's own (same configuration keys).
+- A pull creates a row for a blocker that maps to a linked Kerghan issue, ignores one that does not, and removes a synced row GitHub no longer lists.
+- The `dependencies/blocking` listing is never called.
+- The fake service and builders cover the three operations, and a fidelity contract spec covers them at the `fetch` level, with the opt-in live mode.
+
+> Folded from spec `docs/agents/specs/issue-dependencies/specs.md` by #742.

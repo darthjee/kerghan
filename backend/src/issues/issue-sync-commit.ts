@@ -24,7 +24,7 @@ export interface CommitPlan {
   githubUpdatedAt: Date | null;
   /** The `ETag` of the `200` `GET` (the stored one after a `304`): kept only when it stays valid. */
   etag: string | null;
-  /** A dependency is still owed to GitHub: the marker stays (`specs/issue-dependencies/sync.md`). */
+  /** A dependency is still owed to GitHub: the marker stays (`modules/issues/sync.md#dependencies`). */
   keepMarker?: boolean;
   /** A write failed: what was sent is committed, but the link does not leave `sync_failed`. */
   partial?: boolean;

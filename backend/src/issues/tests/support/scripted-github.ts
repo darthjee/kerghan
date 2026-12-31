@@ -26,7 +26,7 @@ const ROUTES: Array<{ method: string; pattern: RegExp; target: 'mint' | 'reads' 
  * `GET /repos/{owner}/{name}/issues/{n}` answers the `reads` case, `GET .../issues?per_page=1` (the
  * access probe) the `probes` case, `PATCH .../issues/{n}` the `writes` case,
  * `GET .../issues/{n}/dependencies/blocked_by` (the reconcile's unconditional dependency pull,
- * `docs/agents/specs/issue-dependencies/sync.md#pull-github-local-edge`) always answers an empty
+ * `docs/agents/modules/issues/sync.md#dependency-pull`) always answers an empty
  * list, `GET .../issues/{n}/parent` (the unconditional parent pull) always answers `404` (no
  * parent), and the GitHub App's installation-token mint answers a `ghs_` canary token. Any other
  * request throws like the no-network guard.

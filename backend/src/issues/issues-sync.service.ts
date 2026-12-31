@@ -192,7 +192,7 @@ export class IssuesSyncService {
   /**
    * The dependency and parent syncs of the issue, then the commit, then the ending a failed write
    * asks for. The marker is kept while a label, a dependency or a parent is still owed, so it survives a
-   * restart (`specs/issue-dependencies/sync.md#push-local-edge-github`).
+   * restart (`modules/issues/sync.md#dependency-push`).
    * @param {SyncSubject} subject - The snapshot.
    * @param {Synced} synced - The attempt's result and what served it.
    * @param {boolean} lastAttempt - The job's last try, shared with the field sync's budget.

@@ -29,7 +29,7 @@ export interface ReconcileHarness {
   calls(): FakeCall[];
   /**
    * The field-sync calls only: `getBlockedBy` and `getParentIssue` excluded, since those pulls
-   * (`docs/agents/specs/issue-dependencies/sync.md#pull-github-local-edge`) runs on every
+   * (`docs/agents/modules/issues/sync.md#dependency-pull`) runs on every
    * reconcile independently of the field walk these specs exercise.
    */
   fieldCalls(): FakeCall[];

@@ -10,7 +10,7 @@ import { IssueLinksService } from '../issue-links.service.js';
 import { seedDependency, seedIssue, seedLink } from './support/issues-seeds.js';
 
 // The retry budget and rate limits of the dependency sync
-// (`docs/agents/specs/issue-dependencies/sync.md#push-local-edge-github`), on real MySQL.
+// (`docs/agents/modules/issues/sync.md#dependency-push`), on real MySQL.
 describe('IssuesSyncService dependency retries (real MySQL)', () => {
   const { harness, world, run, calls } = useReconcileHarness();
 
