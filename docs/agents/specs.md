@@ -128,6 +128,7 @@ Rules:
 | Feature | Spec | Status |
 |---------|------|--------|
 | Issue activity graph (opt-in history of opened and closed issues per repository) | [specs/epic-issue-activity-graph/specs.md](specs/epic-issue-activity-graph/specs.md) | Ready |
+| Issue queues (private, ordered, manual queues of issues across projects, and next workable issue by queue) | [specs/issue-queues/specs.md](specs/issue-queues/specs.md) | Ready |
 
 ## Completed specs
 
