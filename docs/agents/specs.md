@@ -125,7 +125,9 @@ Rules:
 
 ## Active specs
 
-None.
+| Feature | Spec | Status |
+|---------|------|--------|
+| Issue activity graph (opt-in history of opened and closed issues per repository) | [specs/epic-issue-activity-graph/specs.md](specs/epic-issue-activity-graph/specs.md) | Ready |
 
 ## Completed specs
 
