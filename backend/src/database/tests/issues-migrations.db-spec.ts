@@ -9,6 +9,7 @@ import { IssuesCreateIssuesSubIssues20261227120034 } from '../migrations/2026122
 import { IssuesCreateIssuesImports20261227120035 } from '../migrations/20261227120035-issues-create-issues-imports.js';
 import { IssuesCreateIssuesImportSkips20261227120036 } from '../migrations/20261227120036-issues-create-issues-import-skips.js';
 import { IssuesCreateIssuesClaims20261230120037 } from '../migrations/20261230120037-issues-create-issues-claims.js';
+import { IssuesCreateQueues20261231120038 } from '../migrations/20261231120038-issues-create-queues.js';
 
 const MIGRATIONS: Array<[string, MigrationInterface]> = [
   ['issues_projects', new IssuesCreateIssuesProjects20261120120027()],
@@ -21,6 +22,8 @@ const MIGRATIONS: Array<[string, MigrationInterface]> = [
   ['issues_import_skips', new IssuesCreateIssuesImportSkips20261227120036()],
   ['issues_claims', new IssuesCreateIssuesClaims20261230120037()],
 ];
+
+const QUEUE_TABLES = ['issues_queues', 'issues_queue_entries'];
 
 async function indexesOf(table: string): Promise<Array<{ name: string; unique: boolean; columns: string }>> {
   const ds = await getTestDataSource();
@@ -92,8 +95,50 @@ describe('Issues migrations (real MySQL)', () => {
     ]);
   });
 
+  it('create the queue tables with their indexes', async () => {
+    expect(await indexesOf('issues_queues')).toEqual([
+      { name: 'idx_issues_queues_user_id_name', unique: true, columns: 'user_id,name' },
+      { name: 'idx_issues_queues_uuid', unique: true, columns: 'uuid' },
+      { name: 'PRIMARY', unique: true, columns: 'id' },
+    ]);
+    expect(await indexesOf('issues_queue_entries')).toEqual([
+      { name: 'idx_issues_queue_entries_issue_id', unique: false, columns: 'issue_id' },
+      { name: 'idx_issues_queue_entries_queue_id_issue_id', unique: true, columns: 'queue_id,issue_id' },
+      { name: 'idx_issues_queue_entries_queue_id_position', unique: true, columns: 'queue_id,position' },
+      { name: 'PRIMARY', unique: true, columns: 'id' },
+    ]);
+  });
+
+  it('drop the queue tables, entries first, and create them again', async () => {
+    const ds = await getTestDataSource();
+    const runner = ds.createQueryRunner();
+    const migration = new IssuesCreateQueues20261231120038();
+    const dropped: string[] = [];
+    const dropTable = runner.dropTable.bind(runner);
+
+    jest.spyOn(runner, 'dropTable').mockImplementation(async (table) => {
+      dropped.push(String(table));
+      await dropTable(table);
+    });
+
+    try {
+      await migration.down(runner);
+      expect(dropped).toEqual([...QUEUE_TABLES].reverse());
+      for (const table of QUEUE_TABLES) {
+        expect(await tableExists(table)).toBe(false);
+      }
+      await migration.up(runner);
+      for (const table of QUEUE_TABLES) {
+        expect(await tableExists(table)).toBe(true);
+      }
+    } finally {
+      await runner.release();
+    }
+  });
+
   it('keep every index name within MySQL\'s 64 characters', async () => {
-    const names = (await Promise.all(MIGRATIONS.map(([table]) => indexesOf(table)))).flat().map((index) => index.name);
+    const tables = [...MIGRATIONS.map(([table]) => table), ...QUEUE_TABLES];
+    const names = (await Promise.all(tables.map((table) => indexesOf(table)))).flat().map((index) => index.name);
 
     expect(Math.max(...names.map((name) => name.length))).toBeLessThanOrEqual(64);
   });

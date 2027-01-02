@@ -7,6 +7,8 @@ import { IssueImportSkip } from '../entities/issue-import-skip.entity.js';
 import { IssueImport } from '../entities/issue-import.entity.js';
 import { IssueLabel } from '../entities/issue-label.entity.js';
 import { IssuePendingWrite } from '../entities/issue-pending-write.entity.js';
+import { IssueQueueEntry } from '../entities/issue-queue-entry.entity.js';
+import { IssueQueue } from '../entities/issue-queue.entity.js';
 import { IssueSubIssue } from '../entities/issue-sub-issue.entity.js';
 import { Issue } from '../entities/issue.entity.js';
 import { IssuesProject } from '../entities/issues-project.entity.js';
@@ -32,6 +34,9 @@ const ALLOWLIST: Array<[string, new () => object, string[]]> = [
   ]],
   ['issues_import_skips', IssueImportSkip, ['id', 'project_id', 'github_issue_id']],
   ['issues_claims', IssueClaim, ['id', 'uuid', 'issue_id', 'expires_at', 'created_at']],
+  // Queue tables: docs/agents/specs/issue-queues/data-model.md.
+  ['issues_queues', IssueQueue, ['id', 'uuid', 'user_id', 'name', 'created_at', 'updated_at']],
+  ['issues_queue_entries', IssueQueueEntry, ['id', 'queue_id', 'issue_id', 'position', 'created_at']],
 ];
 
 /**

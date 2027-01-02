@@ -169,7 +169,7 @@ export const ISSUES_PROVIDERS: Provider[] = [
  * optionally linked to one GitHub issue (see `docs/agents/modules/issues.md`). Owns tables
  * `issues_projects`, `issues`, `issues_github_links`, `issues_pending_writes`,
  * `issues_dependencies`, `issues_labels`, `issues_sub_issues`, `issues_imports`,
- * `issues_import_skips` and `issues_claims`; every `*_id` is a logical FK only. Its controllers are
+ * `issues_import_skips`, `issues_claims`, `issues_queues` and `issues_queue_entries`; every `*_id` is a logical FK only. Its controllers are
  * `ProjectsController` (the Projects API), `IssuesController` (the Issues API),
  * `IssueLinksController` (the GitHub link and sync-trigger routes),
  * `IssueImportsController` (the bulk import routes),
