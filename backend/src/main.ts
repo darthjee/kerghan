@@ -7,6 +7,7 @@ import { AppModule } from './app.module.js';
 import { buildCorsOptions } from './core/cors-config.js';
 import { LoggerService } from './core/logger.service.js';
 import { buildSecretKeys } from './core/secret-keys.js';
+import { applyQueueBodyLimit } from './issues/issue-queue-body-limit.js';
 
 /**
  * Boots the Nest application, wiring cookie parsing (needed for the
@@ -21,6 +22,7 @@ import { buildSecretKeys } from './core/secret-keys.js';
  * enabled only when `buildCorsOptions` resolves an allowlist (from
  * `KERGHAN_ALLOWED_ORIGINS`, falling back to `FRONTEND_BASE_URL`'s origin);
  * an invalid allowlist throws, failing boot via `bootstrap().catch`.
+ * The queue reorder route alone gets a larger JSON limit (`applyQueueBodyLimit`).
  * Shutdown hooks are enabled so SIGTERM drains the background workers.
  * @returns {Promise<void>} Resolves once the HTTP server is listening.
  */
@@ -32,6 +34,7 @@ async function bootstrap(): Promise<void> {
 
   app.use(cookieParser(buildSecretKeys(configService).all.filter((key) => key !== '')));
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  applyQueueBodyLimit(app);
 
   const corsOptions = buildCorsOptions(configService);
 
