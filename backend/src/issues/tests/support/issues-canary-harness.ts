@@ -50,6 +50,9 @@ import { IssueDependenciesController } from '../../issue-dependencies.controller
 import { IssueImportsController } from '../../issue-imports.controller.js';
 import { IssueLinksController } from '../../issue-links.controller.js';
 import { IssueNextController } from '../../issue-next.controller.js';
+import { applyQueueBodyLimit } from '../../issue-queue-body-limit.js';
+import { IssueQueueEntriesController } from '../../issue-queue-entries.controller.js';
+import { IssueQueuesController } from '../../issue-queues.controller.js';
 import { IssueSearchController } from '../../issue-search.controller.js';
 import { IssueSubIssuesController } from '../../issue-sub-issues.controller.js';
 import { IssuesController } from '../../issues.controller.js';
@@ -136,6 +139,7 @@ export async function buildIssuesCanaryHarness(env: Record<string, string> = {})
       ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController,
       IssueSubIssuesController, IssueSearchController,
       IssueImportsController, IssueNextController, IssueClaimsController,
+      IssueQueuesController, IssueQueueEntriesController,
     ],
     providers: [
       ...ISSUES_PROVIDERS,
@@ -166,6 +170,7 @@ export async function buildIssuesCanaryHarness(env: Record<string, string> = {})
   app.use(cookieParser());
   app.use((req: Request, res: Response, next: NextFunction) => requestLogging.use(req, res, next));
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  applyQueueBodyLimit(app);
   await app.init();
 
   const jwt = app.get(JwtService);

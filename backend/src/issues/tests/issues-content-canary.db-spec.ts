@@ -1,8 +1,10 @@
 import type request from 'supertest';
+import { MAX_ENTRIES_PER_QUEUE, MAX_QUEUES_PER_USER } from '../issue-queue-limits.js';
 import { expectNoCanary, serializeJobs, serializeLogs } from './support/canary-assertions.js';
-import { buildCanaryWorld, CANARY_NUMBER, type CanaryContent, type CanaryWorld } from './support/canary-world.js';
+import { buildCanaryWorld, CANARY_NUMBER, queueBodyOf, type CanaryContent, type CanaryWorld } from './support/canary-world.js';
 import { buildIssuesCanaryHarness, postAs, type IssuesCanaryHarness } from './support/issues-canary-harness.js';
-import { ISSUE_ID, PROJECT_ID, ROUTE_ROWS, type RouteRow } from './support/registered-routes.js';
+import { seedEntries, seedFillerEntries, seedQueue } from './support/queue-seeds.js';
+import { ISSUE_ID, PROJECT_ID, QUEUE_ID, ROUTE_ROWS, type RouteRow } from './support/registered-routes.js';
 import { linkIssue, runOutcome, SYNC_OUTCOMES } from './support/sync-outcomes.js';
 import {
   forbidden, githubIssue, issue as issueCase, notFound, rateLimited, serverError, timeout, unauthorized, type GithubCase,
@@ -10,7 +12,7 @@ import {
 
 // The content canary of `docs/agents/modules/issues/testing.md#security-verification` (docs/agents/modules/issues/security.md, "What may
 // be logged"): a project name and description, an issue title, body and label, GitHub's title, body and label
-// and a repository owner and name each carry a distinct canary; every route, refusals included, and the reconcile
+// a queue name and a repository owner and name each carry a distinct canary; every route, refusals included, and the reconcile
 // job run, and no log line holds any of them. A 4xx refusal produces only the access line.
 const CONTENT = {
   projectName: 'CANARYcontentPROJECTNAME',
@@ -23,6 +25,7 @@ const CONTENT = {
   githubLabel: 'CANARYcontentGITHUBLABEL',
   owner: 'CANARYcontentOWNER',
   name: 'CANARYcontentREPOSITORYNAME',
+  queueName: 'CANARYcontentQUEUENAME',
 };
 const FRAGMENT = 'CANARYcontent';
 const CANARIES = [FRAGMENT, ...Object.values(CONTENT)];
@@ -33,15 +36,20 @@ const WORLD_CONTENT: CanaryContent = {
   issueBody: CONTENT.issueBody,
   repositoryOwner: CONTENT.owner,
   repositoryName: CONTENT.name,
+  queueName: CONTENT.queueName,
 };
 const MISSING = '00000000-0000-4000-8000-000000000000';
 const LIMIT = 5;
 const LINKED_ROUTES = ['unlink.json', 'refresh.json', 'retry-sync.json'];
+/** The queue routes that run on a queue already holding the world's issue. */
+const FILLED_QUEUE_ROUTES = ['entries.json', 'entries/ids.json', 'entries/remove.json', 'entries/reorder.json'];
 
 /** Bodies that carry content, per route (the others take none). */
 const CONTENT_BODIES: Record<string, Record<string, unknown>> = {
   '/projects/mine.json': { search: CONTENT.projectName },
   '/issues/search.json': { search: CONTENT.issueTitle },
+  '/queues/create.json': { name: `${CONTENT.queueName} new` },
+  [`/queues/${QUEUE_ID}/edit.json`]: { name: `${CONTENT.queueName} renamed` },
   '/issues/next.json': {
     repository: `${CONTENT.owner}/${CONTENT.name}`, labels: [CONTENT.issueLabel], priorityLabels: [CONTENT.githubLabel], claim: {},
   },
@@ -109,10 +117,10 @@ describe('Issues content canary sweep (real MySQL)', () => {
     return response;
   }
 
-  const resolve = (row: RouteRow, w: CanaryWorld): string => row.path.replace(PROJECT_ID, w.project.uuid).replace(ISSUE_ID, w.issue.uuid);
-  const bodyOf = (row: RouteRow): Record<string, unknown> => CONTENT_BODIES[row.path] ?? row.body;
+  const resolve = (row: RouteRow, w: CanaryWorld): string => row.path.replace(PROJECT_ID, w.project.uuid).replace(ISSUE_ID, w.issue.uuid).replace(QUEUE_ID, w.queue.uuid);
+  const bodyOf = (row: RouteRow, w: CanaryWorld): Record<string, unknown> => CONTENT_BODIES[row.path] ?? queueBodyOf(row, w);
   const isLinked = (row: RouteRow): boolean => LINKED_ROUTES.some((suffix) => row.path.endsWith(suffix));
-  const send = (row: RouteRow, w: CanaryWorld, cookie = w.cookie, body = bodyOf(row)) => record(postAs(harness, resolve(row, w), cookie, body), row.path);
+  const send = (row: RouteRow, w: CanaryWorld, cookie = w.cookie, body = bodyOf(row, w)) => record(postAs(harness, resolve(row, w), cookie, body), row.path);
   const github = (title = CONTENT.githubTitle): GithubCase => issueCase(
     githubIssue({ number: CANARY_NUMBER, title, body: CONTENT.githubBody, labels: [CONTENT.githubLabel], updatedAt: new Date('2026-06-01T11:00:00Z') }), { etag: 'W/"g1"' },
   );
@@ -122,6 +130,7 @@ describe('Issues content canary sweep (real MySQL)', () => {
       const w = await world();
 
       if (isLinked(row)) await linkIssue(harness, w);
+      if (FILLED_QUEUE_ROUTES.some((suffix) => row.path === `/queues/${QUEUE_ID}/${suffix}`)) await seedEntries(harness.ds, w.queue.id, w.issue.id);
       harness.github.reads(github()).writes(github(`${CONTENT.githubTitle} pushed`));
 
       await send(row, w);
@@ -131,12 +140,17 @@ describe('Issues content canary sweep (real MySQL)', () => {
       const w = await world();
 
       if (row.path.includes(PROJECT_ID)) {
-        expect((await record(postAs(harness, resolve(row, w).replace(w.project.uuid, MISSING), w.cookie, bodyOf(row)), row.path)).status).toBe(404);
+        expect((await record(postAs(harness, resolve(row, w).replace(w.project.uuid, MISSING), w.cookie, bodyOf(row, w)), row.path)).status).toBe(404);
         expect((await send(row, w, harness.intruderCookie())).status).toBe(404);
       }
 
-      if (row.invalidBody) expect((await send(row, w, w.cookie, { ...bodyOf(row), ...row.invalidBody })).status).toBe(400);
-      if (row.path.includes(ISSUE_ID)) expect((await record(postAs(harness, resolve(row, w).replace(w.issue.uuid, 'not-a-uuid'), w.cookie, bodyOf(row)), row.path)).status).toBe(400);
+      if (row.path.includes(QUEUE_ID)) {
+        expect((await record(postAs(harness, resolve(row, w).replace(w.queue.uuid, MISSING), w.cookie, bodyOf(row, w)), row.path)).status).toBe(404);
+        expect((await send(row, w, harness.intruderCookie())).status).toBe(404);
+      }
+
+      if (row.invalidBody) expect((await send(row, w, w.cookie, { ...bodyOf(row, w), ...row.invalidBody })).status).toBe(400);
+      if (row.path.includes(ISSUE_ID)) expect((await record(postAs(harness, resolve(row, w).replace(w.issue.uuid, 'not-a-uuid'), w.cookie, bodyOf(row, w)), row.path)).status).toBe(400);
     });
   });
 
@@ -168,6 +182,41 @@ describe('Issues content canary sweep (real MySQL)', () => {
       expect((await send(row('import.json'), w)).status).toBe(201);
       expect((await send(row('import.json'), w)).status).toBe(409);
       expect((await send(row('attach.json'), w)).status).toBe(409);
+    });
+  });
+
+  describe('queue refusals carrying queue names and issue content', () => {
+    const queueRoute = (w: CanaryWorld, path: string, body: Record<string, unknown> = {}) => record(
+      postAs(harness, `/queues/${w.queue.uuid}/${path}`, w.cookie, body), path,
+    );
+    const create = (w: CanaryWorld, name: string) => record(postAs(harness, '/queues/create.json', w.cookie, { name }), 'queues/create.json');
+
+    it('QUEUE_NAME_TAKEN on a creation and on a rename', async () => {
+      const w = await world();
+
+      expect((await create(w, CONTENT.queueName)).status).toBe(409);
+
+      const other = await create(w, `${CONTENT.queueName} other`);
+
+      expect((await record(postAs(harness, `/queues/${other.body.id}/edit.json`, w.cookie, { name: CONTENT.queueName }), 'edit')).status).toBe(409);
+    });
+
+    it('the entry refusals: a repeat, a removal of a non-member, a stale reorder', async () => {
+      const w = await world();
+
+      expect((await queueRoute(w, 'entries/remove.json', { issueId: w.issue.uuid })).status).toBe(409);
+      expect((await queueRoute(w, 'entries/add.json', { issueId: w.issue.uuid })).status).toBe(201);
+      expect((await queueRoute(w, 'entries/add.json', { issueId: w.issue.uuid })).status).toBe(409);
+      expect((await queueRoute(w, 'entries/reorder.json', { issueIds: [] })).status).toBe(409);
+    });
+
+    it('both limits', async () => {
+      const w = await world();
+
+      await seedFillerEntries(harness.ds, w.queue.id, MAX_ENTRIES_PER_QUEUE);
+      expect((await queueRoute(w, 'entries/add.json', { issueId: w.issue.uuid })).status).toBe(409);
+      for (let index = 1; index < MAX_QUEUES_PER_USER; index += 1) await seedQueue(harness.ds, w.userId);
+      expect((await create(w, `${CONTENT.queueName} past`)).status).toBe(409);
     });
   });
 

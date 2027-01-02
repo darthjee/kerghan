@@ -46,6 +46,14 @@ describe('Issue queue write races (real MySQL)', () => {
     expect(outcomes.map((outcome) => outcome.kind).sort()).toEqual(['created', 'name_taken']);
   });
 
+  it.each(RUNS)('gives one name to one of two simultaneous renames (run %i)', async () => {
+    const queues = [await seedQueue(harness.ds, userId), await seedQueue(harness.ds, userId)];
+
+    const outcomes = await Promise.all(queues.map((queue) => writer.rename(userId, queue.uuid, 'Same')));
+
+    expect(outcomes.map((outcome) => outcome.kind).sort()).toEqual(['name_taken', 'renamed']);
+  });
+
   it.each(RUNS)('never passes the entry cap with simultaneous adds (run %i)', async () => {
     const queue = await seedQueue(harness.ds, userId);
     const issues = await seedIssues(harness.ds, projectId, 2);

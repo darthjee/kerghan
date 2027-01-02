@@ -45,6 +45,7 @@
     "cookie-parser": "^1.4.7",
     "deku-swarm": "1.14.0",
     "dotenv": "^16.4.5",
+    "express": "5.2.1",
     "mysql2": "^3.11.0",
     "nodemailer": "^9.0.1",
     "pidgey-client": "0.4.0",

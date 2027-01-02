@@ -44,9 +44,15 @@ import { IssueParentRules } from './issue-parent-rules.js';
 import { IssueParentSync } from './issue-parent-sync.js';
 import { IssuePresenter } from './issue-presenter.js';
 import { IssueQueueCleanup } from './issue-queue-cleanup.js';
+import { IssueQueueEntriesController } from './issue-queue-entries.controller.js';
+import { IssueQueueEntriesService } from './issue-queue-entries.service.js';
+import { IssueQueueEntryPresenter } from './issue-queue-entry-presenter.js';
 import { IssueQueueEntryStore } from './issue-queue-entry-store.js';
+import { IssueQueueReadStore } from './issue-queue-read-store.js';
 import { IssueQueueStore } from './issue-queue-store.js';
 import { IssueQueueWriter } from './issue-queue-writer.js';
+import { IssueQueuesController } from './issue-queues.controller.js';
+import { IssueQueuesService } from './issue-queues.service.js';
 import { IssueRateLimitPauses } from './issue-rate-limit-pauses.js';
 import { IssueRateLimitWaits } from './issue-rate-limit-waits.js';
 import { IssueReconcileQueue } from './issue-reconcile-queue.js';
@@ -122,6 +128,10 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueQueueEntryStore,
   IssueQueueStore,
   IssueQueueWriter,
+  IssueQueueReadStore,
+  IssueQueueEntryPresenter,
+  IssueQueuesService,
+  IssueQueueEntriesService,
   IssueDependenciesService,
   IssueDependencyCounts,
   IssueDependencyPresenter,
@@ -183,8 +193,9 @@ export const ISSUES_PROVIDERS: Provider[] = [
  * `IssueImportsController` (the bulk import routes),
  * `IssueDependenciesController` (the "blocked by" dependency routes), `IssueSubIssuesController`
  * (the parent/sub-issue routes), `IssueSearchController`
- * (the cross-project title search), `IssueNextController` (the next workable issue) and
- * `IssueClaimsController` (claim release and renewal). It reads Auth through
+ * (the cross-project title search), `IssueNextController` (the next workable issue),
+ * `IssueClaimsController` (claim release and renewal), `IssueQueuesController` (the queue routes) and
+ * `IssueQueueEntriesController` (their entries). It reads Auth through
  * `AccountHandleService` and Repositories through the exported `RepositoriesService`.
  * The only Issues code that calls GitHub is the link creation read (`IssueLinksController`, through
  * the exported, `GET`-only `IntegrationsGithubService`) and the two-way sync (`IssuesSyncService`,
@@ -213,6 +224,8 @@ export const ISSUES_PROVIDERS: Provider[] = [
     IssueSearchController,
     IssueNextController,
     IssueClaimsController,
+    IssueQueuesController,
+    IssueQueueEntriesController,
   ],
   exports: [IssuesAccess],
 })

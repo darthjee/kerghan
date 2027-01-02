@@ -12,6 +12,8 @@ import { FakeIssueDependenciesService } from './fake-issue-dependencies.service.
 import { FakeIssueImportsService } from './fake-issue-imports.service.js';
 import { FakeIssueLinksService } from './fake-issue-links.service.js';
 import { FakeIssueNextService } from './fake-issue-next.service.js';
+import { FakeIssueQueueEntriesService } from './fake-issue-queue-entries.service.js';
+import { FakeIssueQueuesService } from './fake-issue-queues.service.js';
 import { FakeIssueSearchService } from './fake-issue-search.service.js';
 import { FakeIssueSubIssuesService } from './fake-issue-sub-issues.service.js';
 import { FakeIssuesService } from './fake-issues.service.js';
@@ -43,6 +45,11 @@ import { IssueLinksController } from '../../issue-links.controller.js';
 import { IssueLinksService } from '../../issue-links.service.js';
 import { IssueNextController } from '../../issue-next.controller.js';
 import { IssueNextService } from '../../issue-next.service.js';
+import { applyQueueBodyLimit } from '../../issue-queue-body-limit.js';
+import { IssueQueueEntriesController } from '../../issue-queue-entries.controller.js';
+import { IssueQueueEntriesService } from '../../issue-queue-entries.service.js';
+import { IssueQueuesController } from '../../issue-queues.controller.js';
+import { IssueQueuesService } from '../../issue-queues.service.js';
 import { IssueSearchController } from '../../issue-search.controller.js';
 import { IssueSearchService } from '../../issue-search.service.js';
 import { IssueSubIssuesController } from '../../issue-sub-issues.controller.js';
@@ -72,6 +79,10 @@ export interface IssuesTestContext {
   next: FakeIssueNextService;
   /** The recording stand-in behind the claim release and renewal routes. */
   claims: FakeIssueClaimsService;
+  /** The recording stand-in behind the queue routes. */
+  queues: FakeIssueQueuesService;
+  /** The recording stand-in behind the queue entry routes. */
+  queueEntries: FakeIssueQueueEntriesService;
   ids: { owner: number; intruder: number; admin: number };
   /** Cookie of `darthjee` (the main user). */
   owner: string;
@@ -100,6 +111,8 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
   const subIssues = new FakeIssueSubIssuesService();
   const next = new FakeIssueNextService();
   const claims = new FakeIssueClaimsService();
+  const queues = new FakeIssueQueuesService();
+  const queueEntries = new FakeIssueQueueEntriesService();
   const userRepo = createInMemoryRepo<User>();
   const refreshTokenRepo = createInMemoryRepo<RefreshToken>();
 
@@ -115,9 +128,12 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
       ProjectsController, IssuesController, IssueLinksController, IssueDependenciesController,
       IssueSubIssuesController, IssueSearchController,
       IssueImportsController, IssueNextController, IssueClaimsController,
+      IssueQueuesController, IssueQueueEntriesController,
     ],
     providers: [
       { provide: ProjectsService, useValue: projects },
+      { provide: IssueQueuesService, useValue: queues },
+      { provide: IssueQueueEntriesService, useValue: queueEntries },
       { provide: IssueNextService, useValue: next },
       { provide: IssueClaimsService, useValue: claims },
       { provide: IssuesService, useValue: issues },
@@ -146,6 +162,7 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
   const app = moduleRef.createNestApplication();
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  applyQueueBodyLimit(app);
   await app.init();
 
   const tokenService = app.get(TokenService);
@@ -175,6 +192,8 @@ export async function buildIssuesTestApp(env: Record<string, unknown> = {}): Pro
     subIssues,
     next,
     claims,
+    queues,
+    queueEntries,
     ids: { owner: owner.id, intruder: intruder.id, admin: admin.id },
     owner: owner.cookie,
     intruder: intruder.cookie,

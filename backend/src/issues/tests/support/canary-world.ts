@@ -1,5 +1,7 @@
 import type { IssuesCanaryHarness } from './issues-canary-harness.js';
 import { seedIssue, seedProject, type SeededIssue, type SeededProject } from './issues-seeds.js';
+import { seedQueue, type SeededQueue } from './queue-seeds.js';
+import { ISSUE_ID, type RouteRow } from './registered-routes.js';
 import { releaseQueuedLinks } from './sync-fixture.js';
 import type { Integration } from '../../../integrations/entities/integration.entity.js';
 import type { IntegrationType } from '../../../integrations/integration-enums.js';
@@ -19,6 +21,8 @@ export interface CanaryWorld {
   project: SeededProject;
   /** A local, unlinked issue of the project. */
   issue: SeededIssue;
+  /** An empty queue of the owner. */
+  queue: SeededQueue;
 }
 
 /** User content a world can carry, for the content canary: each field defaults to a plain value. */
@@ -29,6 +33,7 @@ export interface CanaryContent {
   issueBody?: string;
   repositoryOwner?: string;
   repositoryName?: string;
+  queueName?: string;
 }
 
 let run = 0;
@@ -39,7 +44,7 @@ let run = 0;
  * them lists, and a local issue.
  * @param harness - The canary harness.
  * @param types - The integration types, oldest first (default one PAT).
- * @param content - User content to seed (project name and description, issue title and body, repository owner and name).
+ * @param content - User content to seed (project name and description, issue title and body, repository owner and name, queue name).
  * @returns The world.
  */
 export async function buildCanaryWorld(
@@ -72,5 +77,19 @@ export async function buildCanaryWorld(
   });
   const issue = await seedIssue(harness.ds, project.id, { title: content.issueTitle ?? 'Local', body: content.issueBody ?? 'Local body' });
 
-  return { userId, cookie: harness.sessionFor(userId), integrations, project, issue };
+  const queue = await seedQueue(harness.ds, userId, content.queueName);
+
+  return { userId, cookie: harness.sessionFor(userId), integrations, project, issue, queue };
+}
+
+/**
+ * @param row - A route.
+ * @param world - The world the route runs in.
+ * @returns The route's accepted body, the sample issue id (in `issueId` and `issueIds`, as the queue
+ *   routes take it) replaced by the world's issue.
+ */
+export function queueBodyOf(row: RouteRow, world: CanaryWorld): Record<string, unknown> {
+  if (!row.path.startsWith('/queues/')) return row.body;
+
+  return JSON.parse(JSON.stringify(row.body).replaceAll(ISSUE_ID, world.issue.uuid)) as Record<string, unknown>;
 }
