@@ -1,6 +1,7 @@
 import type request from 'supertest';
 import { MAX_ENTRIES_PER_QUEUE, MAX_QUEUES_PER_USER } from '../issue-queue-limits.js';
 import { expectNoCanary, serializeJobs, serializeLogs } from './support/canary-assertions.js';
+import { CONTENT, CONTENT_BODIES } from './support/canary-content.js';
 import { buildCanaryWorld, CANARY_NUMBER, queueBodyOf, type CanaryContent, type CanaryWorld } from './support/canary-world.js';
 import { buildIssuesCanaryHarness, postAs, type IssuesCanaryHarness } from './support/issues-canary-harness.js';
 import { seedEntries, seedFillerEntries, seedQueue } from './support/queue-seeds.js';
@@ -14,19 +15,6 @@ import {
 // be logged"): a project name and description, an issue title, body and label, GitHub's title, body and label
 // a queue name and a repository owner and name each carry a distinct canary; every route, refusals included, and the reconcile
 // job run, and no log line holds any of them. A 4xx refusal produces only the access line.
-const CONTENT = {
-  projectName: 'CANARYcontentPROJECTNAME',
-  projectDescription: 'CANARYcontentPROJECTDESCRIPTION',
-  issueTitle: 'CANARYcontentISSUETITLE',
-  issueBody: 'CANARYcontentISSUEBODY',
-  githubTitle: 'CANARYcontentGITHUBTITLE',
-  githubBody: 'CANARYcontentGITHUBBODY',
-  issueLabel: 'CANARYcontentISSUELABEL',
-  githubLabel: 'CANARYcontentGITHUBLABEL',
-  owner: 'CANARYcontentOWNER',
-  name: 'CANARYcontentREPOSITORYNAME',
-  queueName: 'CANARYcontentQUEUENAME',
-};
 const FRAGMENT = 'CANARYcontent';
 const CANARIES = [FRAGMENT, ...Object.values(CONTENT)];
 const WORLD_CONTENT: CanaryContent = {
@@ -43,24 +31,6 @@ const LIMIT = 5;
 const LINKED_ROUTES = ['unlink.json', 'refresh.json', 'retry-sync.json'];
 /** The queue routes that run on a queue already holding the world's issue. */
 const FILLED_QUEUE_ROUTES = ['entries.json', 'entries/ids.json', 'entries/remove.json', 'entries/reorder.json'];
-
-/** Bodies that carry content, per route (the others take none). */
-const CONTENT_BODIES: Record<string, Record<string, unknown>> = {
-  '/projects/mine.json': { search: CONTENT.projectName },
-  '/issues/search.json': { search: CONTENT.issueTitle },
-  '/queues/create.json': { name: `${CONTENT.queueName} new` },
-  [`/queues/${QUEUE_ID}/edit.json`]: { name: `${CONTENT.queueName} renamed` },
-  '/issues/next.json': {
-    repository: `${CONTENT.owner}/${CONTENT.name}`, labels: [CONTENT.issueLabel], priorityLabels: [CONTENT.githubLabel], claim: {},
-  },
-  '/projects/create.json': { name: `${CONTENT.projectName} new`, description: CONTENT.projectDescription },
-  '/projects/from-repository.json': { name: `${CONTENT.projectName} from`, repository: { githubId: 700 } },
-  [`/projects/${PROJECT_ID}/edit.json`]: { name: `${CONTENT.projectName} renamed`, description: CONTENT.projectDescription },
-  [`/projects/${PROJECT_ID}/repository.json`]: { repository: { githubId: 700 } },
-  [`/projects/${PROJECT_ID}/issues.json`]: { search: CONTENT.issueTitle },
-  [`/projects/${PROJECT_ID}/issues/create.json`]: { title: CONTENT.issueTitle, body: CONTENT.issueBody, labels: [CONTENT.issueLabel] },
-  [`/projects/${PROJECT_ID}/issues/${ISSUE_ID}/edit.json`]: { title: `${CONTENT.issueTitle} edited`, body: CONTENT.issueBody, labels: [CONTENT.issueLabel] },
-};
 
 /** The GitHub failures a link creation can meet. */
 const GITHUB_FAILURES: Array<[string, () => GithubCase]> = [
@@ -217,6 +187,34 @@ describe('Issues content canary sweep (real MySQL)', () => {
       expect((await queueRoute(w, 'entries/add.json', { issueId: w.issue.uuid })).status).toBe(409);
       for (let index = 1; index < MAX_QUEUES_PER_USER; index += 1) await seedQueue(harness.ds, w.userId);
       expect((await create(w, `${CONTENT.queueName} past`)).status).toBe(409);
+    });
+  });
+
+  describe('queue selection of queued content (`next.json` with `queue`)', () => {
+    const select = (w: CanaryWorld, body: Record<string, unknown>, cookie = w.cookie) => record(
+      postAs(harness, '/issues/next.json', cookie, { queue: w.queue.uuid, ...body }), 'next.json queue',
+    );
+    const repository = `${CONTENT.owner}/${CONTENT.name}`;
+
+    it('answers and claims a queued issue', async () => {
+      const w = await world();
+
+      await seedEntries(harness.ds, w.queue.id, w.issue.id);
+
+      const response = await select(w, { repository, excludeLabels: [CONTENT.githubLabel], claim: {} });
+
+      expect(response.body.issue.id).toBe(w.issue.uuid);
+    });
+
+    it('refuses a bad body, another user, a missing queue, repository and epic', async () => {
+      const w = await world();
+
+      expect((await select(w, { priorityLabels: [CONTENT.issueLabel] })).status).toBe(400);
+      expect((await select(w, { repository: CONTENT.name })).status).toBe(400);
+      expect((await select(w, { labels: [CONTENT.issueLabel] }, harness.intruderCookie())).status).toBe(404);
+      expect((await select(w, { queue: MISSING, repository })).status).toBe(404);
+      expect((await select(w, { repository: `${CONTENT.owner}/${CONTENT.name}-missing` })).status).toBe(404);
+      expect((await select(w, { epic: MISSING, labels: [CONTENT.issueLabel] })).status).toBe(404);
     });
   });
 
