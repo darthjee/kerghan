@@ -7,6 +7,8 @@ import { IssuesModule } from '../../issues.module.js';
 export const PROJECT_ID = '3f2a0000-0000-4000-8000-0000000000c9';
 /** The sample uuid every `:issueId` is replaced by. */
 export const ISSUE_ID = '3f2a0000-0000-4000-8000-0000000000d1';
+/** The sample uuid every `:queueId` is replaced by. */
+export const QUEUE_ID = '3f2a0000-0000-4000-8000-0000000000e1';
 
 /**
  * The controllers the Issues module registers, from its `@Module()` metadata (never a fixed list,
@@ -42,13 +44,14 @@ function routesOf(controller: Type): string[] {
       const path = `/${base}/${Reflect.getMetadata(PATH_METADATA, prototype[name]) as string}`
         .replace(/\/+/g, '/')
         .replace(':projectId', PROJECT_ID)
-        .replace(':issueId', ISSUE_ID);
+        .replace(':issueId', ISSUE_ID)
+        .replace(':queueId', QUEUE_ID);
 
       return `${method} ${path}`;
     });
 }
 
-export type Service = 'projects' | 'issues' | 'links' | 'dependencies' | 'subIssues' | 'search' | 'imports' | 'next' | 'claims';
+export type Service = 'projects' | 'issues' | 'links' | 'dependencies' | 'subIssues' | 'search' | 'imports' | 'next' | 'claims' | 'queues' | 'queueEntries';
 
 /** One row of the route table: every route of the Issues module (`docs/agents/modules/issues/testing.md#security-verification`). */
 export interface RouteRow {
@@ -63,7 +66,8 @@ export interface RouteRow {
   /** The service method behind the route, to make it fail inside the handler. */
   method: string;
   /**
-   * `true` for the dependency routes, the sub-issue list and the cross-project search only, whose entries document an
+   * `true` for the dependency routes, the sub-issue list, the cross-project search and the queue
+   * entry list and add only, whose entries document an
    * issue's public project uuid under the key `projectId` by design
    * (`docs/agents/backend/routes/issues/dependencies.md`) — exempts them from the blanket
    * "no `projectId`/`project_id` anywhere" body check.
@@ -73,6 +77,7 @@ export interface RouteRow {
 
 const project = (path: string): string => `/projects/${PROJECT_ID}/${path}`;
 const issue = (path: string): string => `/projects/${PROJECT_ID}/issues/${ISSUE_ID}/${path}`;
+const queue = (path: string): string => `/queues/${QUEUE_ID}/${path}`;
 
 export const ROUTE_ROWS: RouteRow[] = [
   { service: 'projects', path: '/projects/mine.json', body: {}, invalidBody: { page: 'x' }, success: 200, method: 'list' },
@@ -116,5 +121,23 @@ export const ROUTE_ROWS: RouteRow[] = [
   { service: 'next', path: '/issues/next.json', body: { repository: 'octo/repo' }, invalidBody: { repository: 5 }, success: 200, method: 'next' },
   { service: 'claims', path: issue('release.json'), body: {}, invalidBody: { claimId: 'not-a-uuid' }, success: 200, method: 'release' },
   { service: 'claims', path: issue('claim/renew.json'), body: { claimId: ISSUE_ID }, invalidBody: { claimId: 'not-a-uuid' }, success: 200, method: 'renew' },
+  { service: 'queues', path: '/queues/mine.json', body: {}, invalidBody: { issueId: 'not-a-uuid' }, success: 200, method: 'list' },
+  { service: 'queues', path: '/queues/create.json', body: { name: 'Release 2' }, invalidBody: { name: 5 }, success: 201, method: 'create' },
+  { service: 'queues', path: queue('show.json'), body: {}, invalidBody: null, success: 200, method: 'show' },
+  { service: 'queues', path: queue('edit.json'), body: { name: 'New' }, invalidBody: { name: 5 }, success: 200, method: 'rename' },
+  { service: 'queues', path: queue('delete.json'), body: {}, invalidBody: null, success: 200, method: 'delete' },
+  { service: 'queueEntries', path: queue('entries.json'), body: {}, invalidBody: { page: 'x' }, success: 200, method: 'list', allowProjectId: true },
+  { service: 'queueEntries', path: queue('entries/ids.json'), body: {}, invalidBody: null, success: 200, method: 'ids' },
+  {
+    service: 'queueEntries', path: queue('entries/add.json'), body: { issueId: ISSUE_ID },
+    invalidBody: { issueId: 'not-a-uuid' }, success: 201, method: 'add', allowProjectId: true,
+  },
+  {
+    service: 'queueEntries', path: queue('entries/remove.json'), body: { issueId: ISSUE_ID },
+    invalidBody: { issueId: 'not-a-uuid' }, success: 200, method: 'remove',
+  },
+  {
+    service: 'queueEntries', path: queue('entries/reorder.json'), body: { issueIds: [ISSUE_ID] },
+    invalidBody: { issueIds: ['not-a-uuid'] }, success: 200, method: 'reorder',
+  },
 ];
-

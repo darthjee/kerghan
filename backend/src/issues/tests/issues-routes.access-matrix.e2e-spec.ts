@@ -8,6 +8,7 @@ import { CACHE_CLASS_KEY } from '../../core/cache-policy.decorator.js';
 import { ErrorCodes } from '../../core/error-codes.js';
 import { IS_PUBLIC_KEY } from '../../core/public.decorator.js';
 import { issueNotFound } from '../issue-http-errors.js';
+import { queueNotFound } from '../issue-queue-http-errors.js';
 import { projectNotFound } from '../project-http-errors.js';
 import {
   call,
@@ -18,7 +19,7 @@ import {
 } from './support/build-issues-test-app.js';
 import { sampleIssue } from './support/fake-issues.service.js';
 import { sampleProject } from './support/fake-projects.service.js';
-import { ISSUE_ID, issuesControllers, PROJECT_ID, registeredRoutes, ROUTE_ROWS, type RouteRow } from './support/registered-routes.js';
+import { ISSUE_ID, issuesControllers, PROJECT_ID, QUEUE_ID, registeredRoutes, ROUTE_ROWS, type RouteRow } from './support/registered-routes.js';
 
 const CROSS_SITE = { 'Sec-Fetch-Site': 'cross-site', Origin: 'https://evil.example' };
 
@@ -28,6 +29,7 @@ const rowAt = (suffix: string): (typeof ROUTE_ROWS)[number] => MATRIX.find((row)
 
 const withIssueId = MATRIX.filter((row) => row.path.includes(ISSUE_ID));
 const withProjectId = MATRIX.filter((row) => row.path.includes(PROJECT_ID));
+const withQueueId = MATRIX.filter((row) => row.path.includes(QUEUE_ID));
 
 /** The fakes' shared surface the matrix uses. */
 interface RecordingFake {
@@ -43,7 +45,7 @@ describe('Issues routes access matrix (e2e)', () => {
     fake(row).failWith(row.method as never, error);
   };
   const send = (row: RouteRow, cookie?: string, body: Record<string, unknown> = row.body): request.Test => call(ctx.app, 'post', row.path, cookie).send(body);
-  const allCalls = () => [...ctx.projects.calls, ...ctx.issues.calls, ...ctx.links.calls, ...ctx.imports.calls, ...ctx.dependencies.calls, ...ctx.subIssues.calls, ...ctx.search.calls, ...ctx.next.calls, ...ctx.claims.calls];
+  const allCalls = () => [...ctx.projects.calls, ...ctx.issues.calls, ...ctx.links.calls, ...ctx.imports.calls, ...ctx.dependencies.calls, ...ctx.subIssues.calls, ...ctx.search.calls, ...ctx.next.calls, ...ctx.claims.calls, ...ctx.queues.calls, ...ctx.queueEntries.calls];
 
   it('has a row for every route the Issues module registers (completeness)', () => {
     expect(registeredRoutes()).toEqual(MATRIX.map((row) => `POST ${row.path}`).sort());
@@ -106,7 +108,7 @@ describe('Issues routes access matrix (e2e)', () => {
       // A route with a DTO is sent a body it rejects; the others a malformed id (every route without one has a DTO).
       const response = row.invalidBody
         ? await send(row, ctx.owner, row.invalidBody)
-        : await call(ctx.app, 'post', row.path.replace(PROJECT_ID, 'not-a-uuid'), ctx.owner).send(row.body);
+        : await call(ctx.app, 'post', row.path.replace(PROJECT_ID, 'not-a-uuid').replace(QUEUE_ID, 'not-a-uuid'), ctx.owner).send(row.body);
 
       expect(response.status).toBe(400);
       expect(response.body.error.code).toBe(ErrorCodes.VALIDATION_FAILED);
@@ -163,7 +165,28 @@ describe('Issues routes access matrix (e2e)', () => {
     });
   });
 
+  describe.each(withQueueId.map((row) => [`POST ${row.path}`, row] as const))('%s: queue id', (_name, row) => {
+    it('answers 400 VALIDATION_FAILED for a malformed :queueId, before any service call', async () => {
+      const response = await call(ctx.app, 'post', row.path.replace(QUEUE_ID, 'not-a-uuid'), ctx.owner).send(row.body);
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe(ErrorCodes.VALIDATION_FAILED);
+      expect(allCalls()).toEqual([]);
+    });
+  });
+
   describe('what a route answers for an id that is not the caller\'s', () => {
+    it.each(withQueueId.map((row) => [`POST ${row.path}`, row] as const))('answers the identical queue 404 whoever asks: %s', async (_name, row) => {
+      fail(row, queueNotFound());
+      const first = await send(row, ctx.owner);
+
+      fail(row, queueNotFound());
+      const second = await send(row, ctx.intruder);
+
+      expectErrorBody(first, { status: 404, code: ErrorCodes.NOT_FOUND, message: 'Queue not found' });
+      expect(withoutTimestamp(first.body)).toEqual(withoutTimestamp(second.body));
+    });
+
     it.each(withProjectId.map((row) => [`POST ${row.path}`, row] as const))('answers the identical project 404 whoever asks: %s', async (_name, row) => {
       fail(row, projectNotFound());
       const first = await send(row, ctx.owner);
