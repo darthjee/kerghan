@@ -3,7 +3,7 @@ import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 /**
  * A user's named queue of issues. Owns table `issues_queues`
  * (`docs/agents/specs/issue-queues/data-model.md`). `uuid` is the public queue id; `userId` is a
- * logical FK to `auth_users.id`. The unique (`userId`, `name`) index follows the table collation,
+ * logical FK to the Auth user. The unique (`userId`, `name`) index follows the table collation,
  * so names differing only by case or accents collide.
  */
 @Entity('issues_queues')

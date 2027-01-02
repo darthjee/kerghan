@@ -1,8 +1,11 @@
 import { NotFoundException } from '@nestjs/common';
 import type { EntityManager, Repository } from 'typeorm';
+import { IssueQueue } from '../entities/issue-queue.entity.js';
 import { Issue } from '../entities/issue.entity.js';
 import { IssuesProject } from '../entities/issues-project.entity.js';
 import { IssuesAccess } from '../issues-access.js';
+
+const NO_QUEUES = {} as unknown as Repository<IssueQueue>;
 
 function repositoryReturning(row: unknown): { findOne: jest.Mock } {
   return { findOne: jest.fn().mockResolvedValue(row) };
@@ -15,7 +18,7 @@ function build(projectRow: unknown, issueRow: unknown = null): {
 } {
   const projects = repositoryReturning(projectRow);
   const issues = repositoryReturning(issueRow);
-  const access = new IssuesAccess(projects as unknown as Repository<IssuesProject>, issues as unknown as Repository<Issue>);
+  const access = new IssuesAccess(projects as unknown as Repository<IssuesProject>, issues as unknown as Repository<Issue>, NO_QUEUES);
 
   return { access, projects, issues };
 }
@@ -89,7 +92,7 @@ describe('IssuesAccess', () => {
         getOne: jest.fn().mockResolvedValue(row),
       };
       const issues = { createQueryBuilder: jest.fn().mockReturnValue(builder) };
-      const access = new IssuesAccess({} as unknown as Repository<IssuesProject>, issues as unknown as Repository<Issue>);
+      const access = new IssuesAccess({} as unknown as Repository<IssuesProject>, issues as unknown as Repository<Issue>, NO_QUEUES);
 
       return { access, builder };
     }
@@ -110,6 +113,45 @@ describe('IssuesAccess', () => {
 
       expect(error).toBeInstanceOf(NotFoundException);
       expect((error as NotFoundException).message).toBe('Issue not found');
+    });
+  });
+
+  describe('findOwnQueue', () => {
+    function buildWithQueue(row: unknown): { access: IssuesAccess; queues: { findOne: jest.Mock } } {
+      const queues = repositoryReturning(row);
+      const access = new IssuesAccess(
+        {} as unknown as Repository<IssuesProject>, {} as unknown as Repository<Issue>, queues as unknown as Repository<IssueQueue>,
+      );
+
+      return { access, queues };
+    }
+
+    it('finds the queue by uuid and owner', async () => {
+      const queue = { id: 4 } as IssueQueue;
+      const { access, queues } = buildWithQueue(queue);
+
+      await expect(access.findOwnQueue(7, 'queue-uuid')).resolves.toBe(queue);
+      expect(queues.findOne).toHaveBeenCalledWith({ where: { uuid: 'queue-uuid', userId: 7 } });
+    });
+
+    it('locks the queue row FOR UPDATE when asked, through the given manager', async () => {
+      const { access } = buildWithQueue(null);
+      const locked = repositoryReturning({ id: 4 });
+      const manager = { getRepository: jest.fn().mockReturnValue(locked) } as unknown as EntityManager;
+
+      await access.findOwnQueue(7, 'queue-uuid', manager, { lock: true });
+
+      expect(locked.findOne).toHaveBeenCalledWith({
+        where: { uuid: 'queue-uuid', userId: 7 }, lock: { mode: 'pessimistic_write' },
+      });
+    });
+
+    it('answers 404 Queue not found', async () => {
+      const { access } = buildWithQueue(null);
+      const error = await access.findOwnQueue(7, 'queue-uuid').catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(NotFoundException);
+      expect((error as NotFoundException).message).toBe('Queue not found');
     });
   });
 });

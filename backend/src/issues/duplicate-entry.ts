@@ -34,6 +34,15 @@ export const CLAIM_UUID_INDEX = 'idx_issues_claims_uuid';
 /** The unique index of an issue's one claim (`issue_id`). */
 export const CLAIM_ISSUE_INDEX = 'idx_issues_claims_issue_id';
 
+/** The unique index of a queue's public id. */
+export const QUEUE_UUID_INDEX = 'idx_issues_queues_uuid';
+/** The unique index of a queue name per user (`user_id`, `name`). */
+export const QUEUE_NAME_INDEX = 'idx_issues_queues_user_id_name';
+/** The unique index of an issue per queue (`queue_id`, `issue_id`). */
+export const QUEUE_ENTRY_ISSUE_INDEX = 'idx_issues_queue_entries_queue_id_issue_id';
+/** The unique index of a position per queue (`queue_id`, `position`). */
+export const QUEUE_ENTRY_POSITION_INDEX = 'idx_issues_queue_entries_queue_id_position';
+
 /**
  * Every unique index of the Issues tables and where its `ER_DUP_ENTRY` is mapped, so that the
  * duplicated value (MySQL's message carries it) never reaches an unhandled-exception log. A static
@@ -55,6 +64,10 @@ export const ISSUES_UNIQUE_INDEX_MAPPINGS: ReadonlyArray<{ index: string; mapped
   { index: IMPORT_SKIP_INDEX, mappedBy: 'the skip upsert (ON DUPLICATE KEY UPDATE) on unlink, no error' },
   { index: CLAIM_UUID_INDEX, mappedBy: 'a random v4 uuid: no route can provoke it' },
   { index: CLAIM_ISSUE_INDEX, mappedBy: 'the claim replace under the project and issue locks (next.json), no error' },
+  { index: QUEUE_UUID_INDEX, mappedBy: 'a random v4 uuid: no route can provoke it' },
+  { index: QUEUE_NAME_INDEX, mappedBy: 'the `name_taken` outcome of queue create and rename' },
+  { index: QUEUE_ENTRY_ISSUE_INDEX, mappedBy: 'the `already_exists` outcome of a queue add' },
+  { index: QUEUE_ENTRY_POSITION_INDEX, mappedBy: 'positions are assigned under the queue row lock: no write can collide' },
 ];
 
 // MySQL's driver error code for a unique-index violation.
