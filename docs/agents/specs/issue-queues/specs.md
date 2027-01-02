@@ -1,6 +1,6 @@
 # Spec: Issue queues
 
-- **Status:** Ready
+- **Status:** Implementing
 - **Origin:** #806
 - **Folded by:** #818
 
