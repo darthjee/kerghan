@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityManager, SelectQueryBuilder } from 'typeorm';
 import { IssueGithubLink } from './entities/issue-github-link.entity.js';
+import { IssueQueueEntry } from './entities/issue-queue-entry.entity.js';
 import { Issue } from './entities/issue.entity.js';
+import { IssuesAccess } from './issues-access.js';
 
 // Named SQL constants only (docs/agents/modules/issues/security.md#review-checklist, item 7).
 const BLOCKED = 'EXISTS (SELECT 1 FROM issues_dependencies dependency '
@@ -16,12 +18,31 @@ const HAS_NO_EXCLUDED_LABEL = 'NOT EXISTS (SELECT 1 FROM issues_labels excluded 
 const PRIORITY = 'COALESCE((SELECT MIN(FIELD(ranked.name_key, :...priorityKeys)) FROM issues_labels ranked '
   + 'WHERE ranked.issue_id = issue.id AND ranked.name_key IN (:...priorityKeys)), :unranked)';
 
+/** The queue's order, the only one of the queue scope. */
+const QUEUE_ORDER = 'entry.position';
+
+/** The issues of one project, already resolved among the caller's. */
+export interface ProjectScope {
+  projectId: number;
+}
+
+/** The issues of one of the caller's queues. */
+export interface QueueScope {
+  userId: number;
+  queueId: number;
+  /** The only projects whose issues may be answered, or `null` for any live project of the user. */
+  projectIds: number[] | null;
+}
+
+/** Where the candidates come from. */
+export type NextScope = ProjectScope | QueueScope;
+
 /** What makes an issue a candidate, and when its claims are read. Labels are given as `labelKey`s. */
 export interface NextCriteria {
-  projectId: number;
+  scope: NextScope;
   labelKeys: string[];
   excludedKeys: string[];
-  /** In priority order. */
+  /** In priority order. The queue scope ignores it. */
   priorityKeys: string[];
   /** The descendants of the `epic`, or `null` without one. */
   epicIssueIds: number[] | null;
@@ -38,13 +59,20 @@ export interface LeftOutCounts {
 
 /**
  * The reads of `next.json` (`docs/agents/backend/routes/issues/next-issue.md`): the filters, the
- * counts and the ordering over one project's open issues. It writes and locks nothing.
+ * counts and the ordering over the open issues of one project or of one queue
+ * (`docs/agents/specs/issue-queues/next-issue.md`). It writes and locks nothing.
  */
 @Injectable()
 export class IssueNextQuery {
   /**
-   * The first workable candidate: by priority label, then linked issues by GitHub number before
-   * unlinked ones by creation date, then internal id.
+   * @param {IssuesAccess} access - Scopes a queue's issues to the caller's live projects.
+   */
+  constructor(private readonly access: IssuesAccess) {}
+
+  /**
+   * The first workable candidate. Of a queue: the first by position. Of a project: by priority
+   * label, then linked issues by GitHub number before unlinked ones by creation date, then
+   * internal id.
    * @param {EntityManager} manager - The transaction's manager.
    * @param {NextCriteria} criteria - The filters.
    * @param {number} [issueId] - Restricts the answer to this issue, to check it again under its lock.
@@ -54,15 +82,11 @@ export class IssueNextQuery {
     const builder = this.#candidates(manager, criteria)
       .andWhere(`NOT ${BLOCKED}`)
       .andWhere(`NOT ${CLAIMED}`)
-      .leftJoin(IssueGithubLink, 'link', 'link.issue_id = issue.id')
-      .select('issue.id', 'id')
-      .addSelect('link.id IS NULL', 'unlinked')
-      .addSelect('link.github_number', 'github_order')
-      .addSelect('CASE WHEN link.id IS NULL THEN issue.created_at END', 'unlinked_order');
+      .select('issue.id', 'id');
 
     if (issueId !== undefined) builder.andWhere('issue.id = :issueId', { issueId });
 
-    const row = await this.#ordered(builder, criteria.priorityKeys).limit(1).getRawOne<{ id: number }>();
+    const row = await this.#ordered(builder, criteria).limit(1).getRawOne<{ id: number }>();
 
     return row?.id ?? null;
   }
@@ -83,14 +107,14 @@ export class IssueNextQuery {
   }
 
   /**
-   * The open issues of the project that pass the label and `epic` filters.
+   * The open issues of the scope that pass the label and `epic` filters. Every condition is added
+   * with `andWhere`, since `where` would replace the queue scope's owner predicate.
    * @param {EntityManager} manager - The transaction's manager.
    * @param {NextCriteria} criteria - The filters.
    * @returns {SelectQueryBuilder<Issue>} The builder, with `:now` bound.
    */
   #candidates(manager: EntityManager, criteria: NextCriteria): SelectQueryBuilder<Issue> {
-    const builder = manager.getRepository(Issue).createQueryBuilder('issue')
-      .where('issue.project_id = :projectId', { projectId: criteria.projectId })
+    const builder = this.#scoped(manager, criteria.scope)
       .andWhere("issue.state = 'open'")
       .setParameter('now', criteria.now);
 
@@ -109,11 +133,44 @@ export class IssueNextQuery {
   }
 
   /**
-   * @param {SelectQueryBuilder<Issue>} builder - The builder, with the ordering columns selected.
-   * @param {string[]} priorityKeys - The priority labels, in order.
+   * @param {EntityManager} manager - The transaction's manager.
+   * @param {NextScope} scope - The project or the queue.
+   * @returns {SelectQueryBuilder<Issue>} Every issue of the scope, as `issue` (and `entry` for a queue).
+   */
+  #scoped(manager: EntityManager, scope: NextScope): SelectQueryBuilder<Issue> {
+    if ('projectId' in scope) {
+      return manager.getRepository(Issue).createQueryBuilder('issue')
+        .andWhere('issue.project_id = :projectId', { projectId: scope.projectId });
+    }
+
+    const builder = this.access.ownIssuesQuery(scope.userId, manager)
+      .innerJoin(IssueQueueEntry, 'entry', 'entry.issue_id = issue.id')
+      .andWhere('entry.queue_id = :queueId', { queueId: scope.queueId });
+
+    // No project has id 0: an empty list matches nothing.
+    if (scope.projectIds !== null) {
+      builder.andWhere('issue.project_id IN (:...projectIds)', { projectIds: [0, ...scope.projectIds] });
+    }
+
+    return builder;
+  }
+
+  /**
+   * @param {SelectQueryBuilder<Issue>} builder - The builder of the workable candidates.
+   * @param {NextCriteria} criteria - The scope and priority labels.
    * @returns {SelectQueryBuilder<Issue>} The builder, ordered.
    */
-  #ordered(builder: SelectQueryBuilder<Issue>, priorityKeys: string[]): SelectQueryBuilder<Issue> {
+  #ordered(builder: SelectQueryBuilder<Issue>, criteria: NextCriteria): SelectQueryBuilder<Issue> {
+    if (!('projectId' in criteria.scope)) return builder.orderBy(QUEUE_ORDER, 'ASC');
+
+    const { priorityKeys } = criteria;
+
+    builder
+      .leftJoin(IssueGithubLink, 'link', 'link.issue_id = issue.id')
+      .addSelect('link.id IS NULL', 'unlinked')
+      .addSelect('link.github_number', 'github_order')
+      .addSelect('CASE WHEN link.id IS NULL THEN issue.created_at END', 'unlinked_order');
+
     if (priorityKeys.length > 0) {
       builder
         .addSelect(PRIORITY, 'priority_order')

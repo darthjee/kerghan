@@ -133,7 +133,7 @@ export class IssueNextService {
     const epic = input.epic === null ? null : await this.access.findOwnIssue(userId, input.epic, manager);
 
     return {
-      projectId,
+      scope: { projectId },
       labelKeys: input.labels.map(labelKey),
       excludedKeys: input.excludeLabels.map(labelKey),
       priorityKeys: input.priorityLabels.map(labelKey),
