@@ -68,14 +68,16 @@ export class IssuesAccess {
    * that must see the user's whole issue hierarchy still (a parent set or pulled).
    * @param {number} userId - The owner.
    * @param {EntityManager} manager - The transaction's manager.
-   * @returns {Promise<void>}
+   * @returns {Promise<number[]>} The internal ids of the projects locked.
    */
-  async lockLiveProjects(userId: number, manager: EntityManager): Promise<void> {
-    await manager.getRepository(IssuesProject).find({
+  async lockLiveProjects(userId: number, manager: EntityManager): Promise<number[]> {
+    const projects = await manager.getRepository(IssuesProject).find({
       where: { userId, deletedToken: 0 },
       order: { id: 'ASC' },
       lock: { mode: 'pessimistic_write' },
     });
+
+    return projects.map((project) => project.id);
   }
 
   /**

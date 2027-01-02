@@ -23,6 +23,17 @@ describe('IssuesAccess (real MySQL)', () => {
     );
   }
 
+  it('locks and returns the ids of the user\'s live projects only, ascending', async () => {
+    const userId = await seedUser(harness.ds, 'owner');
+    const first = await seedProject(harness.ds, userId);
+    await seedProject(harness.ds, userId, { deleted: true });
+    const second = await seedProject(harness.ds, userId);
+
+    const ids = await harness.ds.transaction('READ COMMITTED', (manager) => access.lockLiveProjects(userId, manager));
+
+    expect(ids).toEqual([first.id, second.id]);
+  });
+
   it('resolves the owner\'s live project', async () => {
     const userId = await seedUser(harness.ds, 'owner');
     const project = await seedProject(harness.ds, userId);
