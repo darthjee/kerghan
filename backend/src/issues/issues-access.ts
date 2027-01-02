@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository, type SelectQueryBuilder } from 'typeorm';
+import { EntityManager, In, Repository, type SelectQueryBuilder } from 'typeorm';
 import { IssueGithubLink } from './entities/issue-github-link.entity.js';
 import { IssueQueue } from './entities/issue-queue.entity.js';
 import { Issue } from './entities/issue.entity.js';
@@ -65,14 +65,23 @@ export class IssuesAccess {
 
   /**
    * Locks (`FOR UPDATE`) every live project of the user, by ascending id: the first lock of a write
-   * that must see the user's whole issue hierarchy still (a parent set or pulled).
+   * that must see the user's whole issue hierarchy still (a parent set or pulled, a queue claim).
+   * The ids are read first, without a lock, and the rows then locked by primary key only: locking
+   * through a `user_id` index would take its records before the rows, the reverse of a project
+   * deletion (row, then the index its `deleted_token` is in), and the two would deadlock.
    * @param {number} userId - The owner.
    * @param {EntityManager} manager - The transaction's manager.
    * @returns {Promise<number[]>} The internal ids of the projects locked.
    */
   async lockLiveProjects(userId: number, manager: EntityManager): Promise<number[]> {
-    const projects = await manager.getRepository(IssuesProject).find({
-      where: { userId, deletedToken: 0 },
+    const repository = manager.getRepository(IssuesProject);
+    const found = await repository.find({ select: { id: true }, where: { userId, deletedToken: 0 } });
+
+    if (found.length === 0) return [];
+
+    // `deletedToken` is read again under the lock: a project deleted meanwhile is left out.
+    const projects = await repository.find({
+      where: { id: In(found.map((project) => project.id)), deletedToken: 0 },
       order: { id: 'ASC' },
       lock: { mode: 'pessimistic_write' },
     });
