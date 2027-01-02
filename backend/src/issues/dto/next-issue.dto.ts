@@ -1,5 +1,7 @@
 import { Transform, Type } from 'class-transformer';
-import { IsObject, IsString, IsUUID, Matches, ValidateIf, ValidateNested } from 'class-validator';
+import {
+  IsObject, IsString, IsUUID, Matches, ValidateBy, ValidateIf, ValidateNested, type ValidationArguments,
+} from 'class-validator';
 import { IsLabelSet, trimLabelNames } from './label-names.js';
 import { LeaseDto } from './lease.dto.js';
 import { FULL_NAME_FORMAT } from '../../repositories/repositories.public.js';
@@ -17,14 +19,43 @@ export const MAX_FILTER_LABELS = 20;
 const given = (_dto: NextIssueDto, value: unknown): boolean => value !== undefined;
 
 /**
+ * Whether `repository` must be validated: always without a queue, and whenever it is sent.
+ * @param {NextIssueDto} dto - The body.
+ * @param {unknown} value - The field's value.
+ * @returns {boolean} `true` when it must be validated.
+ */
+const repositoryGiven = (dto: NextIssueDto, value: unknown): boolean => dto.queue === undefined || given(dto, value);
+
+/**
+ * Refuses a non-empty list in a request naming a queue, whose own order is the selection order.
+ * Any other value is left to the label-set rules.
+ * @returns {PropertyDecorator} The decorator.
+ */
+function IsEmptyWithQueue(): PropertyDecorator {
+  return ValidateBy({
+    name: 'isEmptyWithQueue',
+    validator: {
+      validate: (value: unknown, args?: ValidationArguments): boolean => (args?.object as NextIssueDto).queue === undefined
+        || !Array.isArray(value) || value.length === 0,
+      defaultMessage: (): string => '$property cannot be used with queue',
+    },
+  });
+}
+
+/**
  * Request body for `POST /issues/next.json`
- * (`docs/agents/backend/routes/issues/next-issue.md#route`). Every field but `repository` is
- * optional and `null` is rejected.
+ * (`docs/agents/backend/routes/issues/next-issue.md#route`). `repository` is required without a
+ * `queue`; every other field is optional. `null` is rejected everywhere.
  */
 export class NextIssueDto {
+  @ValidateIf(given)
+  @IsUUID()
+    queue?: string;
+
+  @ValidateIf(repositoryGiven)
   @IsString()
   @Matches(FULL_NAME_FORMAT, { message: 'repository must be owner/name' })
-    repository!: string;
+    repository?: string;
 
   @ValidateIf(given)
   @Transform(trimLabelNames)
@@ -43,6 +74,7 @@ export class NextIssueDto {
   @ValidateIf(given)
   @Transform(trimLabelNames)
   @IsLabelSet(MAX_FILTER_LABELS)
+  @IsEmptyWithQueue()
     priorityLabels: string[] = [];
 
   @ValidateIf(given)
@@ -60,6 +92,7 @@ export class NextIssueDto {
 export function toNextIssueInput(dto: NextIssueDto): NextIssueInput {
   return {
     repository: dto.repository,
+    queue: dto.queue,
     labels: dto.labels,
     excludeLabels: dto.excludeLabels,
     epic: dto.epic ?? null,

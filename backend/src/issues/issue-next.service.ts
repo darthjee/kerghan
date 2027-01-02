@@ -76,7 +76,7 @@ export class IssueNextService {
 
     if (!decision.allowed) throw issueNextRateLimited(Math.ceil(decision.retryAfterMs / 1000));
 
-    const project = await this.#findProject(userId, input.repository);
+    const project = await this.#findProject(userId, input.repository ?? '');
     const { issue, ...selection } = await this.dataSource.transaction(
       'READ COMMITTED',
       (manager) => this.#selectIn(manager, userId, project, input),

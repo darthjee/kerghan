@@ -22,8 +22,8 @@ export class IssueNextController {
   constructor(private readonly nextIssues: IssueNextService) {}
 
   /**
-   * `POST /issues/next.json`. The next workable issue of a repository.
-   * @param {NextIssueDto} dto - The repository, filters and claim.
+   * `POST /issues/next.json`. The next workable issue of a repository or of a queue.
+   * @param {NextIssueDto} dto - The queue or repository, filters and claim.
    * @param {AccessTokenPayload} user - The caller.
    * @returns {Promise<NextIssueResponse>} `{ issue, claim, blockedCount, claimedCount }`.
    */

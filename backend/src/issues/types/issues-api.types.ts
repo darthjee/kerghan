@@ -213,8 +213,10 @@ export interface ParentSetInput {
 
 /** The validated input of `next.json`. */
 export interface NextIssueInput {
-  /** `owner/name`. */
-  repository: string;
+  /** `owner/name`. Required without a `queue`; with one, it narrows it. */
+  repository?: string;
+  /** The public uuid of one of the caller's queues; `undefined` means no queue. */
+  queue?: string;
   labels: string[];
   excludeLabels: string[];
   /** The public uuid of one of the caller's issues, or `null`. */
