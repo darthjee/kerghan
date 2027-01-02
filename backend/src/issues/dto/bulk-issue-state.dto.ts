@@ -1,31 +1,10 @@
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsString, IsUUID, ValidateBy } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsString, IsUUID } from 'class-validator';
+import { NoCaseInsensitiveDuplicates } from './no-case-insensitive-duplicates.js';
 import type { IssueState } from '../entities/issue.entity.js';
 import type { BulkIssueStateInput } from '../types/issues-api.types.js';
 
 /** The most ids one bulk request may carry. */
 export const MAX_BULK_ISSUE_IDS = 100;
-
-/**
- * Fails unless the value is an array whose strings are all distinct once lowercased. Anything that
- * is not an array, and non-string items, are left for the other validators to reject.
- * @returns {PropertyDecorator} The decorator.
- */
-function NoCaseInsensitiveDuplicates(): PropertyDecorator {
-  return ValidateBy({
-    name: 'noCaseInsensitiveDuplicates',
-    validator: {
-      validate: (value: unknown): boolean => {
-        if (!Array.isArray(value)) {
-          return true;
-        }
-        const lowered = value.map((item: unknown) => (typeof item === 'string' ? item.toLowerCase() : item));
-
-        return new Set(lowered).size === lowered.length;
-      },
-      defaultMessage: (): string => '$property must not contain duplicate ids',
-    },
-  });
-}
 
 /**
  * Request body for `POST /projects/:projectId/issues/bulk-state.json`: `issueIds` (required, 1 to
