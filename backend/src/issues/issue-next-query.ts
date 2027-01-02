@@ -20,6 +20,10 @@ const PRIORITY = 'COALESCE((SELECT MIN(FIELD(ranked.name_key, :...priorityKeys))
 
 /** The queue's order, the only one of the queue scope. */
 const QUEUE_ORDER = 'entry.position';
+/** Reads the entries first and each issue by primary key, so the queue bounds the work. */
+const FROM_QUEUE = 'JOIN_PREFIX(entry, issue)';
+/** The same, walking (`queue_id`, `position`), so the first workable entry ends the read. */
+const IN_QUEUE_ORDER = `${FROM_QUEUE} INDEX(entry idx_issues_queue_entries_queue_id_position)`;
 
 /** The issues of one project, already resolved among the caller's. */
 export interface ProjectScope {
@@ -82,7 +86,8 @@ export class IssueNextQuery {
     const builder = this.#candidates(manager, criteria)
       .andWhere(`NOT ${BLOCKED}`)
       .andWhere(`NOT ${CLAIMED}`)
-      .select('issue.id', 'id');
+      // A recheck of one issue reads its entry by (`queue_id`, `issue_id`) instead.
+      .select(this.#hinted('issue.id', criteria.scope, issueId === undefined ? IN_QUEUE_ORDER : null), 'id');
 
     if (issueId !== undefined) builder.andWhere('issue.id = :issueId', { issueId });
 
@@ -99,7 +104,7 @@ export class IssueNextQuery {
    */
   async leftOut(manager: EntityManager, criteria: NextCriteria): Promise<LeftOutCounts> {
     const row = await this.#candidates(manager, criteria)
-      .select(`SUM(${BLOCKED})`, 'blocked')
+      .select(this.#hinted(`SUM(${BLOCKED})`, criteria.scope, FROM_QUEUE), 'blocked')
       .addSelect(`SUM(NOT ${BLOCKED} AND ${CLAIMED})`, 'claimed')
       .getRawOne<{ blocked: string | null; claimed: string | null }>();
 
@@ -130,6 +135,16 @@ export class IssueNextQuery {
     }
 
     return builder;
+  }
+
+  /**
+   * @param {string} selection - The first selected column, which carries the optimizer hints.
+   * @param {NextScope} scope - The project or the queue.
+   * @param {string | null} hints - The queue scope's join hints, or `null` for none.
+   * @returns {string} The column, hinted for a queue.
+   */
+  #hinted(selection: string, scope: NextScope, hints: string | null): string {
+    return 'projectId' in scope || hints === null ? selection : `/*+ ${hints} */ ${selection}`;
   }
 
   /**
