@@ -6,6 +6,7 @@ import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueImportSkipStore } from './issue-import-skip-store.js';
 import { IssueImportStore } from './issue-import-store.js';
 import { IssueLabelStore } from './issue-label-store.js';
+import { IssueQueueCleanup } from './issue-queue-cleanup.js';
 import { IssueSubIssueStore } from './issue-sub-issue-store.js';
 import { USER_DELETED, UserDeletedEvent } from '../auth/events/user-deleted.event.js';
 import { LoggerService } from '../core/logger.service.js';
@@ -18,7 +19,7 @@ const USER_LINK_IDS = 'SELECT id FROM issues_github_links WHERE user_id = ?';
  * The Issues module's cross-module cleanup, registered at boot (the module is always-on):
  * `user.deleted` (`docs/agents/modules/issues/data-model.md#cleanup`). It runs one transaction where
  * every statement is scoped to the user, takes the locks in the module's lock order (projects,
- * then issues, then dependency edges, then sub-issue rows, then links, then markers) and deletes children first. It
+ * then issues, then dependency edges, then sub-issue rows, then links, then markers, then queues and their entries) and deletes children first. It
  * catches its own error and logs safe fields only, so the emitter's deletion always stands. There
  * is no `integration.deleted` hook: nothing in the module stores an integration id.
  */
@@ -33,6 +34,7 @@ export class IssuesEventsListener {
    * @param {IssueImportStore} imports - The import states of the user's projects.
    * @param {IssueImportSkipStore} skips - The import skip records of the user's projects.
    * @param {IssueClaimStore} claims - The claim cascade of the user's issues.
+   * @param {IssueQueueCleanup} queues - The user's queues and their entries.
    */
   constructor(
     private readonly dataSource: DataSource,
@@ -43,11 +45,12 @@ export class IssuesEventsListener {
     private readonly imports: IssueImportStore,
     private readonly skips: IssueImportSkipStore,
     private readonly claims: IssueClaimStore,
+    private readonly queues: IssueQueueCleanup,
   ) {}
 
   /**
-   * Deletes every Issues row of a deleted user (markers, links, dependency edges, sub-issue rows, labels, claims, issues,
-   * import states, skip records and projects, soft-deleted ones included) in one transaction. Never throws: a failure is logged
+   * Deletes every Issues row of a deleted user (markers, links, dependency edges, sub-issue rows, labels, claims, queue
+   * entries, queues, issues, import states, skip records and projects, soft-deleted ones included) in one transaction. Never throws: a failure is logged
    * at error level with the user id and the error class only, and never blocks the user deletion.
    * @param {UserDeletedEvent} event - `{ userId }`.
    * @returns {Promise<void>} Resolves once the cleanup committed or failed.
@@ -57,13 +60,14 @@ export class IssuesEventsListener {
     const { userId } = event;
 
     try {
-      await this.dataSource.transaction(async (manager) => {
+      await this.dataSource.transaction('READ COMMITTED', async (manager) => {
         await lockUserRows(manager, userId, [this.dependencies, this.subIssues]);
         await manager.query(`DELETE FROM issues_pending_writes WHERE link_id IN (${USER_LINK_IDS})`, [userId]);
         await manager.query('DELETE FROM issues_github_links WHERE user_id = ?', [userId]);
         await this.dependencies.deleteForUserIssues(manager, userId);
         await this.subIssues.deleteForUserIssues(manager, userId);
         await this.labels.deleteForUserIssues(manager, userId);
+        await this.queues.deleteForUser(manager, userId);
         await this.claims.deleteForUserIssues(manager, userId);
         await manager.query(`DELETE FROM issues WHERE project_id IN (${USER_PROJECT_IDS})`, [userId]);
         await this.imports.deleteForUser(manager, userId);

@@ -28,8 +28,8 @@ const DUPLICATE = 'CANARYduplicateVALUE';
 const RUNS = [1, 2, 3];
 const LIMIT = 1000;
 
-/** Whether a route can provoke the index's duplicate. */
-const isProvocable = (index: string | undefined): boolean => !index?.endsWith('uuid');
+// The queue indexes have no route yet (covered by `issue-queue-writer.db-spec.ts`): the queue API adds them.
+const isProvocable = (index: string | undefined): boolean => !index?.endsWith('uuid') && !index?.startsWith('idx_issues_queue');
 
 const statusOf = (response: request.Response): string => (response.status < 300 ? String(response.status) : String(response.body.error?.code ?? response.status));
 
@@ -288,6 +288,7 @@ describe('Issues unique-index duplicates are mapped and never logged (real MySQL
 
   it('documents the uuid indexes as unreachable: a random v4 uuid cannot be chosen by a request', () => {
     expect(ISSUES_UNIQUE_INDEX_MAPPINGS.filter((entry) => entry.index.endsWith('uuid')).map((entry) => entry.mappedBy)).toEqual([
+      'a random v4 uuid: no route can provoke it',
       'a random v4 uuid: no route can provoke it',
       'a random v4 uuid: no route can provoke it',
       'a random v4 uuid: no route can provoke it',

@@ -14,7 +14,9 @@ const PROJECT_FILES = [
   'project-store.ts',
   'open-issue-count.query.ts',
 ];
-const FORBIDDEN = [/integrations/i, /sync-launcher/i, /sync-runner/i, /\bqueue\b/i, /\bjob\b/i, /\bfetch\s*\(/];
+// A job queue: the user's issue queues (`issue-queue-*`) are plain domain data.
+const JOB_QUEUE = /(?<!issue-)\bqueue\b/i;
+const FORBIDDEN = [/integrations/i, /sync-launcher/i, /sync-runner/i, JOB_QUEUE, /\bjob\b/i, /\bfetch\s*\(/];
 
 describe('Projects sources (static)', () => {
   it.each(PROJECT_FILES)('%s imports no GitHub, launcher, queue or job', (file) => {

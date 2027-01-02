@@ -2,9 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, type SelectQueryBuilder } from 'typeorm';
 import { IssueGithubLink } from './entities/issue-github-link.entity.js';
+import { IssueQueue } from './entities/issue-queue.entity.js';
 import { Issue } from './entities/issue.entity.js';
 import { IssuesProject } from './entities/issues-project.entity.js';
 import { issueNotFound } from './issue-http-errors.js';
+import { queueNotFound } from './issue-queue-http-errors.js';
 import { projectNotFound } from './project-http-errors.js';
 
 /** Options of the access lookups. */
@@ -17,17 +19,19 @@ export interface AccessOptions {
  * The single access check of the module: the one place that answers "this user's live project,
  * or 404" (`docs/agents/modules/issues/security.md`). Issues carry no owner: they derive access
  * from their project, so no other code filters by `user_id` for access. The project lock taken
- * here is the first lock of the lock order (projects, issues, links, markers).
+ * here is the first lock of the lock order (projects, issues, dependency edges, sub-issue rows, links, markers, queues, queue entries).
  */
 @Injectable()
 export class IssuesAccess {
   /**
    * @param {Repository<IssuesProject>} projects - The default-connection project repository.
    * @param {Repository<Issue>} issues - The default-connection issue repository.
+   * @param {Repository<IssueQueue>} queues - The default-connection queue repository.
    */
   constructor(
     @InjectRepository(IssuesProject) private readonly projects: Repository<IssuesProject>,
     @InjectRepository(Issue) private readonly issues: Repository<Issue>,
+    @InjectRepository(IssueQueue) private readonly queues: Repository<IssueQueue>,
   ) {}
 
   /**
@@ -140,6 +144,58 @@ export class IssuesAccess {
     }
 
     return issue;
+  }
+
+  /**
+   * Locks an issue of any of the user's live projects, in the lock order: its project, then the
+   * issue. Needs a `READ COMMITTED` transaction, so that a deletion committed while it waited is seen.
+   * @param {number} userId - The authenticated user's id.
+   * @param {string} issueUuid - The issue's public id.
+   * @param {EntityManager} manager - The transaction's manager.
+   * @returns {Promise<Issue>} The locked issue.
+   * @throws {NotFoundException} `NOT_FOUND` (`Issue not found`) as `findOwnIssue`.
+   */
+  async lockOwnIssue(userId: number, issueUuid: string, manager: EntityManager): Promise<Issue> {
+    const found = await this.findOwnIssue(userId, issueUuid, manager);
+    const project = await manager.getRepository(IssuesProject).findOne({
+      where: { id: found.projectId, userId, deletedToken: 0 },
+      lock: { mode: 'pessimistic_write' },
+    });
+
+    if (!project) {
+      throw issueNotFound();
+    }
+
+    return this.findIssueInProject(project, issueUuid, manager, { lock: true });
+  }
+
+  /**
+   * Finds the user's own queue by its public uuid. A missing and another user's queue answer the
+   * same `404`.
+   * @param {number} userId - The authenticated user's id.
+   * @param {string} queueUuid - The queue's public id.
+   * @param {EntityManager} [manager] - The transaction manager to read through.
+   * @param {AccessOptions} [options] - `lock` takes `FOR UPDATE` on the queue row.
+   * @returns {Promise<IssueQueue>} The queue.
+   * @throws {NotFoundException} `NOT_FOUND` when this user has no queue with that uuid.
+   */
+  async findOwnQueue(
+    userId: number,
+    queueUuid: string,
+    manager?: EntityManager,
+    options: AccessOptions = {},
+  ): Promise<IssueQueue> {
+    const repository = manager ? manager.getRepository(IssueQueue) : this.queues;
+    const queue = await repository.findOne({
+      where: { uuid: queueUuid, userId },
+      ...(options.lock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+    });
+
+    if (!queue) {
+      throw queueNotFound();
+    }
+
+    return queue;
   }
 
   /**

@@ -5,6 +5,7 @@ import { IssueDependencyStore } from './issue-dependency-store.js';
 import { IssueImportSkipStore } from './issue-import-skip-store.js';
 import { IssueImportStore } from './issue-import-store.js';
 import { IssueLabelStore } from './issue-label-store.js';
+import { IssueQueueCleanup } from './issue-queue-cleanup.js';
 import { IssueSubIssueStore } from './issue-sub-issue-store.js';
 
 const PROJECT_ISSUE_IDS = 'SELECT id FROM issues WHERE project_id = ?';
@@ -14,7 +15,7 @@ const PROJECT_LINK_IDS = `SELECT id FROM issues_github_links WHERE issue_id IN (
  * The queries over a project's issues, links, markers, dependency edges, sub-issue rows, labels and claims that its repository
  * change and its deletion need (`docs/agents/modules/issues/data-model.md#cleanup`). Every one is
  * scoped by the project's internal id and runs inside the caller's transaction, after the caller
- * took the project row lock (the lock order: projects, issues, dependencies, sub-issues, links, markers).
+ * took the project row lock (the lock order: projects, issues, dependencies, sub-issues, links, markers, queues, queue entries).
  */
 @Injectable()
 export class ProjectLinks {
@@ -25,6 +26,7 @@ export class ProjectLinks {
    * @param {IssueImportStore} imports - The project's import state.
    * @param {IssueImportSkipStore} skips - The project's import skip records.
    * @param {IssueClaimStore} claims - The claim cascade of a project's issues.
+   * @param {IssueQueueCleanup} queues - The queue-entry cascade of a project's issues.
    */
   constructor(
     private readonly dependencies: IssueDependencyStore,
@@ -33,6 +35,7 @@ export class ProjectLinks {
     private readonly imports: IssueImportStore,
     private readonly skips: IssueImportSkipStore,
     private readonly claims: IssueClaimStore,
+    private readonly queues: IssueQueueCleanup,
   ) {}
 
   /**
@@ -53,7 +56,7 @@ export class ProjectLinks {
   /**
    * Hard-deletes everything under a project, counting the unsent edits first. Takes the locks in
    * the module's order (issues, then links, then markers) and deletes children first: markers,
-   * then links, then issues, then the import state and skip records. The project row itself is left to the caller.
+   * then links, then queue entries (renumbering their queues), then issues, then the import state and skip records. The project row itself is left to the caller.
    * @param {EntityManager} manager - The caller's transaction.
    * @param {number} projectId - The project's internal id.
    * @returns {Promise<number>} The number of issues that had a pending marker, counted before the delete.
@@ -72,6 +75,7 @@ export class ProjectLinks {
     await this.dependencies.deleteForProjectIssues(manager, projectId);
     await this.subIssues.deleteForProjectIssues(manager, projectId);
     await this.labels.deleteForProjectIssues(manager, projectId);
+    await this.queues.removeForProject(manager, projectId);
     await this.claims.deleteForProjectIssues(manager, projectId);
     await manager.query('DELETE FROM issues WHERE project_id = ?', [projectId]);
     await this.imports.deleteForProject(manager, projectId);
