@@ -4,9 +4,9 @@ import { ISSUES_IMPORT_JOB } from '../jobs/issues-import.job.js';
 import { ISSUES_RECONCILE_JOB } from '../jobs/issues-reconcile.job.js';
 import { FORBIDDEN_BODY_KEYS, keysOf } from './support/build-issues-test-app.js';
 import { expectNoCanary, serializeJobs, serializeLogs, serializeResponse } from './support/canary-assertions.js';
-import { buildCanaryWorld, CANARY_NUMBER, type CanaryWorld } from './support/canary-world.js';
+import { buildCanaryWorld, CANARY_NUMBER, queueBodyOf, type CanaryWorld } from './support/canary-world.js';
 import { buildIssuesCanaryHarness, postAs, type IssuesCanaryHarness } from './support/issues-canary-harness.js';
-import { ISSUE_ID, PROJECT_ID, ROUTE_ROWS, registeredRoutes, type RouteRow } from './support/registered-routes.js';
+import { ISSUE_ID, PROJECT_ID, QUEUE_ID, ROUTE_ROWS, registeredRoutes, type RouteRow } from './support/registered-routes.js';
 import { linkIssue as linkIssueOf, remoteIssue, runOutcome, SYNC_OUTCOMES } from './support/sync-outcomes.js';
 import {
   forbidden, githubPullRequest, issue as issueCase, issueMoved, notFound, notModified, rateLimited, serverError,
@@ -91,12 +91,14 @@ describe('Issues credential canary sweep (real MySQL)', () => {
     return response;
   }
 
-  const resolve = (row: RouteRow, w: CanaryWorld): string => row.path.replace(PROJECT_ID, w.project.uuid).replace(ISSUE_ID, w.issue.uuid);
+  const resolve = (row: RouteRow, w: CanaryWorld): string => row.path.replace(PROJECT_ID, w.project.uuid).replace(ISSUE_ID, w.issue.uuid).replace(QUEUE_ID, w.queue.uuid);
   const isLinked = (row: RouteRow): boolean => LINKED_ROUTES.some((suffix) => row.path.endsWith(suffix));
-  const bodyOf = (row: RouteRow): Record<string, unknown> => (row.path.endsWith('from-repository.json') ? { repository: { githubId: 700 } } : row.body);
+  const bodyOf = (row: RouteRow, w: CanaryWorld): Record<string, unknown> => (
+    row.path.endsWith('from-repository.json') ? { repository: { githubId: 700 } } : queueBodyOf(row, w)
+  );
   /** The bodies of the routes that document a public `projectId` (`RouteRow#allowProjectId`). */
   const withProjectId = new WeakSet<request.Response>();
-  const send = async (row: RouteRow, w: CanaryWorld, cookie = w.cookie, body = bodyOf(row)) => {
+  const send = async (row: RouteRow, w: CanaryWorld, cookie = w.cookie, body = bodyOf(row, w)) => {
     const response = await record(postAs(harness, resolve(row, w), cookie, body));
 
     if (row.allowProjectId) withProjectId.add(response);
@@ -128,11 +130,11 @@ describe('Issues credential canary sweep (real MySQL)', () => {
         const w = await world();
 
         if (row.path.includes(PROJECT_ID)) {
-          expect((await record(postAs(harness, resolve(row, w).replace(w.project.uuid, MISSING), w.cookie, bodyOf(row)))).status).toBe(404);
+          expect((await record(postAs(harness, resolve(row, w).replace(w.project.uuid, MISSING), w.cookie, bodyOf(row, w)))).status).toBe(404);
           expect((await send(row, w, harness.intruderCookie())).status).toBe(404);
         }
         if (row.invalidBody) expect((await send(row, w, w.cookie, row.invalidBody)).status).toBe(400);
-        if (row.path.includes(ISSUE_ID)) expect((await record(postAs(harness, resolve(row, w).replace(w.issue.uuid, 'not-a-uuid'), w.cookie, bodyOf(row)))).status).toBe(400);
+        if (row.path.includes(ISSUE_ID)) expect((await record(postAs(harness, resolve(row, w).replace(w.issue.uuid, 'not-a-uuid'), w.cookie, bodyOf(row, w)))).status).toBe(400);
       });
 
       it('answers 409 PROJECT_HAS_NO_REPOSITORY style refusals when the project has no repository, and 401 without a session', async () => {
@@ -141,7 +143,7 @@ describe('Issues credential canary sweep (real MySQL)', () => {
         await harness.ds.query('UPDATE issues_projects SET repository_id = NULL WHERE id = ?', [w.project.id]);
         if (isLinked(row)) await linkIssue(w);
         await send(row, w);
-        expect((await record(postAs(harness, resolve(row, w), 'access_token=nope', bodyOf(row)))).status).toBe(401);
+        expect((await record(postAs(harness, resolve(row, w), 'access_token=nope', bodyOf(row, w)))).status).toBe(401);
       });
     });
   });
