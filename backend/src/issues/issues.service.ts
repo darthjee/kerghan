@@ -11,6 +11,7 @@ import { issueEditRateLimited, issueLinked, issuesLimitReached } from './issue-h
 import { IssueLabelStore } from './issue-label-store.js';
 import { IssueMarkers } from './issue-markers.js';
 import { IssuePresenter } from './issue-presenter.js';
+import { IssueQueueCleanup } from './issue-queue-cleanup.js';
 import {
   issueDeleteResponse,
   type IssueDeleteResponse,
@@ -63,6 +64,7 @@ export class IssuesService {
    * @param {IssueLabelStore} labels - The issue's labels.
    * @param {IssueSubIssueStore} subIssues - The issue-delete cascade of `issues_sub_issues`.
    * @param {IssueClaimStore} claims - The issue-delete cascade of `issues_claims`.
+   * @param {IssueQueueCleanup} queues - The issue-delete cascade of the queue entries.
    */
   constructor(
     private readonly access: IssuesAccess,
@@ -80,6 +82,7 @@ export class IssuesService {
     private readonly labels: IssueLabelStore,
     private readonly subIssues: IssueSubIssueStore,
     private readonly claims: IssueClaimStore,
+    private readonly queues: IssueQueueCleanup,
   ) {}
 
   /**
@@ -199,8 +202,8 @@ export class IssuesService {
   }
 
   /**
-   * Deletes an unlinked issue in one transaction (project row lock first, then the issue, then
-   * the link check). Never touches GitHub; a repeat answers `404`.
+   * Deletes an unlinked issue in one `READ COMMITTED` transaction (project row lock first, then the
+   * issue, then the link check), leaving every queue that held it dense. Never touches GitHub; a repeat answers `404`.
    * @param {number} userId - The session's user.
    * @param {string} projectUuid - The project's public id.
    * @param {string} issueUuid - The issue's public id.
@@ -209,7 +212,7 @@ export class IssuesService {
    * @throws {ConflictException} `ISSUE_LINKED` when the issue still has a GitHub link.
    */
   async delete(userId: number, projectUuid: string, issueUuid: string): Promise<IssueDeleteResponse> {
-    await this.dataSource.transaction(async (manager) => {
+    await this.dataSource.transaction('READ COMMITTED', async (manager) => {
       const project = await this.access.findLiveProject(userId, projectUuid, manager, { lock: true });
       const issue = await this.access.findIssueInProject(project, issueUuid, manager, { lock: true });
 
@@ -220,6 +223,7 @@ export class IssuesService {
       await this.subIssues.lockForIssue(manager, issue.id);
       await this.subIssues.deleteForIssue(manager, issue.id);
       await this.labels.deleteForIssue(manager, issue.id);
+      await this.queues.removeForIssues(manager, [issue.id]);
       await this.claims.deleteForIssues(manager, [issue.id]);
       await this.store.delete(manager, issue.id);
     });

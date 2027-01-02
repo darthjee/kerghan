@@ -51,7 +51,9 @@ const SYNC_FILES = [
 // The bulk import (#762) only reads: its page writer and guards name types, the walk calls the
 // `GET`-only listing.
 const IMPORT_FILES = ['issue-import-failures.ts', 'issue-import-guards.ts', 'issue-import-page-writer.ts', 'issue-import-walk.ts'];
-const FORBIDDEN = [/integrations/i, /sync-launcher/i, /sync-runner/i, /\bqueue\b/i, /\bjob\b/i, /\bfetch\s*\(/];
+// A job queue: the user's issue queues (`issue-queue-*`) are plain domain data.
+const JOB_QUEUE = /(?<!issue-)\bqueue\b/i;
+const FORBIDDEN = [/integrations/i, /sync-launcher/i, /sync-runner/i, JOB_QUEUE, /\bjob\b/i, /\bfetch\s*\(/];
 
 describe('Issues sources (static)', () => {
   it.each(ISSUE_FILES)('%s imports no GitHub, launcher, queue or job', (file) => {

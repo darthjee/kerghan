@@ -43,6 +43,7 @@ import { IssueParentRemovalQueue } from './issue-parent-removal-queue.js';
 import { IssueParentRules } from './issue-parent-rules.js';
 import { IssueParentSync } from './issue-parent-sync.js';
 import { IssuePresenter } from './issue-presenter.js';
+import { IssueQueueCleanup } from './issue-queue-cleanup.js';
 import { IssueQueueEntryStore } from './issue-queue-entry-store.js';
 import { IssueQueueStore } from './issue-queue-store.js';
 import { IssueQueueWriter } from './issue-queue-writer.js';
@@ -117,6 +118,7 @@ export const ISSUES_PROVIDERS: Provider[] = [
   IssueNextQuery,
   IssueNextRateLimiter,
   IssueNextService,
+  IssueQueueCleanup,
   IssueQueueEntryStore,
   IssueQueueStore,
   IssueQueueWriter,

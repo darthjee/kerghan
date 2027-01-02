@@ -155,7 +155,7 @@ export class ProjectsService {
   }
 
   /**
-   * Deletes a project: one transaction in the module's lock order. The project row is locked, its
+   * Deletes a project: one `READ COMMITTED` transaction in the module's lock order. The project row is locked, its
    * issues that have a pending marker are counted, its markers, links and issues are hard-deleted,
    * and the row becomes a tombstone (`description` cleared, `deleted_at` and `deleted_token`
    * written together), which frees its name and repository. Makes no GitHub call; a repeat
@@ -166,7 +166,7 @@ export class ProjectsService {
    * @throws {NotFoundException} `NOT_FOUND` when no live project of this user has that uuid.
    */
   async delete(userId: number, projectUuid: string): Promise<ProjectDeleteResponse> {
-    const unsentIssueCount = await this.dataSource.transaction(async (manager) => {
+    const unsentIssueCount = await this.dataSource.transaction('READ COMMITTED', async (manager) => {
       const project = await this.access.findLiveProject(userId, projectUuid, manager, { lock: true });
       const unsent = await this.links.purge(manager, project.id);
 

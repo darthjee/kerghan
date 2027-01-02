@@ -5,6 +5,8 @@ import type { IssueDependencyStore } from '../issue-dependency-store.js';
 import { IssueImportSkipStore } from '../issue-import-skip-store.js';
 import { IssueImportStore } from '../issue-import-store.js';
 import { IssueLabelStore } from '../issue-label-store.js';
+import { IssueQueueCleanup } from '../issue-queue-cleanup.js';
+import { IssueQueueEntryStore } from '../issue-queue-entry-store.js';
 import { IssueSubIssueStore } from '../issue-sub-issue-store.js';
 import { IssuesEventsListener } from '../issues-events.listener.js';
 
@@ -40,15 +42,18 @@ function build(transaction: jest.Mock): { listener: IssuesEventsListener; error:
     new IssueImportStore(),
     new IssueImportSkipStore(),
     new IssueClaimStore({} as never, {} as never),
+    new IssueQueueCleanup(new IssueQueueEntryStore()),
   );
 
   return { listener, error };
 }
 
 describe('IssuesEventsListener.onUserDeleted', () => {
-  it('locks projects, issues, dependencies, sub-issues, links, markers, then deletes children first, all scoped to the user', async () => {
+  it('locks projects, issues, dependencies, sub-issues, links, markers, then reads the queues and deletes children first, all scoped to the user', async () => {
     const query = jest.fn().mockResolvedValue([]);
-    const transaction = jest.fn(async (work: (manager: EntityManager) => Promise<void>) => work({ query } as unknown as EntityManager));
+    const transaction = jest.fn(async (_isolation: string, work: (manager: EntityManager) => Promise<void>) => (
+      work({ query } as unknown as EntityManager)
+    ));
     const { listener } = build(transaction);
 
     await listener.onUserDeleted({ userId: 7 });
@@ -57,12 +62,14 @@ describe('IssuesEventsListener.onUserDeleted', () => {
 
     expect(statements.map((sql) => sql.match(/(?:FROM|DELETE FROM) (\w+)/)?.[1])).toEqual([
       'issues_projects', 'issues', 'issues_dependencies', 'issues_sub_issues', 'issues_github_links', 'issues_pending_writes',
-      'issues_pending_writes', 'issues_github_links', 'issues_dependencies', 'issues_sub_issues', 'issues_labels', 'issues_claims',
-      'issues',
+      'issues_pending_writes', 'issues_github_links', 'issues_dependencies', 'issues_sub_issues', 'issues_labels', 'issues_queues',
+      'issues_claims', 'issues',
       'issues_imports', 'issues_import_skips', 'issues_projects',
     ]);
     expect(statements.slice(0, 6).every((sql) => sql.endsWith('FOR UPDATE'))).toBe(true);
-    expect(statements.slice(6).every((sql) => sql.startsWith('DELETE'))).toBe(true);
+    expect(statements.slice(6).filter((sql) => !sql.startsWith('DELETE'))).toEqual([
+      'SELECT id FROM issues_queues WHERE user_id = ?',
+    ]);
     expect(query.mock.calls.every(([, params]) => (params as number[])[0] === 7)).toBe(true);
   });
 
